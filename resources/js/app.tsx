@@ -11,10 +11,11 @@ configureEcho({
     broadcaster: 'reverb',
 });
 
-const appName = import.meta.env.VITE_APP_NAME || 'FINEX';
+const appName = 'FINEX.PH';
+const defaultTitle = 'FINEX.PH | Integrated Lending Management System';
 
 void createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => (title ? `${title} | ${appName}` : defaultTitle),
     layout: (name) => {
         switch (true) {
             case name === 'welcome':

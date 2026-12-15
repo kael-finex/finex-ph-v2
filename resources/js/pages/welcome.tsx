@@ -9,7 +9,7 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="FINEX — Integrated Lending Management System" />
+            <Head title="Integrated Lending Management System" />
             <div className="flex min-h-screen flex-col bg-background text-foreground">
                 <header className="border-b border-border bg-card">
                     <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
