@@ -45,7 +45,7 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Real-Time Architecture Requirements]] | [[Document Storage Architecture]] | [[Integration Architecture]] | [[Integration Requirements]]
 - [[Logical Data Model]] | [[Proposed Physical Data Model]] | [[Database Schema Specification]] | [[Database Indexing Strategy]] | [[Database Migration Plan]]
 - [[Conceptual Data Model]] | [[Data Entity Register]] | [[Financial Data Integrity Requirements]] | [[Preliminary Data Dictionary]] | [[Business Terminology]]
-- [[Frontend Architecture]] | [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]]
+- [[Frontend Architecture]] | [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]] | [[FINEX Design System]] | [[UI UX Redesign Report]]
 
 ## Security, RBAC & Compliance
 - [[Security Principles]] | [[Security Readiness Report]] | [[Multi-Layer Security Architecture]] | [[Preliminary Security Requirements]] | [[Security Requirements Matrix]] | [[Data Classification]] | [[Document Security Requirements]] | [[Financial Transaction Security]] | [[WebSocket Security Requirements]] | [[Threat Model]]
@@ -58,3 +58,21 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Phase 0 Checklist]] | [[Phase 0 Installation Report]] | [[Phase 0 Completion Report]] | [[Phase 1 Preparation]]
 - [[Phase 1 Checklist]] | [[Phase 1 Completion Report]] | [[Phase 2 Preparation]]
 - [[Phase 2 Checklist]] | [[Phase 2 Completion Report]] | [[Phase 3 Preparation]] | [[Phase 2 Architecture Decisions]]
+
+## Enterprise Application & Universal Kanban Architecture
+- [[Enterprise Application Experience]] | [[Universal View Architecture]] | [[Universal Kanban Architecture]] | [[Updated Development Roadmap]]
+- [[Application Launcher Architecture]] | [[Record Detail Architecture]] | [[Chatter and Collaboration Architecture]] | [[Activity Scheduling Architecture]]
+- [[Advanced Search Architecture]] | [[Saved Filters and Preferences]] | [[Real-Time Kanban Synchronization]]
+- [[Kanban Card Specification]] | [[Kanban Security Requirements]] | [[Module View Availability Matrix]] | [[Frontend Component Register]]
+
+## Phase 3 Core Infrastructure Docs
+- [[Authentication Implementation]] | [[Account Lifecycle]] | [[MFA Implementation]] | [[Audit Logging Implementation]] | [[Apache Security Configuration]]
+- [[RBAC Implementation]] | [[Permission Register]] | [[Role Assignment Rules]] | [[Department Management]]
+- [[Redis Configuration]] | [[Queue Worker Configuration]] | [[Reverb Configuration]] | [[Notification Infrastructure]]
+- [[Administrator Provisioning Guide]] | [[Development Startup Guide]] | [[Database Migration Report]] | [[Security Test Report]]
+- [[Phase 3 Architecture Decisions]] | [[Phase 3 Checklist]] | [[Phase 3 Implementation Report]] | [[Phase 3 Completion Report]] | [[Phase 4 Preparation]]
+
+## Phase 4 Workflow, Kanban & Document Management Docs
+- [[Workflow Engine Implementation]] | [[Universal Kanban Implementation]] | [[Document Management Implementation]]
+- [[Phase 4 Database Migration Report]] | [[Phase 4 Security Test Report]] | [[Phase 4 Architecture Decisions]]
+- [[Phase 4 Checklist]] | [[Phase 4 Completion Report]] | [[Phase 5 Preparation]]

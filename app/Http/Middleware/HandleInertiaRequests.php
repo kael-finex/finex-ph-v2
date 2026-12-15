@@ -7,39 +7,60 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $memberships = $user
+            ? $user->departmentMemberships()->where('is_active', true)->with(['department:id,code,name', 'position:id,title'])->get()
+            : collect();
+
+        $sessionDeptId = $request->session()->get('active_department_id');
+        $activeMembership = $memberships->firstWhere('department_id', $sessionDeptId)
+            ?? $memberships->firstWhere('is_primary', true)
+            ?? $memberships->first();
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'uuid' => $user->uuid,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'account_status' => $user->account_status->value,
+                    'must_change_password' => $user->must_change_password,
+                    'mfa_enforced' => $user->mfa_enforced,
+                    'has_mfa' => $user->hasEnrolledMfa(),
+                ] : null,
+                'roles' => $user ? $user->getRoleNames()->values()->all() : [],
+                'permissions' => $user ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
+                'department' => $activeMembership?->department ? [
+                    'id' => $activeMembership->department->id,
+                    'code' => $activeMembership->department->code,
+                    'name' => $activeMembership->department->name,
+                    'position' => $activeMembership->position?->title,
+                ] : null,
+                'departments' => $memberships->map(fn ($m) => [
+                    'id' => $m->department->id,
+                    'code' => $m->department->code,
+                    'name' => $m->department->name,
+                    'position' => $m->position?->title,
+                ])->values()->all(),
+            ],
+            'notifications' => [
+                'unread_count' => $user ? $user->unreadNotifications()->count() : 0,
+            ],
+            'flash' => [
+                'status' => fn () => $request->session()->get('status'),
+                'error' => fn () => $request->session()->get('error'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

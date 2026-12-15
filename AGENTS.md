@@ -33,3 +33,11 @@
 16. **Never expose confidential borrower information to external AI services.** Exclude PII, borrower records, and financial statements from external prompts and indexing.
 17. **Never index secrets, credentials, or production financial records.** Keep `.env`, keys, dumps, and confidential folders excluded from Git and Graphify.
 18. **Do not proceed to another development phase without approval.** Complete and verify the current phase before starting the next.
+
+## Mandatory Branding & Design System Standards
+- **Official Brand Assets:** Use `public/images/branding/finex-logo-full.webp` (`variant="full"`) and `public/images/branding/finex-logo-icon.webp` (`variant="icon"`) via `resources/js/components/app-logo.tsx`. Never substitute generic icons, temporary SVGs, or AI-generated logos.
+- **Browser Titles & Favicons:** Default title is `FINEX.PH | Integrated Lending Management System` with contextual `<Page> | FINEX.PH` titles. Favicons (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png`, `site.webmanifest`) are derived from the official icon-only emblem.
+- **Global Shell & Navigation:** Maintain a single authenticated shell (`AppSidebarLayout`), single compact/expandable navigation rail (`76px` collapsed / `252px` expanded, persisted in `finex.sidebar.expanded`), single `64px` header (`AppSidebarHeader`), and adaptive `PageContainer` widths (`narrow`, `standard`, `wide`, `full`).
+- **Semantic Design Tokens:** Use centralized Tailwind CSS v4 tokens (`#0D9F80` primary emerald, `#F6F6F6` light canvas, `#121416` dark canvas) with light mode as default and full dark-mode support.
+- **Real-Time Sync:** Use `useRealtimeSync` (`resources/js/hooks/use-realtime-sync.ts`) subscribed only to authorized private channels (`users.{id}`, `departments.{id}`) with minimal non-confidential payloads and debounced Inertia reloads.
+

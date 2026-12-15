@@ -1,0 +1,30 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# Dependencies & Build Outputs
+vendor/
+node_modules/
+public/build/
+bootstrap/cache/
+
+# VCS & Generated Graph
+.git/
+graphify-out/
+
+# Runtime Storage, Logs & Dumps
+storage/
+*.log
+*.sqlite
+*.sql
+*.dump
+*.bak
+
+# Confidential Business & Borrower Folders
+confidential/
+borrowers/
+financial-records/

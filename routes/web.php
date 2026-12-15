@@ -1,11 +1,135 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AppSettingController;
+use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\DepartmentContextController;
+use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\NotificationController;
+use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\PositionController;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SecurityEventController;
+use App\Http\Controllers\Admin\UserManagementController;
+use App\Http\Controllers\Auth\AccountActivationController;
+use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Workflow\ApprovalController;
+use App\Http\Controllers\Workflow\CollaborationController;
+use App\Http\Controllers\Workflow\DocumentController;
+use App\Http\Controllers\Workflow\SavedViewController;
+use App\Http\Controllers\Workflow\SlaController;
+use App\Http\Controllers\Workflow\TaskController;
+use App\Http\Controllers\Workflow\WorkflowDefinitionController;
+use App\Http\Controllers\Workflow\WorkflowInstanceController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+Route::middleware(['guest'])->group(function () {
+    Route::get('activate-account/{token}', [AccountActivationController::class, 'show'])->name('account.activate');
+    Route::post('activate-account', [AccountActivationController::class, 'store'])->name('account.activate.store');
+});
+
+Route::middleware(['auth', 'active.account'])->group(function () {
+    Route::get('force-password-change', [ForcePasswordChangeController::class, 'edit'])->name('password.force-change');
+    Route::put('force-password-change', [ForcePasswordChangeController::class, 'update'])->name('password.force-change.update');
+});
+
+Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled'])->group(function () {
+    Route::get('dashboard', AdminDashboardController::class)->name('dashboard');
+    Route::post('context/department', DepartmentContextController::class)->name('context.department');
+
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
+    Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
+
+    Route::prefix('admin')->name('admin.')->group(function () {
+        Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
+        Route::get('users/create', [UserManagementController::class, 'create'])->name('users.create');
+        Route::post('users', [UserManagementController::class, 'store'])->name('users.store');
+        Route::get('users/{user}', [UserManagementController::class, 'show'])->name('users.show');
+        Route::get('users/{user}/edit', [UserManagementController::class, 'edit'])->name('users.edit');
+        Route::put('users/{user}', [UserManagementController::class, 'update'])->name('users.update');
+        Route::patch('users/{user}/status', [UserManagementController::class, 'updateStatus'])
+            ->middleware('password.confirm')
+            ->name('users.status');
+        Route::put('users/{user}/roles', [UserManagementController::class, 'assignRoles'])
+            ->middleware('password.confirm')
+            ->name('users.roles');
+        Route::post('users/{user}/revoke-sessions', [UserManagementController::class, 'revokeSessions'])
+            ->middleware('password.confirm')
+            ->name('users.revoke-sessions');
+
+        Route::get('departments', [DepartmentController::class, 'index'])->name('departments.index');
+        Route::post('departments', [DepartmentController::class, 'store'])->name('departments.store');
+        Route::put('departments/{department}', [DepartmentController::class, 'update'])->name('departments.update');
+
+        Route::get('positions', [PositionController::class, 'index'])->name('positions.index');
+        Route::post('positions', [PositionController::class, 'store'])->name('positions.store');
+        Route::put('positions/{position}', [PositionController::class, 'update'])->name('positions.update');
+
+        Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::put('roles/{role}', [RoleController::class, 'update'])->name('roles.update');
+
+        Route::get('permissions', [PermissionController::class, 'index'])->name('permissions.index');
+
+        Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+
+        Route::get('security-events', [SecurityEventController::class, 'index'])->name('security-events.index');
+        Route::post('security-events/{securityEvent}/review', [SecurityEventController::class, 'review'])->name('security-events.review');
+
+        Route::get('settings', [AppSettingController::class, 'index'])->name('settings.index');
+        Route::put('settings', [AppSettingController::class, 'update'])
+            ->middleware('password.confirm')
+            ->name('settings.update');
+    });
+
+    Route::prefix('workflows')->name('workflows.')->group(function () {
+        Route::get('definitions', [WorkflowDefinitionController::class, 'index'])->name('definitions.index');
+        Route::post('definitions', [WorkflowDefinitionController::class, 'store'])->name('definitions.store');
+        Route::get('definitions/{definition}', [WorkflowDefinitionController::class, 'show'])->name('definitions.show');
+        Route::post('versions/{version}/steps', [WorkflowDefinitionController::class, 'addStep'])->name('versions.steps.store');
+        Route::post('versions/{version}/transitions', [WorkflowDefinitionController::class, 'addTransition'])->name('versions.transitions.store');
+        Route::post('versions/{version}/publish', [WorkflowDefinitionController::class, 'publish'])->name('versions.publish');
+        Route::post('versions/{version}/retire', [WorkflowDefinitionController::class, 'retire'])->name('versions.retire');
+        Route::post('definitions/{definition}/new-version', [WorkflowDefinitionController::class, 'newVersion'])->name('definitions.new-version');
+
+        Route::get('instances', [WorkflowInstanceController::class, 'index'])->name('instances.index');
+        Route::post('instances', [WorkflowInstanceController::class, 'store'])->name('instances.store');
+        Route::get('instances/{instance}', [WorkflowInstanceController::class, 'show'])->name('instances.show');
+        Route::post('instances/{instance}/transition', [WorkflowInstanceController::class, 'transition'])->name('instances.transition');
+
+        Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');
+        Route::post('instances/{instance}/tasks', [TaskController::class, 'store'])->name('tasks.store');
+        Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->name('tasks.complete');
+
+        Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+        Route::post('instances/{instance}/approvals', [ApprovalController::class, 'store'])->name('approvals.store');
+        Route::post('approvals/{approval}/decide', [ApprovalController::class, 'decide'])
+            ->middleware('password.confirm')
+            ->name('approvals.decide');
+
+        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::post('instances/{instance}/documents', [DocumentController::class, 'store'])->name('documents.store');
+        Route::post('documents/{document}/review', [DocumentController::class, 'review'])->name('documents.review');
+        Route::get('documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
+
+        Route::get('activities', [CollaborationController::class, 'activitiesIndex'])->name('activities.index');
+        Route::post('instances/{instance}/comments', [CollaborationController::class, 'postComment'])->name('comments.store');
+        Route::post('instances/{instance}/follow', [CollaborationController::class, 'toggleFollow'])->name('follow.toggle');
+        Route::post('instances/{instance}/activities', [CollaborationController::class, 'scheduleActivity'])->name('activities.store');
+        Route::post('activities/{activity}/complete', [CollaborationController::class, 'completeActivity'])->name('activities.complete');
+
+        Route::get('sla', [SlaController::class, 'index'])->name('sla.index');
+        Route::post('sla/{slaInstance}/pause', [SlaController::class, 'pause'])->name('sla.pause');
+        Route::post('sla/{slaInstance}/resume', [SlaController::class, 'resume'])->name('sla.resume');
+
+        Route::get('saved-views', [SavedViewController::class, 'index'])->name('saved-views.index');
+        Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
+        Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
+        Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
+    });
 });
 
 require __DIR__.'/settings.php';
