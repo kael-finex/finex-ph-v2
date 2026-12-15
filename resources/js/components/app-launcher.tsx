@@ -14,7 +14,7 @@ import {
 import { usePermissions } from '@/hooks/use-permissions';
 import { APPLICATION_REGISTRY } from '@/lib/app-registry';
 
-export function AppLauncher() {
+export function AppLauncher({ expanded = false }: { expanded?: boolean }) {
     const { can } = usePermissions();
     const [open, setOpen] = useState(false);
 
@@ -27,9 +27,20 @@ export function AppLauncher() {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Open Application Launcher" title="App Launcher">
-                    <LayoutGrid className="h-4 w-4" />
-                </Button>
+                {expanded ? (
+                    <Button
+                        variant="ghost"
+                        className="w-full justify-start gap-3 px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                        aria-label="Open Application Launcher"
+                    >
+                        <LayoutGrid className="size-5 shrink-0 stroke-[1.75]" />
+                        <span className="truncate">Applications</span>
+                    </Button>
+                ) : (
+                    <Button variant="ghost" size="icon" aria-label="Open Application Launcher" title="App Launcher">
+                        <LayoutGrid className="size-5 stroke-[1.75]" />
+                    </Button>
+                )}
             </DialogTrigger>
             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
