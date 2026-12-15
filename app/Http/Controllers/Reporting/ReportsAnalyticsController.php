@@ -38,7 +38,7 @@ class ReportsAnalyticsController extends Controller
 
         $applications = $appQuery->latest()->limit(100)->get()->map(fn ($a) => [
             'id' => $a->id,
-            'reference_number' => $a->application_number,
+            'reference_number' => $a->application_no,
             'client_name' => $a->client?->display_name ?? 'Unknown',
             'department_name' => $a->assignedDepartment?->name ?? 'Unassigned',
             'status' => $a->status,
@@ -57,7 +57,7 @@ class ReportsAnalyticsController extends Controller
             ],
             'summary' => [
                 'total_applications' => $applications->count(),
-                'active_loans' => LoanAccount::query()->where('status', 'active')->count(),
+                'active_loans' => LoanAccount::query()->where('operational_status', 'active')->count(),
                 'open_collections' => CollectionCase::query()->whereNotIn('status', ['settled', 'closed'])->count(),
                 'active_legal_cases' => LegalCase::query()->where('is_legal_hold', true)->count(),
             ],
@@ -79,7 +79,7 @@ class ReportsAnalyticsController extends Controller
             fputcsv($out, ['Application #', 'Client', 'Department', 'Phase', 'Status', 'Requested Amount', 'Created At']);
             foreach ($rows as $row) {
                 fputcsv($out, [
-                    $row->application_number,
+                    $row->application_no,
                     $row->client?->display_name ?? '',
                     $row->assignedDepartment?->name ?? '',
                     $row->current_phase_code,
