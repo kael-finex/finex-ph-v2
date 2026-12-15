@@ -78,7 +78,7 @@ export default function AccountingIndex({
 
     return (
         <AppLayout breadcrumbs={[{ title: 'Accounting & GL', href: '/accounting' }]}>
-            <Head title="Accounting & GL | FINEX.PH" />
+            <Head title="Accounting & GL" />
             <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>

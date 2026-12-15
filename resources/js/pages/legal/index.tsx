@@ -15,15 +15,13 @@ interface LegalCase {
     demand_deadline_date: string | null;
     is_legal_hold: boolean;
     legal_notes: string | null;
-    client?: { client_code: string; first_name?: string; last_name?: string; company_name?: string };
+    client?: { client_code: string; display_name: string };
 }
 
 interface ClientOption {
     id: number;
     client_code: string;
-    first_name?: string;
-    last_name?: string;
-    company_name?: string;
+    display_name: string;
 }
 
 export default function LegalIndex({
@@ -49,7 +47,7 @@ export default function LegalIndex({
 
     return (
         <AppLayout breadcrumbs={[{ title: 'Legal & Demand', href: '/legal' }]}>
-            <Head title="Legal & Demand | FINEX.PH" />
+            <Head title="Legal & Demand" />
             <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Legal Endorsement &amp; Formal Demand</h1>
@@ -68,7 +66,7 @@ export default function LegalIndex({
                                     <select id="legal_client" value={form.data.client_id} onChange={(e) => form.setData('client_id', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" required>
                                         {clients.map((c) => (
                                             <option key={c.id} value={c.id}>
-                                                {c.client_code} — {c.company_name || `${c.first_name ?? ''} ${c.last_name ?? ''}`}
+                                                {c.client_code} — {c.display_name}
                                             </option>
                                         ))}
                                     </select>

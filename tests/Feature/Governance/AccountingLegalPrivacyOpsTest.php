@@ -153,6 +153,11 @@ class AccountingLegalPrivacyOpsTest extends TestCase
             'summary' => 'Called borrower regarding documents.',
         ])->assertRedirect();
 
+        // Verify Inertia GET routes render cleanly (200)
+        $this->actingAs($legalUser)->get('/legal')->assertOk();
+        $this->actingAs($complianceUser)->get('/compliance')->assertOk();
+        $this->actingAs($adminUser)->get('/operations')->assertOk();
+
         // RBAC check: CRO cannot access accounting or legal
         $this->actingAs($cro)->get('/accounting')->assertForbidden();
         $this->actingAs($cro)->get('/legal')->assertForbidden();

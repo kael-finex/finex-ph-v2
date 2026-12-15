@@ -93,8 +93,8 @@ class OperationsController extends Controller
         abort_unless($request->user()->can('legal.view'), 403);
 
         return Inertia::render('legal/index', [
-            'cases' => LegalCase::query()->with(['client:id,client_code,first_name,last_name,company_name', 'loanAccount:id,account_number,outstanding_balance', 'counsel:id,name'])->latest()->get(),
-            'clients' => Client::query()->select('id', 'client_code', 'first_name', 'last_name', 'company_name')->limit(100)->get(),
+            'cases' => LegalCase::query()->with(['client:id,client_code,display_name', 'loanAccount:id,account_number,outstanding_balance', 'counsel:id,name'])->latest()->get(),
+            'clients' => Client::query()->select('id', 'client_code', 'display_name')->limit(100)->get(),
             'canManage' => $request->user()->can('legal.manage'),
         ]);
     }
@@ -167,8 +167,8 @@ class OperationsController extends Controller
 
         return Inertia::render('compliance/index', [
             'reports' => RegulatoryReport::query()->with(['preparer:id,name', 'reviewer:id,name'])->latest()->get(),
-            'privacyRequests' => PrivacyRequest::query()->with(['client:id,client_code,first_name,last_name,company_name', 'handler:id,name'])->latest()->get(),
-            'clients' => Client::query()->select('id', 'client_code', 'first_name', 'last_name', 'company_name')->limit(100)->get(),
+            'privacyRequests' => PrivacyRequest::query()->with(['client:id,client_code,display_name', 'handler:id,name'])->latest()->get(),
+            'clients' => Client::query()->select('id', 'client_code', 'display_name')->limit(100)->get(),
             'canManage' => $request->user()->can('compliance-screenings.manage'),
         ]);
     }
@@ -256,7 +256,7 @@ class OperationsController extends Controller
             'tickets' => $user->can('it.view')
                 ? ItTicket::query()->with(['requester:id,name', 'assignee:id,name'])->latest()->get()
                 : [],
-            'communicationLogs' => CommunicationLog::query()->with(['client:id,client_code,first_name,last_name,company_name', 'logger:id,name'])->latest()->limit(50)->get(),
+            'communicationLogs' => CommunicationLog::query()->with(['client:id,client_code,display_name', 'logger:id,name'])->latest()->limit(50)->get(),
             'users' => User::query()->select('id', 'name', 'email')->orderBy('name')->get(),
             'departments' => Department::query()->select('id', 'name')->orderBy('name')->get(),
             'positions' => Position::query()->select('id', 'title', 'department_id')->orderBy('title')->get(),

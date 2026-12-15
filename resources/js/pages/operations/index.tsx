@@ -30,7 +30,7 @@ export default function OperationsIndex({
 
     return (
         <AppLayout breadcrumbs={[{ title: 'Enterprise Operations', href: '/operations' }]}>
-            <Head title="Enterprise Operations | FINEX.PH" />
+            <Head title="Enterprise Operations" />
             <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Enterprise Operations &amp; Support</h1>

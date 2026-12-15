@@ -29,9 +29,7 @@ interface PrivacyRequest {
 interface ClientOption {
     id: number;
     client_code: string;
-    first_name?: string;
-    last_name?: string;
-    company_name?: string;
+    display_name: string;
 }
 
 export default function ComplianceIndex({
@@ -59,7 +57,7 @@ export default function ComplianceIndex({
 
     return (
         <AppLayout breadcrumbs={[{ title: 'Compliance & Privacy', href: '/compliance' }]}>
-            <Head title="Compliance & Privacy | FINEX.PH" />
+            <Head title="Compliance & Privacy" />
             <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Compliance, Regulatory &amp; Data Privacy</h1>
