@@ -9,21 +9,31 @@ export default function AuthSplitLayout({
     description,
 }: AuthLayoutProps) {
     return (
-        <div className="relative grid min-h-svh flex-col items-center justify-center bg-background lg:max-w-none lg:grid-cols-2">
-            {/* Left Promotional Brand Panel */}
-            <div className="relative hidden h-full min-h-svh items-center justify-center overflow-hidden border-r border-border bg-[#F4F8F6] p-6 dark:bg-[#121816] lg:flex">
-                <Link href={home()} className="flex h-full max-h-[92vh] w-full items-center justify-center">
+        <div className="flex min-h-dvh w-full bg-background">
+            {/* Left Full-Height Corporate Hero Panel */}
+            <div className="relative hidden h-dvh w-1/2 shrink-0 p-[20px] lg:block">
+                <div className="relative h-full w-full overflow-hidden rounded-[25px]">
                     <img
-                        src="/images/branding/finex-auth-banner.jpg"
-                        alt="FINEX.PH Lending Solutions Corp. — Business Expansion Loan"
-                        className="h-full max-h-[90vh] w-auto rounded-2xl object-contain shadow-sm"
+                        src="/images/branding/finex-login-hero.webp"
+                        alt="FINEX.PH business owner at fruit market"
+                        className="absolute inset-0 h-full w-full object-cover object-center"
                     />
-                </Link>
+                    <div className="absolute inset-x-0 bottom-0 z-10 px-[40px] pb-[40px]">
+                        <h2 className="text-[36px] leading-[1.15] font-bold tracking-tight text-white xl:text-[42px]">
+                            Empowering Businesses.
+                            <br />
+                            Building Better Futures.
+                        </h2>
+                        <p className="mt-3 max-w-xl text-[16px] leading-relaxed text-white/95 xl:text-[18px]">
+                            Your trusted partner in business growth and financial solutions.
+                        </p>
+                    </div>
+                </div>
             </div>
 
-            {/* Right Auth Form Panel */}
-            <div className="flex w-full items-center justify-center px-6 py-10 sm:px-8 lg:p-12">
-                <div className="mx-auto flex w-full max-w-[400px] flex-col justify-center space-y-6">
+            {/* Right Authentication Panel */}
+            <div className="flex min-h-dvh w-full items-center justify-center overflow-y-auto px-6 py-10 sm:px-8 lg:w-1/2 lg:px-12">
+                <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center space-y-6">
                     <Link
                         href={home()}
                         className="flex items-center justify-center"
