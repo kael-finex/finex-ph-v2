@@ -45,7 +45,7 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Real-Time Architecture Requirements]] | [[Document Storage Architecture]] | [[Integration Architecture]] | [[Integration Requirements]]
 - [[Logical Data Model]] | [[Proposed Physical Data Model]] | [[Database Schema Specification]] | [[Database Indexing Strategy]] | [[Database Migration Plan]]
 - [[Conceptual Data Model]] | [[Data Entity Register]] | [[Financial Data Integrity Requirements]] | [[Preliminary Data Dictionary]] | [[Business Terminology]]
-- [[Frontend Architecture]] | [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]]
+- [[Frontend Architecture]] | [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]] | [[FINEX Design System]] | [[UI UX Redesign Report]]
 
 ## Security, RBAC & Compliance
 - [[Security Principles]] | [[Security Readiness Report]] | [[Multi-Layer Security Architecture]] | [[Preliminary Security Requirements]] | [[Security Requirements Matrix]] | [[Data Classification]] | [[Document Security Requirements]] | [[Financial Transaction Security]] | [[WebSocket Security Requirements]] | [[Threat Model]]
