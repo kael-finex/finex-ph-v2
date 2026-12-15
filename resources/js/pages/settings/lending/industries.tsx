@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export default function IndustryRequirementsAdminPage({
+    canApproveTemplates = false,
     industries,
     selectedIndustryId,
     selectedTemplates,
@@ -16,6 +17,7 @@ export default function IndustryRequirementsAdminPage({
     mappings,
 }: any) {
     const [search, setSearch] = useState('');
+    const newIndustryForm = useForm({ code: '', name: '', description: '' });
     const addForm = useForm({
         title: '',
         pack_group: 'industry_proposed',
@@ -52,8 +54,35 @@ export default function IndustryRequirementsAdminPage({
 
             <div className="grid gap-4 lg:grid-cols-12">
                 <Card className="lg:col-span-4">
-                    <CardHeader className="pb-2">
+                    <CardHeader className="pb-2 space-y-2">
                         <CardTitle className="text-sm">Industry Templates</CardTitle>
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                newIndustryForm.post('/settings/lending/industries', { onSuccess: () => newIndustryForm.reset() });
+                            }}
+                            className="grid gap-1.5 rounded-md border border-border bg-muted/20 p-2"
+                        >
+                            <div className="grid grid-cols-3 gap-1.5">
+                                <Input
+                                    value={newIndustryForm.data.code}
+                                    onChange={(e) => newIndustryForm.setData('code', e.target.value)}
+                                    placeholder="IND-76"
+                                    className="h-7 text-[11px]"
+                                    required
+                                />
+                                <Input
+                                    value={newIndustryForm.data.name}
+                                    onChange={(e) => newIndustryForm.setData('name', e.target.value)}
+                                    placeholder="New Industry Name"
+                                    className="col-span-2 h-7 text-[11px]"
+                                    required
+                                />
+                            </div>
+                            <Button type="submit" size="sm" variant="outline" className="h-7 text-[11px]" disabled={newIndustryForm.processing}>
+                                <Plus className="mr-1 h-3 w-3" /> Add Industry
+                            </Button>
+                        </form>
                         <div className="relative mt-2">
                             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                             <Input
@@ -110,11 +139,18 @@ export default function IndustryRequirementsAdminPage({
                                     <Button
                                         size="sm"
                                         variant="outline"
+                                        onClick={() => router.patch(`/settings/lending/industries/${selectedIndustry.id}/toggle`)}
+                                    >
+                                        {selectedIndustry.is_active ? 'Deactivate' : 'Activate'}
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
                                         onClick={() => router.post(`/settings/lending/industries/${selectedIndustry.id}/versions`)}
                                     >
                                         <Plus className="mr-1 h-3.5 w-3.5" /> New Draft Version
                                     </Button>
-                                    {selectedTemplate && selectedTemplate.status !== 'approved' && (
+                                    {canApproveTemplates && selectedTemplate && selectedTemplate.status !== 'approved' && (
                                         <Button
                                             size="sm"
                                             onClick={() =>
@@ -223,11 +259,30 @@ export default function IndustryRequirementsAdminPage({
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <select
+                                            aria-label="Responsible role"
+                                            value={m.responsible_role ?? 'Credit Assessment Department'}
+                                            onChange={(e) =>
+                                                router.patch(`/settings/lending/mappings/${m.id}`, {
+                                                    requirement_level: m.requirement_level,
+                                                    approval_status: m.approval_status,
+                                                    responsible_role: e.target.value,
+                                                })
+                                            }
+                                            className="h-7 rounded border border-input bg-background px-2 text-[11px]"
+                                        >
+                                            <option value="Client Relations Officer">Client Relations Officer</option>
+                                            <option value="Credit Assessment Department">Credit Assessment Department</option>
+                                            <option value="Compliance">Compliance</option>
+                                            <option value="Legal">Legal</option>
+                                            <option value="Finance">Finance</option>
+                                        </select>
+                                        <select
                                             value={m.requirement_level}
                                             onChange={(e) =>
                                                 router.patch(`/settings/lending/mappings/${m.id}`, {
                                                     requirement_level: e.target.value,
                                                     approval_status: m.approval_status,
+                                                    responsible_role: m.responsible_role,
                                                 })
                                             }
                                             className="h-7 rounded border border-input bg-background px-2 text-[11px]"
@@ -242,6 +297,7 @@ export default function IndustryRequirementsAdminPage({
                                                 router.patch(`/settings/lending/mappings/${m.id}`, {
                                                     requirement_level: m.requirement_level,
                                                     approval_status: e.target.value,
+                                                    responsible_role: m.responsible_role,
                                                 })
                                             }
                                             className="h-7 rounded border border-input bg-background px-2 text-[11px]"

@@ -27,6 +27,8 @@ Route::middleware(['auth'])->group(function () {
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 
     Route::get('settings/lending/industries', [IndustryRequirementsAdminController::class, 'index'])->name('settings.lending.industries');
+    Route::post('settings/lending/industries', [IndustryRequirementsAdminController::class, 'storeIndustry'])->name('settings.lending.industries.store');
+    Route::patch('settings/lending/industries/{industry}/toggle', [IndustryRequirementsAdminController::class, 'toggleIndustry'])->name('settings.lending.industries.toggle');
     Route::post('settings/lending/industries/{industry}/versions', [IndustryRequirementsAdminController::class, 'createTemplateVersion'])->name('settings.lending.industries.versions.store');
     Route::patch('settings/lending/templates/{template}/status', [IndustryRequirementsAdminController::class, 'updateTemplateStatus'])->name('settings.lending.templates.status');
     Route::post('settings/lending/templates/{template}/requirements', [IndustryRequirementsAdminController::class, 'addRequirement'])->name('settings.lending.templates.requirements.store');

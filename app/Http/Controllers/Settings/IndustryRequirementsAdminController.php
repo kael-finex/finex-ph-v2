@@ -50,6 +50,7 @@ class IndustryRequirementsAdminController extends Controller
             : collect();
 
         return Inertia::render('settings/lending/industries', [
+            'canApproveTemplates' => $request->user()?->can('approvals.decide') || $request->user()?->can('credit-committee.decide'),
             'industries' => $industries->map(function (Industry $ind) use ($templates) {
                 $indTemplates = $templates->get($ind->id) ?? collect();
                 $active = $indTemplates->firstWhere('is_active', true) ?? $indTemplates->first();
@@ -71,6 +72,53 @@ class IndustryRequirementsAdminController extends Controller
         ]);
     }
 
+    public function storeIndustry(Request $request, AuditLogger $auditLogger): RedirectResponse
+    {
+        abort_unless($request->user()?->can('industries.manage') || $request->user()?->can('settings.manage'), 403);
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:32', 'unique:industries,code'],
+            'name' => ['required', 'string', 'max:160', 'unique:industries,name'],
+            'description' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $industry = DB::transaction(function () use ($validated, $request, $auditLogger): Industry {
+            $industry = Industry::query()->create([
+                'code' => strtoupper(trim($validated['code'])),
+                'name' => strtoupper(trim($validated['name'])),
+                'description' => $validated['description'] ?? null,
+                'is_active' => true,
+            ]);
+
+            IndustryChecklistTemplate::query()->create([
+                'industry_id' => $industry->id,
+                'version_no' => 1,
+                'status' => 'draft_internal_approval',
+                'source_reference' => 'FINEX Admin Created',
+                'is_active' => true,
+            ]);
+
+            $auditLogger->log('industry.created', Industry::class, $industry->id, null, $validated, $request->user());
+
+            return $industry;
+        });
+
+        return redirect()
+            ->route('settings.lending.industries', ['industry_id' => $industry->id])
+            ->with('status', "Industry {$industry->name} created with draft v1 template.");
+    }
+
+    public function toggleIndustry(Request $request, Industry $industry, AuditLogger $auditLogger): RedirectResponse
+    {
+        abort_unless($request->user()?->can('industries.manage') || $request->user()?->can('settings.manage'), 403);
+
+        $old = $industry->is_active;
+        $industry->update(['is_active' => ! $old]);
+        $auditLogger->log('industry.toggled', Industry::class, $industry->id, ['is_active' => $old], ['is_active' => ! $old], $request->user());
+
+        return back()->with('status', "Industry {$industry->name} ".($industry->is_active ? 'activated' : 'deactivated').'.');
+    }
+
     public function updateTemplateStatus(Request $request, IndustryChecklistTemplate $template, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($request->user()?->can('industries.manage') || $request->user()?->can('settings.manage'), 403);
@@ -79,6 +127,14 @@ class IndustryRequirementsAdminController extends Controller
             'status' => ['required', 'in:draft_internal_approval,approved,archived'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        if ($validated['status'] === 'approved') {
+            abort_unless(
+                $request->user()?->can('approvals.decide') || $request->user()?->can('credit-committee.decide'),
+                403,
+                'Technical administrators cannot unilaterally approve and publish industry policy templates.',
+            );
+        }
 
         DB::transaction(function () use ($template, $validated, $request, $auditLogger): void {
             $oldStatus = $template->status;
@@ -176,6 +232,7 @@ class IndustryRequirementsAdminController extends Controller
         $validated = $request->validate([
             'requirement_level' => ['required', 'in:required,if_applicable,conditional'],
             'approval_status' => ['required', 'in:approved,provisional_draft'],
+            'responsible_role' => ['nullable', 'string', 'max:80'],
         ]);
 
         $mapping->update($validated);

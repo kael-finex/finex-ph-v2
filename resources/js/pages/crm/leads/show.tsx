@@ -45,7 +45,9 @@ export default function CrmLeadShow({
         loan_purpose: lead.loan_purpose ?? '',
         priority: lead.priority ?? 'normal',
         assigned_cro_id: lead.assigned_cro_id ? String(lead.assigned_cro_id) : '',
+        next_follow_up_at: lead.next_follow_up_at ? String(lead.next_follow_up_at).slice(0, 16) : '',
         first_call_notes: lead.first_call_notes ?? '',
+        borrowing_data_notes: lead.borrowing_data_notes ?? '',
     });
 
     const industryChanged = String(lead.industry_id ?? '') !== String(form.data.industry_id ?? '');
@@ -180,7 +182,9 @@ export default function CrmLeadShow({
                                     {users.map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}
                                 </select>
                             </div>
-                            <div className="sm:col-span-2"><Label>Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
+                            <div className="sm:col-span-2"><Label>Initial Call Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
+                            <div><Label>Next Follow-Up</Label><Input type="datetime-local" value={form.data.next_follow_up_at} onChange={(e) => form.setData('next_follow_up_at', e.target.value)} /></div>
+                            <div><Label>Borrowing Data Notes</Label><Input value={form.data.borrowing_data_notes} onChange={(e) => form.setData('borrowing_data_notes', e.target.value)} /></div>
                             <div className="sm:col-span-2">
                                 <Button type="submit" disabled={form.processing} data-testid="save-lead-changes-btn">
                                     Save Lead Changes

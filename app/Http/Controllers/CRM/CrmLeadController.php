@@ -42,6 +42,7 @@ class CrmLeadController extends Controller
                 'checklistItems as checklist_collected_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['received', 'verified', 'not_applicable']),
             ])
             ->when($request->filled('industry_id'), fn ($q) => $q->where('industry_id', (int) $request->integer('industry_id')))
+            ->when($request->filled('assigned_cro_id'), fn ($q) => $q->where('assigned_cro_id', (int) $request->integer('assigned_cro_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
                 ->where('lead_code', 'like', "%{$search}%")
                 ->orWhere('company_or_name', 'like', "%{$search}%")
@@ -67,7 +68,12 @@ class CrmLeadController extends Controller
             'stages' => $stages,
             'industries' => Industry::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
-            'filters' => ['search' => $search, 'stage' => $stageFilter],
+            'filters' => [
+                'search' => $search,
+                'stage' => $stageFilter,
+                'industry_id' => $request->filled('industry_id') ? (string) $request->integer('industry_id') : '',
+                'assigned_cro_id' => $request->filled('assigned_cro_id') ? (string) $request->integer('assigned_cro_id') : '',
+            ],
             'preferredView' => $pref?->default_view ?? 'kanban',
             'canConfigureStages' => $request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'),
         ]);
@@ -187,6 +193,7 @@ class CrmLeadController extends Controller
             'assigned_cro_id' => ['nullable', 'exists:users,id'],
             'next_follow_up_at' => ['nullable', 'date'],
             'first_call_notes' => ['nullable', 'string', 'max:2000'],
+            'borrowing_data_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $previousIndustryId = $lead->industry_id;

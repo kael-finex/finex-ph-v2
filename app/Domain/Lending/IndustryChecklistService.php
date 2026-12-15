@@ -271,6 +271,10 @@ class IndustryChecklistService
             throw new LogicException('Unauthorized to update lead checklist requirement.');
         }
 
+        if ($status === self::STATUS_NOT_APPLICABLE && trim((string) $remarks) === '') {
+            throw new LogicException('Justification remarks are required when marking a requirement Not Applicable.');
+        }
+
         $oldStatus = $item->status;
         $updates = [
             'status' => $status,

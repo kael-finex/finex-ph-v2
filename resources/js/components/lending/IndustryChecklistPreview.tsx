@@ -114,6 +114,12 @@ export function IndustryChecklistPreview({ preview, loading }: IndustryChecklist
                 </div>
             </div>
 
+            {!preview.template && (
+                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                    Unmapped Industry: No checklist template is configured for <strong>{preview.industry.name}</strong> yet.
+                </div>
+            )}
+
             <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>

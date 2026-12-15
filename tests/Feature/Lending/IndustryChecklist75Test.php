@@ -227,12 +227,28 @@ class IndustryChecklist75Test extends TestCase
         $this->assertSame('Verified by CAD', $carriedItem->notes);
     }
 
-    public function test_admin_can_create_template_version_and_publish_without_react_changes(): void
+    public function test_admin_can_create_template_version_and_policy_approver_publishes_without_altering_existing_leads(): void
     {
         $admin = User::factory()->create(['account_status' => 'active']);
         $admin->assignRole('System Administrator');
 
+        $ceo = User::factory()->create(['account_status' => 'active']);
+        $ceo->assignRole('Chief Executive Officer');
+        $ceo->givePermissionTo('industries.manage');
+
+        $cro = User::factory()->create(['account_status' => 'active']);
+        $cro->assignRole('Client Relations Officer');
+
         $industry = Industry::query()->where('name', 'CONSTRUCTION')->firstOrFail();
+
+        // Create a lead on v1 before v2 is published
+        $this->actingAs($cro)->post(route('crm.leads.store'), [
+            'company_or_name' => 'Legacy V1 Construction',
+            'lead_source' => 'referral',
+            'industry_id' => $industry->id,
+        ])->assertRedirect();
+        $lead = Lead::query()->where('company_or_name', 'Legacy V1 Construction')->firstOrFail();
+        $v1TemplateId = $lead->checklist_template_id;
 
         $this->actingAs($admin)
             ->get(route('settings.lending.industries', ['industry_id' => $industry->id]))
@@ -249,7 +265,16 @@ class IndustryChecklist75Test extends TestCase
 
         $this->assertSame('draft_internal_approval', $v2->status);
 
+        // Technical admin cannot unilaterally approve/publish policy template (403)
         $this->actingAs($admin)
+            ->patch(route('settings.lending.templates.status', $v2), [
+                'status' => 'approved',
+                'is_active' => true,
+            ])
+            ->assertForbidden();
+
+        // Business approver (with approvals.decide) can publish v2
+        $this->actingAs($ceo)
             ->patch(route('settings.lending.templates.status', $v2), [
                 'status' => 'approved',
                 'is_active' => true,
@@ -258,5 +283,56 @@ class IndustryChecklist75Test extends TestCase
 
         $this->assertSame('approved', $v2->fresh()->status);
         $this->assertTrue($v2->fresh()->is_active);
+
+        // Historical lead preserves v1 template
+        $this->assertSame($v1TemplateId, $lead->fresh()->checklist_template_id);
+        $this->assertNotSame($v2->id, $lead->fresh()->checklist_template_id);
+    }
+
+    public function test_na_requires_justification_and_unauthorized_user_cannot_download_checklist_document(): void
+    {
+        Storage::fake('local');
+
+        $cro = User::factory()->create(['account_status' => 'active']);
+        $cro->assignRole('Client Relations Officer');
+
+        $cad = User::factory()->create(['account_status' => 'active']);
+        $cad->assignRole('Internal CAD Officer');
+
+        $outsider = User::factory()->create(['account_status' => 'active']);
+
+        $construction = Industry::query()->where('name', 'CONSTRUCTION')->firstOrFail();
+
+        $this->actingAs($cro)->post(route('crm.leads.store'), [
+            'company_or_name' => 'IDOR Test Lead',
+            'lead_source' => 'referral',
+            'industry_id' => $construction->id,
+        ])->assertRedirect();
+
+        $lead = Lead::query()->where('company_or_name', 'IDOR Test Lead')->firstOrFail();
+        $item = $lead->checklistItems()->where('item_code', 'E01')->firstOrFail();
+
+        // N/A without justification remarks is rejected
+        $this->actingAs($cad)->post(route('crm.leads.checklist-items.status', [$lead, $item]), [
+            'status' => 'not_applicable',
+            'remarks' => '',
+        ])->assertSessionHas('error');
+        $this->assertSame('pending', $item->fresh()->status);
+
+        // N/A with justification remarks succeeds
+        $this->actingAs($cad)->post(route('crm.leads.checklist-items.status', [$lead, $item]), [
+            'status' => 'not_applicable',
+            'remarks' => 'Sole proprietorship exempt from corporate GIS',
+        ])->assertSessionHas('status');
+        $this->assertSame('not_applicable', $item->fresh()->status);
+
+        // Upload document then verify outsider cannot download (403)
+        $this->actingAs($cro)->post(route('crm.leads.checklist-items.upload', [$lead, $item]), [
+            'file' => UploadedFile::fake()->create('secret-id.pdf', 50, 'application/pdf'),
+        ])->assertRedirect();
+
+        $this->actingAs($outsider)
+            ->get(route('crm.leads.checklist-items.download', [$lead, $item]))
+            ->assertForbidden();
     }
 }

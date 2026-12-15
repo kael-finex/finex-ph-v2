@@ -51,18 +51,22 @@ export default function CrmLeadsIndex({
     leads,
     stages,
     industries,
+    users = [],
     filters,
     preferredView,
 }: {
     leads: { data: LeadRow[]; total: number };
     stages: StageDef[];
     industries: { id: number; code: string; name: string }[];
-    filters: { search: string; stage: string; industry_id?: string };
+    users?: { id: number; name: string }[];
+    filters: { search: string; stage: string; industry_id?: string; assigned_cro_id?: string };
     preferredView: string;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
     const [industryFilter, setIndustryFilter] = useState(filters.industry_id ?? '');
+    const [croFilter, setCroFilter] = useState(filters.assigned_cro_id ?? '');
+    const [stageFilter, setStageFilter] = useState(filters.stage ?? '');
     const [createOpen, setCreateOpen] = useState(false);
     const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
@@ -91,23 +95,24 @@ export default function CrmLeadsIndex({
             setPreview(null);
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         setPreviewLoading(true);
         fetch(`/api/industries/${form.data.industry_id}/checklist-preview`, {
             headers: { Accept: 'application/json' },
+            signal: controller.signal,
         })
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
-                if (!cancelled) setPreview(data);
+                if (!controller.signal.aborted) setPreview(data);
             })
             .catch(() => {
-                if (!cancelled) setPreview(null);
+                if (!controller.signal.aborted) setPreview(null);
             })
             .finally(() => {
-                if (!cancelled) setPreviewLoading(false);
+                if (!controller.signal.aborted) setPreviewLoading(false);
             });
         return () => {
-            cancelled = true;
+            controller.abort();
         };
     }, [createOpen, form.data.industry_id]);
 
@@ -178,7 +183,7 @@ export default function CrmLeadsIndex({
                         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search leads..." className="h-8 pl-8 text-xs" />
                     </form>
 
-                    <div className="w-56">
+                    <div className="w-52">
                         <SearchableIndustryCombobox
                             industries={industries}
                             value={industryFilter}
@@ -186,10 +191,57 @@ export default function CrmLeadsIndex({
                             allLabel="All Industries"
                             onChange={(val) => {
                                 setIndustryFilter(val);
-                                router.get('/crm/leads', { search: search || undefined, industry_id: val || undefined }, { preserveState: true });
+                                router.get('/crm/leads', {
+                                    search: search || undefined,
+                                    industry_id: val || undefined,
+                                    assigned_cro_id: croFilter || undefined,
+                                    stage: stageFilter || undefined,
+                                }, { preserveState: true });
                             }}
                         />
                     </div>
+
+                    <select
+                        aria-label="Filter by assigned employee"
+                        value={croFilter}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setCroFilter(val);
+                            router.get('/crm/leads', {
+                                search: search || undefined,
+                                industry_id: industryFilter || undefined,
+                                assigned_cro_id: val || undefined,
+                                stage: stageFilter || undefined,
+                            }, { preserveState: true });
+                        }}
+                        className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                        <option value="">All Employees</option>
+                        {users.map((u) => (
+                            <option key={u.id} value={String(u.id)}>{u.name}</option>
+                        ))}
+                    </select>
+
+                    <select
+                        aria-label="Filter by status"
+                        value={stageFilter}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setStageFilter(val);
+                            router.get('/crm/leads', {
+                                search: search || undefined,
+                                industry_id: industryFilter || undefined,
+                                assigned_cro_id: croFilter || undefined,
+                                stage: val || undefined,
+                            }, { preserveState: true });
+                        }}
+                        className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                    >
+                        <option value="">All Stages</option>
+                        {stages.map((s) => (
+                            <option key={s.stage_key} value={s.stage_key}>{s.label}</option>
+                        ))}
+                    </select>
 
                     <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
 
