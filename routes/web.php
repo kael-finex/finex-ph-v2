@@ -189,6 +189,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('applications/{loanApplication}/committee-decisions', [CreditAssessmentController::class, 'recordCommitteeDecision'])->name('loan-applications.committee-decisions.store');
         Route::post('applications/{loanApplication}/insurance', [CreditAssessmentController::class, 'storeInsurance'])->name('loan-applications.insurance.store');
         Route::post('applications/{loanApplication}/documentation', [CreditAssessmentController::class, 'updateDocumentation'])->name('loan-applications.documentation.update');
+        Route::get('applications/{loanApplication}/forms', [OriginationExtendedController::class, 'formsIndex'])->name('loan-applications.forms');
         Route::post('applications/{loanApplication}/kyc', [OriginationExtendedController::class, 'saveKycProfile'])->name('loan-applications.kyc.save');
         Route::post('applications/{loanApplication}/external-ci', [OriginationExtendedController::class, 'storeExternalCi'])->name('loan-applications.external-ci.store');
         Route::post('applications/{loanApplication}/ltr', [OriginationExtendedController::class, 'storeLtr'])->name('loan-applications.ltr.store');

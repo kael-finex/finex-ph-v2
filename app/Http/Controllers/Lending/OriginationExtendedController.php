@@ -10,12 +10,31 @@ use App\Models\InsuranceRecord;
 use App\Models\LargeTransactionReport;
 use App\Models\LoanApplication;
 use App\Models\LoanApplicationKycProfile;
+use App\Models\LoanCalculation;
 use App\Models\PioneerInsuranceDeclaration;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class OriginationExtendedController extends Controller
 {
+    public function formsIndex(Request $request, LoanApplication $loanApplication): Response
+    {
+        abort_unless($request->user()?->can('loan-applications.view'), 403);
+
+        $loanApplication->load(['client:id,client_code,display_name,client_type']);
+
+        return Inertia::render('lending/applications/forms', [
+            'application' => $loanApplication,
+            'kycProfile' => LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first(),
+            'externalCiReports' => ExternalCiReport::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'ltrReports' => LargeTransactionReport::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'creditMemos' => CreditApprovalMemo::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'pioneerDeclarations' => PioneerInsuranceDeclaration::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'latestCalculation' => LoanCalculation::query()->where('loan_application_id', $loanApplication->id)->latest()->first(),
+        ]);
+    }
     public function saveKycProfile(Request $request, LoanApplication $loanApplication, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($request->user()?->can('loan-applications.update') || $request->user()?->can('loan-applications.create'), 403);
