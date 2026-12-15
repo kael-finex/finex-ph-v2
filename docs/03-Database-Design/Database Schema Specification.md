@@ -6,10 +6,10 @@ status: proposed
 version: 1.0
 ---
 
-# Database Schema Specification (66 Proposed Tables)
+# Database Schema Specification (73 Proposed Tables)
 
 > [!NOTE]
-> Proposed physical design only. No Laravel migrations are created in Phase 2. Monetary columns use `DECIMAL(15,2)` (never `FLOAT`/`DOUBLE`).
+> Proposed physical design only. Includes the 66 core tables plus 7 justified Enterprise UX, View Preference, and Collaboration tables (`Section 9`). Monetary columns use `DECIMAL(15,2)` (never `FLOAT`/`DOUBLE`).
 
 ## 1. Identity, Organization & RBAC (9 Tables)
 | Table | Purpose | Key Columns & Types | Constraints & Indexes | Class / Retention / Deletion |
@@ -103,6 +103,17 @@ version: 1.0
 | `workflow_transitions` | Immutable step transition log | `id` BIGINT PK, `workflow_instance_id` FK, `from_step_id` FK NULL, `to_step_id` FK, `actor_id` FK, `transitioned_at` | `IDX(workflow_instance_id, transitioned_at)` | Audit / `Q-0053` / Immutable |
 | `notifications` & `communication_logs` | In-app, email, Viber/WhatsApp logs | `notifications`: Laravel UUID PK; `communication_logs`: `id` PK, `channel`, `recipient_type`, `status`, `sent_at` | `IDX(created_at)`, `IDX(channel, status)` | Internal / `Q-0053` / Immutable |
 | `audit_logs` | Immutable security & financial log | `id` BIGINT PK, `actor_id` FK NULL, `event_type` VARCHAR(80), `auditable_type` VARCHAR(80), `auditable_id` BIGINT, `old_values` JSON NULL, `new_values` JSON NULL, `ip_address` VARCHAR(45), `created_at` | `IDX(auditable_type, auditable_id)`, `IDX(actor_id, created_at)` | Restricted Audit / `Q-0053` / Append-only |
+
+## 9. Enterprise UX, Preferences & Collaboration (7 Tables — Phase 4+)
+| Table | Purpose | Key Columns & Types | Constraints & Indexes | Class / Retention / Deletion |
+|---|---|---|---|---|
+| `user_view_preferences` | Personal default views & collapsed columns | `id` BIGINT PK, `user_id` FK, `module_key` VARCHAR(60), `default_view` VARCHAR(30), `group_by` VARCHAR(60) NULL, `collapsed_columns` JSON NULL | `UQ(user_id, module_key)` | Internal / User-owned |
+| `saved_filters` | Personal & shared filter presets | `id` BIGINT PK, `user_id` FK, `module_key` VARCHAR(60), `name` VARCHAR(100), `filter_payload` JSON, `is_favorite` TINYINT(1), `is_shared` TINYINT(1) | `IDX(user_id, module_key)` | Internal / User-owned |
+| `record_followers` | Chatter followers per record | `id` BIGINT PK, `followable_type` VARCHAR(80), `followable_id` BIGINT, `user_id` FK | `UQ(followable_type, followable_id, user_id)` | Internal / Audit |
+| `record_comments` | Sanitized chatter comments & mentions | `id` BIGINT PK, `commentable_type` VARCHAR(80), `commentable_id` BIGINT, `author_id` FK, `body` TEXT, `mentions` JSON NULL, `created_at` | `IDX(commentable_type, commentable_id)` | Internal / `Q-0053` / No hard delete |
+| `record_activities` | Scheduled follow-up activities | `id` BIGINT PK, `activitable_type` VARCHAR(80), `activitable_id` BIGINT, `assigned_to` FK, `activity_type` VARCHAR(40), `summary` VARCHAR(255), `due_at` DATETIME, `status` VARCHAR(30) | `IDX(assigned_to, status, due_at)` | Internal / `Q-0053` / No hard delete |
+| `tags` | Reusable operational tags | `id` BIGINT PK, `name` VARCHAR(60), `color` VARCHAR(20) | `UQ(name)` | Internal / Indefinite |
+| `taggables` | Polymorphic tag assignments | `tag_id` FK, `taggable_type` VARCHAR(80), `taggable_id` BIGINT | `UQ(tag_id, taggable_type, taggable_id)` | Internal / Cascade |
 
 ## Related
 - [[Logical Data Model]]

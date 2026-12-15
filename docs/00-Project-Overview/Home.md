@@ -59,6 +59,12 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Phase 1 Checklist]] | [[Phase 1 Completion Report]] | [[Phase 2 Preparation]]
 - [[Phase 2 Checklist]] | [[Phase 2 Completion Report]] | [[Phase 3 Preparation]] | [[Phase 2 Architecture Decisions]]
 
+## Enterprise Application & Universal Kanban Architecture
+- [[Enterprise Application Experience]] | [[Universal View Architecture]] | [[Universal Kanban Architecture]] | [[Updated Development Roadmap]]
+- [[Application Launcher Architecture]] | [[Record Detail Architecture]] | [[Chatter and Collaboration Architecture]] | [[Activity Scheduling Architecture]]
+- [[Advanced Search Architecture]] | [[Saved Filters and Preferences]] | [[Real-Time Kanban Synchronization]]
+- [[Kanban Card Specification]] | [[Kanban Security Requirements]] | [[Module View Availability Matrix]] | [[Frontend Component Register]]
+
 ## Phase 3 Core Infrastructure Docs
 - [[Authentication Implementation]] | [[Account Lifecycle]] | [[MFA Implementation]] | [[Audit Logging Implementation]] | [[Apache Security Configuration]]
 - [[RBAC Implementation]] | [[Permission Register]] | [[Role Assignment Rules]] | [[Department Management]]
