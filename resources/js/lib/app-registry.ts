@@ -60,5 +60,5 @@ export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'security-events', name: 'Security Events', description: 'Auth & anomaly monitoring', icon: ShieldAlert, category: 'Administration', route: '/admin/security-events', requiredPermission: 'security-events.view', available: true, order: 17 },
     { id: 'settings', name: 'App Settings', description: 'System configuration', icon: Settings2, category: 'Administration', route: '/admin/settings', requiredPermission: 'settings.view', available: true, order: 18 },
     { id: 'loan-servicing', name: 'Loan Servicing', description: 'Booking, disbursement & schedules', icon: Landmark, category: 'Workflow', route: '/lending/servicing', requiredPermission: 'servicing.view', available: true, order: 20 },
-    { id: 'collections', name: 'Collections & Legal', description: 'BP-002 to BP-004 collections', icon: Gavel, category: 'Roadmap', route: '#', available: false, order: 21, phaseLabel: 'Phase 7' },
+    { id: 'collections', name: 'Collections & Legal', description: 'BP-002 to BP-004 collections & PDCs', icon: Gavel, category: 'Workflow', route: '/collections', requiredPermission: 'collections.view', available: true, order: 21 },
 ];

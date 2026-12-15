@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\CRM\CrmLeadController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
 use App\Http\Controllers\Lending\ChecklistCatalogController;
@@ -190,6 +191,17 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('servicing', [LoanServicingController::class, 'index'])->name('servicing.index');
         Route::get('servicing/{loanAccount}', [LoanServicingController::class, 'show'])->name('servicing.show');
         Route::post('servicing/{loanAccount}/payments', [LoanServicingController::class, 'recordPayment'])->name('servicing.payments.store');
+    });
+
+    // Collections, PDC Register & Extensions
+    Route::prefix('collections')->group(function () {
+        Route::get('/', [CollectionController::class, 'index'])->name('collections.index');
+        Route::post('accounts/{loanAccount}/cheques', [CollectionController::class, 'storeCheque'])->name('collections.cheques.store');
+        Route::post('projections', [CollectionController::class, 'storeProjection'])->name('collections.projections.store');
+        Route::post('projections/{arProjection}/countersign', [CollectionController::class, 'countersignProjection'])->name('collections.projections.countersign');
+        Route::post('accounts/{loanAccount}/cheques/{cheque}/extensions', [CollectionController::class, 'storeExtension'])->name('collections.extensions.store');
+        Route::post('extensions/{extensionRequest}/decide', [CollectionController::class, 'decideExtension'])->name('collections.extensions.decide');
+        Route::post('cheques/{cheque}/bounce', [CollectionController::class, 'bounceCheque'])->name('collections.cheques.bounce');
     });
 });
 
