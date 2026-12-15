@@ -36,6 +36,7 @@ export interface AppRegistration {
 
 export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'dashboard', name: 'Dashboard', description: 'Operational metrics & activity overview', icon: LayoutGrid, category: 'Workspace', route: '/dashboard', available: true, order: 1 },
+    { id: 'executive', name: 'Executive Workspace', description: 'CEO & Board portfolio, governance & authority', icon: Landmark, category: 'Workspace', route: '/executive/dashboard', requiredPermission: 'executive.dashboard', available: true, order: 1.5 },
     { id: 'credit-assessment', name: 'Credit Assessment', description: 'BP-001 7-phase assessment & dashboards', icon: FileCheck2, category: 'Workflow', route: '/lending/dashboard', requiredPermission: 'dashboards.credit-assessment', available: true, order: 2 },
     { id: 'clients', name: 'Clients & Borrowers', description: 'Individual & corporate borrower profiles', icon: Users, category: 'Workflow', route: '/lending/clients', requiredPermission: 'clients.view', available: true, order: 3 },
     { id: 'loan-applications', name: 'Loan Applications', description: 'Origination, Kanban & 34-step processing', icon: Landmark, category: 'Workflow', route: '/lending/applications', requiredPermission: 'loan-applications.view', available: true, order: 4 },

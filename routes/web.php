@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Executive\ExecutiveDashboardController;
 use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
 use App\Http\Controllers\Lending\LoanApplicationController;
@@ -132,6 +133,12 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
         Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
         Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
+    });
+
+    // Executive & Board Governance
+    Route::prefix('executive')->group(function () {
+        Route::get('dashboard', [ExecutiveDashboardController::class, 'index'])->name('executive.dashboard');
+        Route::post('authority-rules/{rule}', [ExecutiveDashboardController::class, 'updateAuthorityRule'])->name('executive.authority-rules.update');
     });
 
     // Phase 5: Credit Assessment & Loan Origination
