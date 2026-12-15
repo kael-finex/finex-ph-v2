@@ -102,6 +102,11 @@ class LoanServicingService
             $schedule = $calculation->schedule_snapshot ?? [];
             $maturityDate = count($schedule) > 0 ? $schedule[count($schedule) - 1]['due_date'] : null;
 
+            $app->update([
+                'disbursed_outcome' => 'disbursed',
+                'opportunity_stage' => 'for_disbursement',
+            ]);
+
             $account = LoanAccount::query()->create([
                 'loan_application_id' => $app->id,
                 'primary_client_id' => $app->primary_client_id,

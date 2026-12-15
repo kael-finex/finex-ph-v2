@@ -28,3 +28,6 @@ All unresolved business, legal, financial, and compliance questions remain expli
    - `Q-DOC-01`: Official TILA, NOA, Loan Agreement, Promissory Note, Funding Closing Form, Disbursement Request Form, SOA, Check Pull Out Request Form, and Collection Notice templates.
    - `Q-COMP-01`: AMLA, CIC, and DST regulatory reporting formats/frequencies, retention schedules, and e-signature legal requirements.
    - `Q-INT-01`: External integration credentials (CRIF, CIC, NFIS, BAP, LoanDex, Banking APIs, SMS/Viber/WhatsApp).
+
+
+- **OQ-PIPELINE-01 (Provisional Leads Stages):** The 7 Leads stages (`Lead`, `Contacted`, `Follow-up`, `Interested`, `Qualified`, `Converted`, `Lost`) in `pipeline_stages` (`pipeline_key = 'leads_provisional'`) are marked `is_provisional = true` pending final FINEX.PH Sales/CRM stakeholder confirmation.

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -15,12 +16,13 @@ class LoanApplication extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'uuid', 'application_no', 'primary_client_id', 'corporate_client_id',
+        'uuid', 'application_no', 'primary_client_id', 'corporate_client_id', 'lead_id',
         'industry_id', 'loan_product_name', 'requested_amount', 'currency',
         'requested_term_months', 'loan_purpose', 'assigned_cro_id', 'assigned_cad_id',
         'assigned_department_id', 'workflow_instance_id', 'current_phase_code',
-        'current_step_code', 'status', 'priority', 'submitted_at', 'endorsed_at',
-        'due_at', 'version_lock', 'created_by',
+        'current_step_code', 'status', 'opportunity_stage', 'disbursed_outcome',
+        'priority', 'next_action', 'next_activity_at', 'lost_reason',
+        'submitted_at', 'endorsed_at', 'due_at', 'version_lock', 'created_by',
     ];
 
     protected function casts(): array
@@ -30,6 +32,7 @@ class LoanApplication extends Model
             'submitted_at' => 'datetime',
             'endorsed_at' => 'datetime',
             'due_at' => 'datetime',
+            'next_activity_at' => 'datetime',
         ];
     }
 
@@ -48,6 +51,11 @@ class LoanApplication extends Model
     public function primaryClient(): BelongsTo
     {
         return $this->belongsTo(Client::class, 'primary_client_id');
+    }
+
+    public function lead(): BelongsTo
+    {
+        return $this->belongsTo(Lead::class, 'lead_id');
     }
 
     public function corporateClient(): BelongsTo
@@ -125,5 +133,20 @@ class LoanApplication extends Model
     public function handoffs(): HasMany
     {
         return $this->hasMany(DepartmentHandoff::class);
+    }
+
+    public function pioneerDeclarations(): HasMany
+    {
+        return $this->hasMany(PioneerInsuranceDeclaration::class);
+    }
+
+    public function documents(): MorphMany
+    {
+        return $this->morphMany(Document::class, 'subject');
+    }
+
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(WorkflowTask::class, 'workflow_instance_id', 'workflow_instance_id');
     }
 }

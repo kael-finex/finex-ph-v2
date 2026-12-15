@@ -1,115 +1,289 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArrowRightCircle, Plus, Search, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
-import { usePermissions } from '@/hooks/use-permissions';
+import { Label } from '@/components/ui/label';
+import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { formatPhp } from '@/lib/format';
 
-const STAGES = [
-    ['new', 'New Leads'],
-    ['contacted', 'Contacted'],
-    ['qualified', 'Qualified'],
-    ['interview_completed', 'First Call Done'],
-    ['converted', 'Converted'],
-];
+interface StageDef {
+    id: number;
+    stage_key: string;
+    label: string;
+    color: string;
+    sort_order: number;
+    is_provisional: boolean;
+}
 
-export default function CrmLeadsIndex({ leads, industries }: any) {
-    const { can } = usePermissions();
+interface LeadRow {
+    id: number;
+    uuid: string;
+    lead_code: string;
+    company_or_name: string;
+    contact_person?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    lead_source: string;
+    estimated_amount?: string | null;
+    loan_purpose?: string | null;
+    stage: string;
+    priority: string;
+    version_lock: number;
+    assigned_cro?: { id: number; name: string } | null;
+    industry?: { id: number; name: string } | null;
+    converted_opportunity?: { id: number; application_no: string; opportunity_stage: string } | null;
+}
+
+export default function CrmLeadsIndex({
+    leads,
+    stages,
+    industries,
+    filters,
+    preferredView,
+}: {
+    leads: { data: LeadRow[]; total: number };
+    stages: StageDef[];
+    industries: { id: number; code: string; name: string }[];
+    filters: { search: string; stage: string };
+    preferredView: string;
+}) {
+    const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
+    const [search, setSearch] = useState(filters.search ?? '');
+    const [createOpen, setCreateOpen] = useState(false);
+    const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
+
     const form = useForm({
         company_or_name: '',
         contact_person: '',
         email: '',
         phone: '',
         lead_source: 'referral',
-        referring_agent_name: '',
         industry_id: industries[0]?.id ? String(industries[0].id) : '',
         estimated_amount: '',
+        loan_purpose: '',
+        priority: 'normal',
         first_call_notes: '',
     });
 
-    const items = leads?.data ?? [];
+    const switchView = (next: ViewType) => {
+        setView(next);
+        router.post('/workflows/preferences', { module_key: 'crm_leads', preferred_view: next }, { preserveState: true, preserveScroll: true });
+    };
+
+    const columns: KanbanColumnDef[] = stages.map((s) => ({
+        id: s.stage_key,
+        title: s.label,
+        color: s.color,
+    }));
+
+    const cards: KanbanCardItem[] = leads.data.map((l) => ({
+        id: l.id,
+        uuid: l.uuid,
+        reference_no: l.lead_code,
+        title: l.company_or_name,
+        column_id: l.stage,
+        priority: l.priority || 'normal',
+        status: l.stage,
+        version_lock: l.version_lock || 1,
+        assigned_user: l.assigned_cro?.name ?? null,
+        department: l.industry?.name ?? null,
+        sla_status: l.estimated_amount ? formatPhp(l.estimated_amount) : null,
+        href: l.converted_opportunity ? `/opportunities/${l.converted_opportunity.id}` : '#lead-' + l.id,
+    }));
+
+    const handleMoveCard = (card: KanbanCardItem, targetColumnId: string) => {
+        const lead = leads.data.find((l) => l.id === card.id);
+        if (!lead) return;
+        if (targetColumnId === 'lost') {
+            setLostModal({ lead, reason: '' });
+            return;
+        }
+        router.post(
+            `/crm/leads/${lead.id}/stage`,
+            { stage: targetColumnId, version_lock: lead.version_lock },
+            { preserveScroll: true },
+        );
+    };
 
     return (
-        <PageContainer width="full" className="space-y-6 p-6">
-            <Head title="CRM & Sales Pipeline" />
+        <PageContainer width="full" className="space-y-4 p-6">
+            <Head title="Leads Pipeline" />
 
-            <PageHeader
-                title="CRM & Sales Pipeline"
-                description="Lead acquisition, referring agents, First Call / Interview notes, and client conversion."
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-2xl font-bold tracking-tight">Leads Pipeline</h1>
+                        <Badge variant="outline" className="text-[11px]">Provisional 7 Stages</Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        Track prospects, schedule follow-ups, and convert qualified leads into canonical Opportunities.
+                    </p>
+                </div>
 
-            {can('crm.create') && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            router.get('/crm/leads', { search: search || undefined }, { preserveState: true });
+                        }}
+                        className="relative w-56"
+                    >
+                        <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search leads..." className="h-8 pl-8 text-xs" />
+                    </form>
+
+                    <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
+
+                    <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                        <DialogTrigger asChild>
+                            <Button size="sm" className="h-8 gap-1.5">
+                                <Plus className="h-3.5 w-3.5" /> New Lead
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>Create New Lead</DialogTitle>
+                                <DialogDescription>Capture prospect information into the Leads pipeline.</DialogDescription>
+                            </DialogHeader>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    form.post('/crm/leads', {
+                                        onSuccess: () => {
+                                            setCreateOpen(false);
+                                            form.reset();
+                                        },
+                                    });
+                                }}
+                                className="grid gap-3 sm:grid-cols-2"
+                            >
+                                <div className="sm:col-span-2"><Label>Company / Individual Name</Label><Input value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required /></div>
+                                <div><Label>Contact Person</Label><Input value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} /></div>
+                                <div><Label>Phone</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
+                                <div><Label>Email</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
+                                <div><Label>Estimated Loan Amount</Label><Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} /></div>
+                                <div>
+                                    <Label>Lead Source</Label>
+                                    <select value={form.data.lead_source} onChange={(e) => form.setData('lead_source', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="referral">Referral</option>
+                                        <option value="walk_in">Walk-in</option>
+                                        <option value="social_media">Social Media</option>
+                                        <option value="website">Website</option>
+                                        <option value="telemarketing">Telemarketing</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <Label>Priority</Label>
+                                    <select value={form.data.priority} onChange={(e) => form.setData('priority', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="low">Low</option>
+                                        <option value="normal">Normal</option>
+                                        <option value="high">High</option>
+                                        <option value="urgent">Urgent</option>
+                                    </select>
+                                </div>
+                                <div className="sm:col-span-2"><Label>Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
+                                <div className="sm:col-span-2"><Button type="submit" className="w-full" disabled={form.processing}>Save Lead</Button></div>
+                            </form>
+                        </DialogContent>
+                    </Dialog>
+                </div>
+            </div>
+
+            {view === 'kanban' ? (
+                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} />
+            ) : (
                 <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Register New Lead / Prospect</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                form.post('/crm/leads', { onSuccess: () => form.reset() });
-                            }}
-                            className="grid gap-3 sm:grid-cols-4"
-                        >
-                            <Input placeholder="Company or Prospect Name *" value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required />
-                            <Input placeholder="Contact Person" value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} />
-                            <Input placeholder="Referring Loan Agent" value={form.data.referring_agent_name} onChange={(e) => form.setData('referring_agent_name', e.target.value)} />
-                            <Input type="number" step="0.01" placeholder="Estimated Amount (PHP)" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} />
-                            <Input placeholder="First Call / Interview Report notes..." value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} className="sm:col-span-3" />
-                            <Button type="submit" size="sm" disabled={form.processing}>Create Lead</Button>
-                        </form>
+                    <CardContent className="overflow-x-auto p-0">
+                        <table className="w-full text-left text-sm">
+                            <thead>
+                                <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
+                                    <th className="px-3 py-2.5">Lead #</th>
+                                    <th className="px-3 py-2.5">Name / Company</th>
+                                    <th className="px-3 py-2.5">Stage</th>
+                                    <th className="px-3 py-2.5">Est. Amount</th>
+                                    <th className="px-3 py-2.5">Assigned CRO</th>
+                                    <th className="px-3 py-2.5 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {leads.data.map((lead) => (
+                                    <tr key={lead.id} className="border-b last:border-0">
+                                        <td className="px-3 py-2.5 font-mono text-xs">{lead.lead_code}</td>
+                                        <td className="px-3 py-2.5 font-medium">{lead.company_or_name}</td>
+                                        <td className="px-3 py-2.5"><Badge variant="outline">{lead.stage}</Badge></td>
+                                        <td className="px-3 py-2.5 font-mono tabular-nums">{lead.estimated_amount ? formatPhp(lead.estimated_amount) : '—'}</td>
+                                        <td className="px-3 py-2.5 text-xs">{lead.assigned_cro?.name ?? '—'}</td>
+                                        <td className="px-3 py-2.5 text-right">
+                                            <div className="inline-flex items-center gap-1.5">
+                                                {lead.converted_opportunity ? (
+                                                    <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
+                                                        <Button size="sm" variant="secondary" className="h-7 text-xs">
+                                                            {lead.converted_opportunity.application_no}
+                                                        </Button>
+                                                    </Link>
+                                                ) : (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 gap-1 text-xs"
+                                                        onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                                    >
+                                                        <ArrowRightCircle className="h-3.5 w-3.5 text-emerald-600" /> Convert
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 px-2 text-destructive"
+                                                    onClick={() => router.delete(`/crm/leads/${lead.id}`)}
+                                                    aria-label={`Archive ${lead.lead_code}`}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
                     </CardContent>
                 </Card>
             )}
 
-            <div className="flex gap-4 overflow-x-auto pb-4">
-                {STAGES.map(([code, label]) => {
-                    const col = items.filter((l: any) => l.stage === code);
-                    return (
-                        <div key={code} className="flex w-72 shrink-0 flex-col rounded-xl border border-border bg-muted/30 p-3">
-                            <div className="mb-3 flex items-center justify-between">
-                                <span className="text-xs font-semibold uppercase">{label}</span>
-                                <Badge variant="secondary">{col.length}</Badge>
-                            </div>
-                            <div className="flex flex-col gap-2.5">
-                                {col.map((lead: any) => (
-                                    <div key={lead.id} className="rounded-lg border border-border bg-card p-3 text-sm">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs font-semibold text-primary">{lead.lead_code}</span>
-                                            <Badge variant="outline" className="text-[10px]">{lead.lead_source}</Badge>
-                                        </div>
-                                        <div className="mt-1 font-medium">{lead.company_or_name}</div>
-                                        {lead.estimated_amount && (
-                                            <div className="mt-1 text-xs tabular-nums text-muted-foreground">{formatPhp(lead.estimated_amount)}</div>
-                                        )}
-                                        <div className="mt-2 flex flex-wrap gap-1.5">
-                                            {lead.converted_client ? (
-                                                <Link href={`/lending/clients/${lead.converted_client.id}`} className="text-xs text-primary underline">
-                                                    Client: {lead.converted_client.client_code}
-                                                </Link>
-                                            ) : (
-                                                can('crm.convert') && (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="h-7 text-xs"
-                                                        onClick={() => router.post(`/crm/leads/${lead.id}/convert`)}
-                                                    >
-                                                        Convert to Client
-                                                    </Button>
-                                                )
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
+            <Dialog open={!!lostModal} onOpenChange={(o) => !o && setLostModal(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Mark Lead as Lost</DialogTitle>
+                        <DialogDescription>Provide a reason for marking {lostModal?.lead.lead_code} as Lost.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <Input
+                            value={lostModal?.reason ?? ''}
+                            onChange={(e) => lostModal && setLostModal({ ...lostModal, reason: e.target.value })}
+                            placeholder="Reason for lost lead..."
+                        />
+                        <Button
+                            className="w-full"
+                            onClick={() => {
+                                if (!lostModal) return;
+                                router.post(
+                                    `/crm/leads/${lostModal.lead.id}/stage`,
+                                    { stage: 'lost', version_lock: lostModal.lead.version_lock, lost_reason: lostModal.reason },
+                                    { onSuccess: () => setLostModal(null) },
+                                );
+                            }}
+                        >
+                            Confirm Lost
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </PageContainer>
     );
 }

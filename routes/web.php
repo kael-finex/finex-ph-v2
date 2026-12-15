@@ -25,6 +25,7 @@ use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
 use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Lending\LoanServicingController;
+use App\Http\Controllers\Lending\OpportunityController;
 use App\Http\Controllers\Lending\OriginationExtendedController;
 use App\Http\Controllers\Organization\OrganizationChartController;
 use App\Http\Controllers\Reporting\ReportsAnalyticsController;
@@ -171,8 +172,19 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::prefix('crm')->group(function () {
         Route::get('leads', [CrmLeadController::class, 'index'])->name('crm.leads.index');
         Route::post('leads', [CrmLeadController::class, 'store'])->name('crm.leads.store');
+        Route::put('leads/{lead}', [CrmLeadController::class, 'update'])->name('crm.leads.update');
+        Route::delete('leads/{lead}', [CrmLeadController::class, 'destroy'])->name('crm.leads.destroy');
         Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');
         Route::post('leads/{lead}/convert', [CrmLeadController::class, 'convertToClient'])->name('crm.leads.convert');
+        Route::post('leads/{lead}/convert-opportunity', [CrmLeadController::class, 'convertToOpportunity'])->name('crm.leads.convert-opportunity');
+        Route::patch('pipeline-stages/{pipelineStage}', [CrmLeadController::class, 'configureStage'])->name('crm.pipeline-stages.update');
+    });
+
+    // Canonical Opportunities / Deals Pipeline
+    Route::prefix('opportunities')->name('opportunities.')->group(function () {
+        Route::get('/', [OpportunityController::class, 'index'])->name('index');
+        Route::get('{loanApplication}', [OpportunityController::class, 'show'])->name('show');
+        Route::post('{loanApplication}/transition', [OpportunityController::class, 'transition'])->name('transition');
     });
 
     // Phase 5: Credit Assessment & Loan Origination

@@ -13,14 +13,21 @@ class Lead extends Model
 
     protected $fillable = [
         'uuid', 'lead_code', 'company_or_name', 'contact_person', 'email', 'phone',
-        'lead_source', 'referring_agent_name', 'industry_id', 'estimated_amount',
-        'stage', 'assigned_cro_id', 'converted_client_id',
-        'first_call_notes', 'borrowing_data_notes',
+        'lead_source', 'referring_agent_name', 'industry_id', 'business_address',
+        'estimated_amount', 'loan_purpose', 'stage', 'priority',
+        'next_follow_up_at', 'last_contacted_at', 'assigned_cro_id', 'assigned_department_id',
+        'converted_client_id', 'converted_opportunity_id', 'converted_at', 'converted_by',
+        'first_call_notes', 'borrowing_data_notes', 'lost_reason', 'version_lock',
     ];
 
     protected function casts(): array
     {
-        return ['estimated_amount' => 'decimal:2'];
+        return [
+            'estimated_amount' => 'decimal:2',
+            'next_follow_up_at' => 'datetime',
+            'last_contacted_at' => 'datetime',
+            'converted_at' => 'datetime',
+        ];
     }
 
     protected static function booted(): void
@@ -48,5 +55,15 @@ class Lead extends Model
     public function industry(): BelongsTo
     {
         return $this->belongsTo(Industry::class);
+    }
+
+    public function assignedDepartment(): BelongsTo
+    {
+        return $this->belongsTo(Department::class, 'assigned_department_id');
+    }
+
+    public function convertedOpportunity(): BelongsTo
+    {
+        return $this->belongsTo(LoanApplication::class, 'converted_opportunity_id');
     }
 }
