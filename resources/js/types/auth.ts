@@ -1,17 +1,32 @@
 export type User = {
     id: number;
+    uuid?: string;
     name: string;
     email: string;
     avatar?: string;
-    email_verified_at: string | null;
+    account_status?: string;
+    must_change_password?: boolean;
+    mfa_enforced?: boolean;
+    has_mfa?: boolean;
+    email_verified_at?: string | null;
     two_factor_enabled?: boolean;
-    created_at: string;
-    updated_at: string;
+    created_at?: string;
+    updated_at?: string;
     [key: string]: unknown;
 };
 
+export type DepartmentContext = {
+    id: number;
+    code: string;
+    name: string;
+    position?: string | null;
+};
+
 export type Auth = {
-    user: User;
+    user: User | null;
+    roles?: string[];
+    permissions?: string[];
+    department?: DepartmentContext | null;
 };
 
 export type Passkey = {
