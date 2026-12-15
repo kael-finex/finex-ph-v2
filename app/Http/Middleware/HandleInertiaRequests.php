@@ -7,39 +7,47 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $primaryMembership = $user?->primaryDepartmentMembership()->with(['department', 'position'])->first();
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'uuid' => $user->uuid,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'account_status' => $user->account_status->value,
+                    'must_change_password' => $user->must_change_password,
+                    'mfa_enforced' => $user->mfa_enforced,
+                    'has_mfa' => $user->hasEnrolledMfa(),
+                ] : null,
+                'roles' => $user ? $user->getRoleNames()->values()->all() : [],
+                'permissions' => $user ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
+                'department' => $primaryMembership?->department ? [
+                    'id' => $primaryMembership->department->id,
+                    'code' => $primaryMembership->department->code,
+                    'name' => $primaryMembership->department->name,
+                    'position' => $primaryMembership->position?->title,
+                ] : null,
+            ],
+            'notifications' => [
+                'unread_count' => $user ? $user->unreadNotifications()->count() : 0,
+            ],
+            'flash' => [
+                'status' => fn () => $request->session()->get('status'),
+                'error' => fn () => $request->session()->get('error'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
