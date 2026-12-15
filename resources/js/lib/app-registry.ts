@@ -36,7 +36,10 @@ export interface AppRegistration {
 
 export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'dashboard', name: 'Dashboard', description: 'Operational metrics & activity overview', icon: LayoutGrid, category: 'Workspace', route: '/dashboard', available: true, order: 1 },
-    { id: 'workflows', name: 'Workflows & Kanban', description: 'Universal workflow boards & instances', icon: Workflow, category: 'Workflow', route: '/workflows/instances', requiredPermission: 'workflow-instances.view', available: true, order: 2 },
+    { id: 'credit-assessment', name: 'Credit Assessment', description: 'BP-001 7-phase assessment & dashboards', icon: FileCheck2, category: 'Workflow', route: '/lending/dashboard', requiredPermission: 'dashboards.credit-assessment', available: true, order: 2 },
+    { id: 'clients', name: 'Clients & Borrowers', description: 'Individual & corporate borrower profiles', icon: Users, category: 'Workflow', route: '/lending/clients', requiredPermission: 'clients.view', available: true, order: 3 },
+    { id: 'loan-applications', name: 'Loan Applications', description: 'Origination, Kanban & 34-step processing', icon: Landmark, category: 'Workflow', route: '/lending/applications', requiredPermission: 'loan-applications.view', available: true, order: 4 },
+    { id: 'workflows', name: 'Workflows & Kanban', description: 'Universal workflow boards & instances', icon: Workflow, category: 'Workflow', route: '/workflows/instances', requiredPermission: 'workflow-instances.view', available: true, order: 5 },
     { id: 'my-work', name: 'My Work (Tasks)', description: 'Centralized task inbox & department board', icon: CheckSquare, category: 'Workflow', route: '/workflows/tasks', requiredPermission: 'tasks.view', available: true, order: 3 },
     { id: 'approvals', name: 'Approval Inbox', description: 'Independent & maker-checker approvals', icon: ShieldCheck, category: 'Workflow', route: '/workflows/approvals', requiredPermission: 'approvals.view', available: true, order: 4 },
     { id: 'documents', name: 'Documents', description: 'Private document workspace & reviews', icon: FileText, category: 'Workflow', route: '/workflows/documents', requiredPermission: 'documents.view', available: true, order: 5 },
@@ -53,7 +56,6 @@ export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'audit-logs', name: 'Audit Logs', description: 'Append-only audit trail', icon: Activity, category: 'Administration', route: '/admin/audit-logs', requiredPermission: 'audit-logs.view', available: true, order: 16 },
     { id: 'security-events', name: 'Security Events', description: 'Auth & anomaly monitoring', icon: ShieldAlert, category: 'Administration', route: '/admin/security-events', requiredPermission: 'security-events.view', available: true, order: 17 },
     { id: 'settings', name: 'App Settings', description: 'System configuration', icon: Settings2, category: 'Administration', route: '/admin/settings', requiredPermission: 'settings.view', available: true, order: 18 },
-    { id: 'credit-assessment', name: 'Credit Assessment', description: 'BP-001 7-phase assessment', icon: FileCheck2, category: 'Roadmap', route: '#', available: false, order: 19, phaseLabel: 'Phase 5' },
     { id: 'loan-servicing', name: 'Loan Servicing', description: 'Booking, disbursement & schedules', icon: Landmark, category: 'Roadmap', route: '#', available: false, order: 20, phaseLabel: 'Phase 6' },
     { id: 'collections', name: 'Collections & Legal', description: 'BP-002 to BP-004 collections', icon: Gavel, category: 'Roadmap', route: '#', available: false, order: 21, phaseLabel: 'Phase 7' },
 ];

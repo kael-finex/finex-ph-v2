@@ -70,6 +70,18 @@ function QuickCreateMenu({ expanded }: { expanded: boolean }) {
 
     const actions = [
         {
+            label: 'New Client',
+            href: '/lending/clients',
+            icon: UserPlus,
+            allowed: can('clients.create'),
+        },
+        {
+            label: 'New Loan Application',
+            href: '/lending/applications',
+            icon: GitBranch,
+            allowed: can('loan-applications.create'),
+        },
+        {
             label: 'New Workflow Instance',
             href: '/workflows/instances',
             icon: GitBranch,
@@ -157,7 +169,7 @@ export function NavigationRail() {
         (app) =>
             app.available
             && (!app.requiredPermission || can(app.requiredPermission))
-            && ['dashboard', 'workflows', 'my-work', 'approvals', 'documents', 'activities', 'notifications', 'users'].includes(app.id),
+            && ['dashboard', 'credit-assessment', 'clients', 'loan-applications', 'workflows', 'my-work', 'approvals', 'documents', 'notifications', 'users'].includes(app.id),
     ).sort((a, b) => a.order - b.order);
 
     const isActive = (route: string) => url === route || (route !== '/dashboard' && url.startsWith(route));
