@@ -15,4 +15,4 @@ Related: [[Phase 4 Completion Report]], [[Phase 4 Browser Verification Report]],
 | P4-09 | Dependency Security Audits | `composer audit` + `npm.cmd audit --omit=dev` | Verified | 0 advisories / 0 vulnerabilities |
 | P4-10 | PHPUnit Regression Suite | `php artisan test` | Verified | 72 tests: 61 passed (237 assertions), 11 skipped starter-kit tests |
 | P4-11 | TypeScript & Vite Production Build | `npm.cmd run types:check` + `npm.cmd run build` | Verified | 0 TS errors; 2,356 modules built |
-| P4-12 | Live WSS Browser Broadcast via Apache TLS Proxy | Playwright + Reverb + Apache `8443` | Pending Apache Restart | `finex-reverb.conf` validated (`Syntax OK`); requires `envkit` Apache restart to bind port `8443` |
+| P4-12 | Live WSS Browser Broadcast via Apache TLS Proxy | Playwright + Reverb + Apache `8443` | Verified | `envkit-cli.exe` Apache restarted; `wss://finex.test:8443` handshake (`101 Switching Protocols`), `private-departments.3` & `private-users.{id}` subscriptions, and live `WorkflowSynchronized` delivery verified across 2 authenticated MFA sessions |
