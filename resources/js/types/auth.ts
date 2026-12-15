@@ -27,6 +27,7 @@ export type Auth = {
     roles?: string[];
     permissions?: string[];
     department?: DepartmentContext | null;
+    departments?: DepartmentContext[];
 };
 
 export type Passkey = {

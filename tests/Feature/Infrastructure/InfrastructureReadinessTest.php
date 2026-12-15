@@ -102,4 +102,27 @@ class InfrastructureReadinessTest extends TestCase
         $this->assertTrue(($channels['security.administrators'])($activeUser));
         $this->assertFalse(($channels['security.administrators'])($otherUser));
     }
+
+    public function test_department_context_switcher_validates_membership(): void
+    {
+        $finDept = Department::query()->where('code', 'DEPT-FIN')->firstOrFail();
+        $cadDept = Department::query()->where('code', 'DEPT-CAD')->firstOrFail();
+        $user = User::factory()->create(['account_status' => AccountStatus::Active]);
+
+        DepartmentMembership::query()->create([
+            'user_id' => $user->id,
+            'department_id' => $finDept->id,
+            'is_primary' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->post('/context/department', ['department_id' => $finDept->id])
+            ->assertRedirect();
+        $this->assertSame($finDept->id, session('active_department_id'));
+
+        $this->actingAs($user)
+            ->post('/context/department', ['department_id' => $cadDept->id])
+            ->assertForbidden();
+    }
 }

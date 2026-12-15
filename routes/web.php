@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AppSettingController;
 use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\DepartmentContextController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PermissionController;
@@ -28,6 +29,7 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 
 Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled'])->group(function () {
     Route::get('dashboard', AdminDashboardController::class)->name('dashboard');
+    Route::post('context/department', DepartmentContextController::class)->name('context.department');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');

@@ -17,7 +17,14 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
-        $primaryMembership = $user?->primaryDepartmentMembership()->with(['department', 'position'])->first();
+        $memberships = $user
+            ? $user->departmentMemberships()->where('is_active', true)->with(['department:id,code,name', 'position:id,title'])->get()
+            : collect();
+
+        $sessionDeptId = $request->session()->get('active_department_id');
+        $activeMembership = $memberships->firstWhere('department_id', $sessionDeptId)
+            ?? $memberships->firstWhere('is_primary', true)
+            ?? $memberships->first();
 
         return [
             ...parent::share($request),
@@ -35,12 +42,18 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'roles' => $user ? $user->getRoleNames()->values()->all() : [],
                 'permissions' => $user ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
-                'department' => $primaryMembership?->department ? [
-                    'id' => $primaryMembership->department->id,
-                    'code' => $primaryMembership->department->code,
-                    'name' => $primaryMembership->department->name,
-                    'position' => $primaryMembership->position?->title,
+                'department' => $activeMembership?->department ? [
+                    'id' => $activeMembership->department->id,
+                    'code' => $activeMembership->department->code,
+                    'name' => $activeMembership->department->name,
+                    'position' => $activeMembership->position?->title,
                 ] : null,
+                'departments' => $memberships->map(fn ($m) => [
+                    'id' => $m->department->id,
+                    'code' => $m->department->code,
+                    'name' => $m->department->name,
+                    'position' => $m->position?->title,
+                ])->values()->all(),
             ],
             'notifications' => [
                 'unread_count' => $user ? $user->unreadNotifications()->count() : 0,
