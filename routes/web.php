@@ -13,7 +13,9 @@ use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\CRM\CrmLeadController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
+use App\Http\Controllers\Lending\ChecklistCatalogController;
 use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
 use App\Http\Controllers\Lending\LoanApplicationController;
@@ -141,9 +143,19 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('authority-rules/{rule}', [ExecutiveDashboardController::class, 'updateAuthorityRule'])->name('executive.authority-rules.update');
     });
 
+    // CRM & Sales Management
+    Route::prefix('crm')->group(function () {
+        Route::get('leads', [CrmLeadController::class, 'index'])->name('crm.leads.index');
+        Route::post('leads', [CrmLeadController::class, 'store'])->name('crm.leads.store');
+        Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');
+        Route::post('leads/{lead}/convert', [CrmLeadController::class, 'convertToClient'])->name('crm.leads.convert');
+    });
+
     // Phase 5: Credit Assessment & Loan Origination
     Route::prefix('lending')->group(function () {
         Route::get('dashboard', [CreditAssessmentController::class, 'dashboard'])->name('credit-assessment.dashboard');
+        Route::get('checklists', [ChecklistCatalogController::class, 'index'])->name('lending.checklists.index');
+        Route::post('checklists/{item}/review', [ChecklistCatalogController::class, 'reviewItem'])->name('lending.checklists.review');
 
         Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
         Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
