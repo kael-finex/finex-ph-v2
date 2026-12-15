@@ -3,7 +3,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 export default function SavedViewsIndex({
     preferences,
@@ -15,7 +14,7 @@ export default function SavedViewsIndex({
     const prefForm = useForm({ module_key: 'workflows', default_view: 'kanban', group_by: 'stage' });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Saved Views & Preferences', href: '/workflows/saved-views' }]}>
+        <>
             <Head title="Saved Views & Preferences" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <Card>
@@ -59,6 +58,6 @@ export default function SavedViewsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

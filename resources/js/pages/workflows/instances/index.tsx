@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function WorkflowInstancesIndex({
     instances,
@@ -123,7 +122,7 @@ export default function WorkflowInstancesIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Workflows & Kanban', href: '/workflows/instances' }]}>
+        <>
             <Head title="Workflows & Kanban" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -206,6 +205,6 @@ export default function WorkflowInstancesIndex({
                     </Card>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }

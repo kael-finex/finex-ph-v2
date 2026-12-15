@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 export default function UserEdit({
     targetUser,
@@ -24,7 +23,7 @@ export default function UserEdit({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Users', href: '/admin/users' }, { title: 'Edit', href: `/admin/users/${targetUser.id}/edit` }]}>
+        <>
             <Head title={`Edit ${targetUser.name}`} />
             <div className="max-w-xl p-4 md:p-6">
                 <Card>
@@ -52,6 +51,6 @@ export default function UserEdit({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

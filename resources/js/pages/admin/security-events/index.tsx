@@ -3,7 +3,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function SecurityEventsIndex({
     events,
@@ -13,7 +12,7 @@ export default function SecurityEventsIndex({
     const { can } = usePermissions();
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Security Events', href: '/admin/security-events' }]}>
+        <>
             <Head title="Security Events" />
             <div className="p-4 md:p-6">
                 <Card>
@@ -44,6 +43,6 @@ export default function SecurityEventsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

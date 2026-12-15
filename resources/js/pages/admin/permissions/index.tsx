@@ -1,7 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 
 export default function PermissionsIndex({
     permissions,
@@ -9,7 +8,7 @@ export default function PermissionsIndex({
     permissions: Array<{ id: number; name: string; guard_name: string; roles_count: number }>;
 }) {
     return (
-        <AppLayout breadcrumbs={[{ title: 'Permissions', href: '/admin/permissions' }]}>
+        <>
             <Head title="Permissions" />
             <div className="p-4 md:p-6">
                 <Card>
@@ -30,6 +29,6 @@ export default function PermissionsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

@@ -2,7 +2,6 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 
 export default function TasksIndex({
     tasks,
@@ -21,7 +20,7 @@ export default function TasksIndex({
     ];
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'My Work (Tasks)', href: '/workflows/tasks' }]}>
+        <>
             <Head title="My Work — Tasks" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="flex flex-wrap gap-2">
@@ -55,6 +54,6 @@ export default function TasksIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

@@ -3,7 +3,6 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AuthLayout from '@/layouts/auth-layout';
 
 export default function ForcePasswordChange() {
     const { data, setData, put, processing, errors } = useForm({
@@ -18,7 +17,7 @@ export default function ForcePasswordChange() {
     };
 
     return (
-        <AuthLayout title="Password Update Required" description="You must update your temporary password before continuing.">
+        <>
             <Head title="Update Password" />
             <form onSubmit={submit} className="space-y-4">
                 <div className="space-y-2">
@@ -60,6 +59,11 @@ export default function ForcePasswordChange() {
                     {processing ? 'Updating...' : 'Update Password'}
                 </Button>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+ForcePasswordChange.layout = {
+    title: 'Password Update Required',
+    description: 'You must update your temporary password before continuing.',
+};

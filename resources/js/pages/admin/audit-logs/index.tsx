@@ -1,7 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 
 export default function AuditLogsIndex({
     logs,
@@ -9,7 +8,7 @@ export default function AuditLogsIndex({
     logs: { data: Array<{ id: number; event_uuid: string; action: string; resource_type: string; resource_id: string | null; outcome: string; ip_address: string | null; created_at: string; actor?: { name: string; email: string } | null }> };
 }) {
     return (
-        <AppLayout breadcrumbs={[{ title: 'Audit Logs', href: '/admin/audit-logs' }]}>
+        <>
             <Head title="Audit Logs" />
             <div className="p-4 md:p-6">
                 <Card>
@@ -34,6 +33,6 @@ export default function AuditLogsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

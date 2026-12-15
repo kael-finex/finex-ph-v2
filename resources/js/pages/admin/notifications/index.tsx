@@ -2,7 +2,6 @@ import { Head, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 
 export default function NotificationsIndex({
     notifications,
@@ -12,7 +11,7 @@ export default function NotificationsIndex({
     unreadCount: number;
 }) {
     return (
-        <AppLayout breadcrumbs={[{ title: 'Notifications', href: '/notifications' }]}>
+        <>
             <Head title="Notifications" />
             <div className="p-4 md:p-6">
                 <Card>
@@ -49,6 +48,6 @@ export default function NotificationsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

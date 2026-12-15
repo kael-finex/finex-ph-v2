@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 export default function UsersCreate({
     departments,
@@ -42,7 +41,7 @@ export default function UsersCreate({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Users', href: '/admin/users' }, { title: 'Provision', href: '/admin/users/create' }]}>
+        <>
             <Head title="Provision User" />
             <div className="max-w-2xl p-4 md:p-6">
                 <Card>
@@ -123,6 +122,6 @@ export default function UsersCreate({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

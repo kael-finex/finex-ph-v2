@@ -3,7 +3,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function DocumentsIndex({
     documents,
@@ -13,7 +12,7 @@ export default function DocumentsIndex({
     const { can } = usePermissions();
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Documents', href: '/workflows/documents' }]}>
+        <>
             <Head title="Document Workspace" />
             <div className="p-4 md:p-6">
                 <Card>
@@ -47,6 +46,6 @@ export default function DocumentsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

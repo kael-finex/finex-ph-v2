@@ -3,7 +3,6 @@ import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AuthLayout from '@/layouts/auth-layout';
 
 export default function ActivateAccount({ token }: { token: string }) {
     const { data, setData, post, processing, errors } = useForm({
@@ -18,7 +17,7 @@ export default function ActivateAccount({ token }: { token: string }) {
     };
 
     return (
-        <AuthLayout title="Activate Your Finex Account" description="Set a strong password to activate your internal account.">
+        <>
             <Head title="Activate Account" />
             <form onSubmit={submit} className="space-y-4">
                 <InputError message={errors.token} />
@@ -52,6 +51,11 @@ export default function ActivateAccount({ token }: { token: string }) {
                     {processing ? 'Activating...' : 'Activate Account'}
                 </Button>
             </form>
-        </AuthLayout>
+        </>
     );
 }
+
+ActivateAccount.layout = {
+    title: 'Activate Your FINEX Account',
+    description: 'Set a strong password to activate your internal account.',
+};

@@ -3,7 +3,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function SlaIndex({
     policies,
@@ -15,7 +14,7 @@ export default function SlaIndex({
     const { can } = usePermissions();
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'SLA & TAT Monitor', href: '/workflows/sla' }]}>
+        <>
             <Head title="SLA & TAT Monitor" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <Card>
@@ -59,6 +58,6 @@ export default function SlaIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

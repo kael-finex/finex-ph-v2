@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function WorkflowInstanceShow({
     instance,
@@ -31,7 +30,7 @@ export default function WorkflowInstanceShow({
     const actForm = useForm({ activity_type: 'call', summary: '', scheduled_date: new Date().toISOString().slice(0, 10) });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Workflows', href: '/workflows/instances' }, { title: instance.reference_no, href: `/workflows/instances/${instance.id}` }]}>
+        <>
             <Head title={`${instance.reference_no} — ${instance.title}`} />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <Card>
@@ -177,6 +176,6 @@ export default function WorkflowInstanceShow({
                     </div>
                 </div>
             </div>
-        </AppLayout>
+        </>
     );
 }

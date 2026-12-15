@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function WorkflowDefinitionsIndex({
     definitions,
@@ -37,7 +36,7 @@ export default function WorkflowDefinitionsIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Workflow Designer', href: '/workflows/definitions' }]}>
+        <>
             <Head title="Workflow Definitions" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {can('workflows.create') && (
@@ -79,6 +78,6 @@ export default function WorkflowDefinitionsIndex({
                     ))}
                 </div>
             </div>
-        </AppLayout>
+        </>
     );
 }

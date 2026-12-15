@@ -4,7 +4,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function AppSettingsIndex({
     settings,
@@ -26,7 +25,7 @@ export default function AppSettingsIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'App Settings', href: '/admin/settings' }]}>
+        <>
             <Head title="Application Settings" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {can('settings.manage') && (
@@ -62,6 +61,6 @@ export default function AppSettingsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

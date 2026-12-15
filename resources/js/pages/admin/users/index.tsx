@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 interface UserRow {
     id: number;
@@ -39,7 +38,7 @@ export default function UsersIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Users', href: '/admin/users' }]}>
+        <>
             <Head title="User Management" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -143,6 +142,6 @@ export default function UsersIndex({
                     </div>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }

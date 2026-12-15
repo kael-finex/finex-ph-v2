@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function UserShow({
     targetUser,
@@ -45,7 +44,7 @@ export default function UserShow({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Users', href: '/admin/users' }, { title: targetUser.name, href: `/admin/users/${targetUser.id}` }]}>
+        <>
             <Head title={`User: ${targetUser.name}`} />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <Card>
@@ -102,6 +101,6 @@ export default function UserShow({
                     </Card>
                 )}
             </div>
-        </AppLayout>
+        </>
     );
 }

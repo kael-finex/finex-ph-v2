@@ -6,7 +6,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function WorkflowDefinitionShow({
     definition,
@@ -45,7 +44,7 @@ export default function WorkflowDefinitionShow({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Workflow Designer', href: '/workflows/definitions' }, { title: definition.code, href: `/workflows/definitions/${definition.id}` }]}>
+        <>
             <Head title={`Designer: ${definition.code}`} />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 <Card>
@@ -104,6 +103,6 @@ export default function WorkflowDefinitionShow({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

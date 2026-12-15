@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function RolesIndex({
     roles,
@@ -20,7 +19,7 @@ export default function RolesIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Roles', href: '/admin/roles' }]}>
+        <>
             <Head title="Roles" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {can('roles.create') && (
@@ -53,6 +52,6 @@ export default function RolesIndex({
                     ))}
                 </div>
             </div>
-        </AppLayout>
+        </>
     );
 }

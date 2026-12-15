@@ -2,7 +2,6 @@ import { Head, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 
 export default function ActivitiesIndex({
     activities,
@@ -12,7 +11,7 @@ export default function ActivitiesIndex({
     scope: string;
 }) {
     return (
-        <AppLayout breadcrumbs={[{ title: 'Activities & Calendar', href: '/workflows/activities' }]}>
+        <>
             <Head title="Activities & Calendar" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="flex gap-2">
@@ -47,6 +46,6 @@ export default function ActivitiesIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }

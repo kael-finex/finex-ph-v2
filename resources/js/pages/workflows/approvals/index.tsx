@@ -3,7 +3,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePermissions } from '@/hooks/use-permissions';
-import AppLayout from '@/layouts/app-layout';
 
 export default function ApprovalsIndex({
     approvals,
@@ -16,7 +15,7 @@ export default function ApprovalsIndex({
     const tabs = ['pending', 'mine', 'approved', 'rejected', 'returned'];
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Approval Inbox', href: '/workflows/approvals' }]}>
+        <>
             <Head title="Approval Inbox" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="flex flex-wrap gap-2">
@@ -53,6 +52,6 @@ export default function ApprovalsIndex({
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </>
     );
 }
