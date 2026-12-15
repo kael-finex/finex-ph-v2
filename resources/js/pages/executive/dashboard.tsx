@@ -54,16 +54,25 @@ export default function ExecutiveDashboard({
                 </Card>
                 <Card>
                     <CardHeader className="pb-2">
-                        <CardDescription>Pending Handoffs</CardDescription>
-                        <CardTitle className="text-3xl tabular-nums">{metrics.pending_handoffs}</CardTitle>
+                        <CardDescription>Released Loan Amount</CardDescription>
+                        <CardTitle className="text-2xl tabular-nums">{formatPhp(metrics.released_loan_amount ?? 0)}</CardTitle>
                     </CardHeader>
                 </Card>
                 <Card>
                     <CardHeader className="pb-2">
-                        <CardDescription>Compliance Escalations</CardDescription>
-                        <CardTitle className="text-3xl tabular-nums text-amber-600">{metrics.compliance_escalations}</CardTitle>
+                        <CardDescription>Outstanding Receivables</CardDescription>
+                        <CardTitle className="text-2xl tabular-nums">{formatPhp(metrics.outstanding_receivables ?? 0)}</CardTitle>
                     </CardHeader>
                 </Card>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+                <Card><CardHeader className="pb-2"><CardDescription>Pending Decisions</CardDescription><CardTitle className="text-xl tabular-nums">{metrics.pending_credit_decisions ?? 0}</CardTitle></CardHeader></Card>
+                <Card><CardHeader className="pb-2"><CardDescription>Upcoming (7d)</CardDescription><CardTitle className="text-xl tabular-nums">{metrics.upcoming_collections ?? 0}</CardTitle></CardHeader></Card>
+                <Card><CardHeader className="pb-2"><CardDescription>Overdue / Bounced</CardDescription><CardTitle className="text-xl tabular-nums text-destructive">{metrics.overdue_installments ?? 0} / {metrics.bounced_cheques ?? 0}</CardTitle></CardHeader></Card>
+                <Card><CardHeader className="pb-2"><CardDescription>Pending Extensions</CardDescription><CardTitle className="text-xl tabular-nums">{metrics.pending_extensions ?? 0}</CardTitle></CardHeader></Card>
+                <Card><CardHeader className="pb-2"><CardDescription>Legal / Escalations</CardDescription><CardTitle className="text-xl tabular-nums text-amber-600">{metrics.active_legal_cases ?? 0} / {metrics.compliance_escalations ?? 0}</CardTitle></CardHeader></Card>
+                <Card><CardHeader className="pb-2"><CardDescription>SLA Compliance</CardDescription><CardTitle className="text-xl tabular-nums">{metrics.sla_compliance_pct ?? 100}%</CardTitle></CardHeader></Card>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
