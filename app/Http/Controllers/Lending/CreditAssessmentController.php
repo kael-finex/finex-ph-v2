@@ -1,0 +1,200 @@
+<?php
+
+namespace App\Http\Controllers\Lending;
+
+use App\Domain\Lending\CreditAssessmentDomainService;
+use App\Http\Controllers\Controller;
+use App\Models\DepartmentHandoff;
+use App\Models\LoanApplication;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class CreditAssessmentController extends Controller
+{
+    public function dashboard(Request $request): Response
+    {
+        abort_unless($request->user()?->can('dashboards.credit-assessment'), 403);
+
+        $user = $request->user();
+
+        $byPhase = LoanApplication::query()
+            ->selectRaw('current_phase_code, COUNT(*) as total')
+            ->groupBy('current_phase_code')
+            ->pluck('total', 'current_phase_code');
+
+        $byStatus = LoanApplication::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $recent = LoanApplication::query()
+            ->with(['primaryClient:id,client_code,display_name', 'assignedCro:id,name', 'assignedCad:id,name'])
+            ->latest('updated_at')
+            ->limit(10)
+            ->get();
+
+        return Inertia::render('lending/dashboard', [
+            'summary' => [
+                'total' => LoanApplication::query()->count(),
+                'my_assigned' => LoanApplication::query()->where('assigned_cro_id', $user->id)->orWhere('assigned_cad_id', $user->id)->count(),
+                'endorsed' => LoanApplication::query()->where('status', 'endorsed')->count(),
+                'returned' => LoanApplication::query()->where('status', 'returned')->count(),
+                'pending_handoffs' => DepartmentHandoff::query()->where('status', 'pending')->count(),
+            ],
+            'byPhase' => $byPhase,
+            'byStatus' => $byStatus,
+            'recentApplications' => $recent,
+        ]);
+    }
+
+    public function storeVerification(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('credit-verifications.manage'), 403);
+
+        $validated = $request->validate([
+            'provider' => ['required', 'in:CRIF,CIC,NFIS,BAP,LoanDex,Bank,eKYC,Other'],
+            'reference_no' => ['nullable', 'string', 'max:80'],
+            'status' => ['required', 'in:pending,in_progress,completed,flagged'],
+            'findings' => ['nullable', 'string', 'max:2000'],
+            'reviewer_comments' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $service->addVerification($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Credit verification record saved.');
+    }
+
+    public function storeInvestigation(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('credit-investigations.manage'), 403);
+
+        $validated = $request->validate([
+            'investigation_type' => ['required', 'in:internal,external_business,external_residence,virtual'],
+            'visit_type' => ['required', 'in:onsite,virtual,desk'],
+            'location_summary' => ['nullable', 'string', 'max:255'],
+            'status' => ['required', 'in:scheduled,in_progress,submitted,reviewed'],
+            'findings' => ['nullable', 'string', 'max:2000'],
+            'bplo_barangay_verified' => ['nullable', 'boolean'],
+        ]);
+
+        $service->addInvestigation($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Credit investigation record saved.');
+    }
+
+    public function storeFinancialAssessment(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('financial-assessments.manage'), 403);
+
+        $validated = $request->validate([
+            'gross_income' => ['nullable', 'numeric', 'min:0'],
+            'operating_expenses' => ['nullable', 'numeric', 'min:0'],
+            'existing_debt_service' => ['nullable', 'numeric', 'min:0'],
+            'net_cash_flow' => ['nullable', 'numeric'],
+            'calculation_formula_ref' => ['nullable', 'string', 'max:255'],
+            'bank_statement_summary' => ['nullable', 'string', 'max:2000'],
+            'existing_borrowing_summary' => ['nullable', 'string', 'max:2000'],
+            'analyst_findings' => ['nullable', 'string', 'max:2000'],
+            'recommendation' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $service->addFinancialAssessment($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Financial assessment version recorded.');
+    }
+
+    public function storeComplianceScreening(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('compliance-screenings.manage'), 403);
+
+        $validated = $request->validate([
+            'screening_type' => ['required', 'in:kyc,aml,pep,sanctions,adverse_media,court_filing'],
+            'status' => ['required', 'in:pending,clear,potential_match,escalated,certified'],
+            'findings' => ['nullable', 'string', 'max:2000'],
+            'escalation_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        if ($validated['status'] === 'certified' && ! $request->user()?->can('compliance-screenings.certify')) {
+            abort(403, 'Compliance certification requires compliance-screenings.certify permission.');
+        }
+
+        $service->addComplianceScreening($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Compliance screening record saved.');
+    }
+
+    public function recordCommitteeDecision(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('credit-committee.decide'), 403);
+
+        $validated = $request->validate([
+            'meeting_date' => ['nullable', 'date'],
+            'cutoff_met' => ['nullable', 'boolean'],
+            'decision' => ['required', 'in:approved,conditionally_approved,returned,deferred,rejected'],
+            'conditions' => ['nullable', 'string', 'max:2000'],
+            'decision_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $service->recordCommitteeDecision($loanApplication, $validated, $request->user());
+
+            return back()->with('status', 'Credit committee decision recorded.');
+        } catch (Throwable $e) {
+            return back()->withErrors(['committee' => $e->getMessage()]);
+        }
+    }
+
+    public function storeInsurance(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('insurance.manage'), 403);
+
+        $validated = $request->validate([
+            'provider_or_broker' => ['required', 'string', 'max:255'],
+            'application_reference' => ['nullable', 'string', 'max:80'],
+            'quotation_reference' => ['nullable', 'string', 'max:80'],
+            'quotation_amount' => ['nullable', 'numeric', 'min:0'],
+            'status' => ['required', 'in:pending_check,broker_preapproved,quoted,policy_confirmed'],
+            'policy_number' => ['nullable', 'string', 'max:80'],
+            'expiry_date' => ['nullable', 'date'],
+        ]);
+
+        $service->addInsuranceRecord($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Insurance coordination record saved.');
+    }
+
+    public function updateDocumentation(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('loan-documentation.manage'), 403);
+
+        $validated = $request->validate([
+            'lcps_reference' => ['nullable', 'string', 'max:80'],
+            'tila_reference' => ['nullable', 'string', 'max:80'],
+            'noa_reference' => ['nullable', 'string', 'max:80'],
+            'client_approval_status' => ['nullable', 'in:pending,email_sent,client_approved,declined'],
+            'signing_status' => ['nullable', 'in:pending,scheduled,signed'],
+            'pdc_collection_status' => ['nullable', 'in:pending,collected,encoded'],
+            'notarization_status' => ['nullable', 'in:pending,notarized,uploaded'],
+            'physical_custody_location' => ['nullable', 'string', 'max:255'],
+            'amla_cic_reported' => ['nullable', 'boolean'],
+            'dst_reported' => ['nullable', 'boolean'],
+            'phase6_handoff_ready' => ['nullable', 'boolean'],
+        ]);
+
+        $service->updateDocumentation($loanApplication, $validated, $request->user());
+
+        return back()->with('status', 'Loan documentation status updated.');
+    }
+
+    public function acknowledgeHandoff(Request $request, DepartmentHandoff $handoff, CreditAssessmentDomainService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('handoffs.acknowledge'), 403);
+
+        $service->acknowledgeHandoff($handoff, $request->user());
+
+        return back()->with('status', 'Department handoff acknowledged.');
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Workflow;
 
+use App\Models\LoanApplication;
 use App\Models\WorkflowInstance;
 use InvalidArgumentException;
 
@@ -10,6 +11,7 @@ class SubjectRegistry
     public const ALLOWED_SUBJECTS = [
         'demo_workflow_record' => WorkflowInstance::class,
         'workflow_instance' => WorkflowInstance::class,
+        'loan_application' => LoanApplication::class,
     ];
 
     public static function resolve(string $alias): string

@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class CreditInvestigation extends Model
+{
+    protected $fillable = [
+        'loan_application_id', 'investigation_type', 'subject_client_id',
+        'assigned_investigator_id', 'visit_type', 'location_summary',
+        'status', 'findings', 'bplo_barangay_verified', 'reviewed_by', 'reviewed_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'bplo_barangay_verified' => 'boolean',
+            'reviewed_at' => 'datetime',
+        ];
+    }
+
+    public function loanApplication(): BelongsTo
+    {
+        return $this->belongsTo(LoanApplication::class);
+    }
+
+    public function subjectClient(): BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'subject_client_id');
+    }
+
+    public function investigator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_investigator_id');
+    }
+}

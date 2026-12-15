@@ -13,6 +13,9 @@ use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Lending\ClientController;
+use App\Http\Controllers\Lending\CreditAssessmentController;
+use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Workflow\ApprovalController;
 use App\Http\Controllers\Workflow\CollaborationController;
 use App\Http\Controllers\Workflow\DocumentController;
@@ -129,6 +132,32 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
         Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
         Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
+    });
+
+    // Phase 5: Credit Assessment & Loan Origination
+    Route::prefix('lending')->group(function () {
+        Route::get('dashboard', [CreditAssessmentController::class, 'dashboard'])->name('credit-assessment.dashboard');
+
+        Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
+        Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
+        Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
+        Route::post('clients/{client}/review-duplicate', [ClientController::class, 'reviewDuplicate'])->name('clients.review-duplicate');
+
+        Route::get('applications', [LoanApplicationController::class, 'index'])->name('loan-applications.index');
+        Route::post('applications', [LoanApplicationController::class, 'store'])->name('loan-applications.store');
+        Route::get('applications/{loanApplication}', [LoanApplicationController::class, 'show'])->name('loan-applications.show');
+        Route::post('applications/{loanApplication}/endorse', [LoanApplicationController::class, 'endorse'])->name('loan-applications.endorse');
+        Route::post('applications/{loanApplication}/cad-intake', [LoanApplicationController::class, 'cadIntake'])->name('loan-applications.cad-intake');
+        Route::post('applications/{loanApplication}/transition', [LoanApplicationController::class, 'transition'])->name('loan-applications.transition');
+
+        Route::post('applications/{loanApplication}/verifications', [CreditAssessmentController::class, 'storeVerification'])->name('loan-applications.verifications.store');
+        Route::post('applications/{loanApplication}/investigations', [CreditAssessmentController::class, 'storeInvestigation'])->name('loan-applications.investigations.store');
+        Route::post('applications/{loanApplication}/financial-assessments', [CreditAssessmentController::class, 'storeFinancialAssessment'])->name('loan-applications.financial-assessments.store');
+        Route::post('applications/{loanApplication}/compliance-screenings', [CreditAssessmentController::class, 'storeComplianceScreening'])->name('loan-applications.compliance-screenings.store');
+        Route::post('applications/{loanApplication}/committee-decisions', [CreditAssessmentController::class, 'recordCommitteeDecision'])->name('loan-applications.committee-decisions.store');
+        Route::post('applications/{loanApplication}/insurance', [CreditAssessmentController::class, 'storeInsurance'])->name('loan-applications.insurance.store');
+        Route::post('applications/{loanApplication}/documentation', [CreditAssessmentController::class, 'updateDocumentation'])->name('loan-applications.documentation.update');
+        Route::post('handoffs/{handoff}/acknowledge', [CreditAssessmentController::class, 'acknowledgeHandoff'])->name('handoffs.acknowledge');
     });
 });
 
