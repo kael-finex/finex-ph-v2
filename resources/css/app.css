@@ -7,7 +7,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme {
+@theme inline {
     --font-sans:
         'Inter', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
@@ -98,6 +98,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: #121416;
     --foreground: #F4F4F5;
     --card: #1C2024;
@@ -139,5 +140,30 @@
 
     body {
         @apply bg-background text-foreground antialiased;
+    }
+
+    /* Modern subtle global scrollbars */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in oklab, var(--muted-foreground) 32%, transparent) transparent;
+    }
+
+    *::-webkit-scrollbar {
+        width: 7px;
+        height: 7px;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+        border-radius: 9999px;
+        border: 1px solid transparent;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background-color: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
     }
 }

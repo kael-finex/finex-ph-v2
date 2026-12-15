@@ -8,8 +8,8 @@ import {
     useSensor,
     useSensors,
 } from '@dnd-kit/core';
-import { Link } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, Clock, FileText, ShieldCheck } from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, FileText, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,7 @@ export interface KanbanCardItem {
     assigned_user?: string | null;
     department?: string | null;
     sla_status?: string | null;
+    due_at?: string | null;
     documents_count?: number;
     tasks_count?: number;
     href: string;
@@ -55,37 +56,88 @@ function DraggableCard({
         ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
         : undefined;
 
+    const handleCardClick = () => {
+        if (isDragging) return;
+        router.visit(card.href);
+    };
+
     return (
         <div
             ref={setNodeRef}
             style={style}
             {...listeners}
             {...attributes}
-            className={`rounded-md border bg-background p-3 text-sm shadow-xs transition hover:border-primary ${
-                isDragging ? 'opacity-60 ring-2 ring-primary' : ''
+            role="link"
+            tabIndex={0}
+            onClick={handleCardClick}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleCardClick();
+                }
+            }}
+            data-testid={`kanban-card-${card.id}`}
+            className={`group cursor-pointer rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground shadow-xs transition-all hover:border-primary/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring ${
+                isDragging ? 'z-50 opacity-70 shadow-lg ring-2 ring-primary' : ''
             }`}
         >
             <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs text-muted-foreground">{card.reference_no}</span>
-                <Badge variant={card.priority === 'urgent' || card.priority === 'high' ? 'destructive' : 'outline'} className="text-[10px]">
+                <span className="font-mono text-[11px] font-medium text-muted-foreground group-hover:text-primary">
+                    {card.reference_no}
+                </span>
+                <Badge
+                    variant={card.priority === 'urgent' || card.priority === 'high' ? 'destructive' : 'outline'}
+                    className="text-[10px] capitalize"
+                >
                     {card.priority}
                 </Badge>
             </div>
-            <Link href={card.href} className="mt-1 block font-medium hover:underline">
+
+            <p className="mt-1.5 line-clamp-2 font-semibold leading-snug text-foreground group-hover:text-primary">
                 {card.title}
-            </Link>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {card.department && <span>{card.department}</span>}
-                {card.assigned_user && <span>• {card.assigned_user}</span>}
-            </div>
-            <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1"><FileText className="h-3 w-3" />{card.documents_count ?? 0}</span>
-                    <span className="inline-flex items-center gap-1"><ShieldCheck className="h-3 w-3" />{card.tasks_count ?? 0}</span>
-                    {card.sla_status && (
-                        <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {card.sla_status}
+            </p>
+
+            {(card.department || card.assigned_user) && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    {card.department && (
+                        <span className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
+                            {card.department}
+                        </span>
+                    )}
+                    {card.assigned_user && (
+                        <span className="inline-flex items-center gap-1 truncate">
+                            <UserIcon className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{card.assigned_user}</span>
+                        </span>
+                    )}
+                </div>
+            )}
+
+            {card.sla_status && (
+                <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-foreground/85">
+                    <Clock className="h-3 w-3 shrink-0 text-primary" />
+                    <span className="truncate">{card.sla_status}</span>
+                </div>
+            )}
+
+            <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-2.5">
+                    {typeof card.documents_count === 'number' && (
+                        <span className="inline-flex items-center gap-1" title="Documents">
+                            <FileText className="h-3 w-3" />
+                            {card.documents_count}
+                        </span>
+                    )}
+                    {typeof card.tasks_count === 'number' && (
+                        <span className="inline-flex items-center gap-1" title="Tasks">
+                            <ShieldCheck className="h-3 w-3" />
+                            {card.tasks_count}
+                        </span>
+                    )}
+                    {card.due_at && (
+                        <span className="inline-flex items-center gap-1" title="Follow-up / Due">
+                            <CalendarClock className="h-3 w-3" />
+                            {String(card.due_at).slice(0, 10)}
                         </span>
                     )}
                 </div>
@@ -128,12 +180,23 @@ function DroppableColumn({
 
     if (collapsed) {
         return (
-            <div className="flex w-12 shrink-0 flex-col items-center rounded-lg border bg-muted/40 py-3">
-                <Button type="button" size="icon" variant="ghost" className="h-6 w-6" onClick={onToggleCollapse} aria-label={`Expand ${column.title}`}>
+            <div className="flex h-full w-12 shrink-0 flex-col items-center rounded-xl border border-border bg-muted/40 py-3">
+                <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-6 w-6"
+                    onClick={onToggleCollapse}
+                    aria-label={`Expand ${column.title}`}
+                >
                     <ChevronRight className="h-4 w-4" />
                 </Button>
-                <Badge variant="secondary" className="my-2">{cards.length}</Badge>
-                <span className="text-xs font-medium [writing-mode:vertical-rl]">{column.title}</span>
+                <Badge variant="secondary" className="my-2 font-mono text-[11px]">
+                    {cards.length}
+                </Badge>
+                <span className="text-xs font-medium text-muted-foreground [writing-mode:vertical-rl]">
+                    {column.title}
+                </span>
             </div>
         );
     }
@@ -141,22 +204,34 @@ function DroppableColumn({
     return (
         <Card
             ref={setNodeRef}
-            className={`w-80 shrink-0 bg-muted/30 transition ${isOver ? 'ring-2 ring-primary' : ''}`}
+            style={column.color ? { borderTopColor: column.color, borderTopWidth: '3px' } : undefined}
+            className={`flex h-full w-80 shrink-0 flex-col overflow-hidden bg-muted/35 transition ${
+                isOver ? 'ring-2 ring-primary' : ''
+            }`}
         >
-            <CardHeader className="pb-2">
-                <CardTitle className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide">
+            <CardHeader className="shrink-0 border-b border-border/60 bg-muted/20 px-3.5 py-2.5">
+                <CardTitle className="flex items-center justify-between text-xs font-semibold tracking-wide uppercase">
                     <span className="truncate">{column.title}</span>
                     <div className="flex items-center gap-1">
-                        <Badge variant="secondary">{cards.length}</Badge>
-                        <Button type="button" size="icon" variant="ghost" className="h-6 w-6" onClick={onToggleCollapse} aria-label={`Collapse ${column.title}`}>
+                        <Badge variant="secondary" className="font-mono text-[11px]">
+                            {cards.length}
+                        </Badge>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-6 w-6"
+                            onClick={onToggleCollapse}
+                            aria-label={`Collapse ${column.title}`}
+                        >
                             <ChevronLeft className="h-3.5 w-3.5" />
                         </Button>
                     </div>
                 </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-2.5">
+            <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
                 {cards.length === 0 ? (
-                    <div className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                         No records in this stage
                     </div>
                 ) : (
@@ -172,11 +247,13 @@ export function KanbanBoard({
     cards,
     onCardMove,
     onKeyboardMove,
+    fullHeight = true,
 }: {
     columns: KanbanColumnDef[];
     cards: KanbanCardItem[];
     onCardMove?: (card: KanbanCardItem, targetColumnId: string) => void;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    fullHeight?: boolean;
 }) {
     const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
     const sensors = useSensors(
@@ -198,7 +275,12 @@ export function KanbanBoard({
 
     return (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-            <div className="flex gap-4 overflow-x-auto pb-4">
+            <div
+                data-testid="kanban-board-scroll"
+                className={`flex min-h-0 gap-4 overflow-x-auto pb-2 ${
+                    fullHeight ? 'h-[calc(100dvh-13.5rem)] min-h-[26rem] flex-1' : ''
+                }`}
+            >
                 {columns.map((col) => (
                     <DroppableColumn
                         key={col.id}

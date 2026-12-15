@@ -95,14 +95,14 @@ export default function OpportunitiesIndex({
     };
 
     return (
-        <PageContainer width="full" className="space-y-4 p-6">
+        <PageContainer width="full" className={`flex flex-col space-y-4 px-6 pt-5 ${view === 'kanban' ? 'pb-2' : 'pb-6'}`}>
             <Head title="Opportunities" />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Opportunities</h1>
                     <p className="text-xs text-muted-foreground">
-                        Canonical 8-stage lending pipeline backed by Loan Applications, Workflow Engine gates, and real-time sync.
+                        Track loan applications across the 8 commercial stages from initial intake through disbursement.
                     </p>
                 </div>
 

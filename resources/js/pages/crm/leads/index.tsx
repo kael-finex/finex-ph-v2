@@ -136,7 +136,7 @@ export default function CrmLeadsIndex({
     const cards: KanbanCardItem[] = leads.data.map((l) => {
         const docsLabel =
             l.checklist_total_count && l.checklist_total_count > 0
-                ? `${l.checklist_collected_count ?? 0}/${l.checklist_total_count} docs (${l.checklist_pending_count ?? 0} pending)`
+                ? `${l.checklist_collected_count ?? 0}/${l.checklist_total_count} docs • ${l.checklist_pending_count ?? 0} pending`
                 : null;
         const amountLabel = l.estimated_amount ? formatPhp(l.estimated_amount) : null;
         const metaParts = [amountLabel, docsLabel].filter(Boolean).join(' • ');
@@ -153,6 +153,7 @@ export default function CrmLeadsIndex({
             assigned_user: l.assigned_cro?.name ?? null,
             department: l.industry?.name ?? null,
             due_at: l.next_follow_up_at ?? null,
+            documents_count: l.checklist_collected_count ?? 0,
             sla_status: metaParts || null,
             href: `/crm/leads/${l.id}`,
         };
@@ -173,7 +174,7 @@ export default function CrmLeadsIndex({
     };
 
     return (
-        <PageContainer width="full" className="space-y-4 p-6">
+        <PageContainer width="full" className={`flex flex-col space-y-4 px-6 pt-5 ${view === 'kanban' ? 'pb-2' : 'pb-6'}`}>
             <Head title="Leads Pipeline" />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
