@@ -25,6 +25,7 @@ use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Lending\LoanServicingController;
 use App\Http\Controllers\Lending\OriginationExtendedController;
 use App\Http\Controllers\Organization\OrganizationChartController;
+use App\Http\Controllers\Reporting\ReportsAnalyticsController;
 use App\Http\Controllers\Workflow\ApprovalController;
 use App\Http\Controllers\Workflow\CollaborationController;
 use App\Http\Controllers\Workflow\DocumentController;
@@ -246,6 +247,11 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('reporting-lines', [OrganizationChartController::class, 'storeReportingRelationship'])->name('organization.reporting-lines.store');
         Route::post('board-members', [OrganizationChartController::class, 'storeBoardMember'])->name('organization.board-members.store');
         Route::post('committees/{committee}/members', [OrganizationChartController::class, 'storeCommitteeMember'])->name('organization.committees.members.store');
+    });
+
+    Route::prefix('reports')->group(function () {
+        Route::get('/', [ReportsAnalyticsController::class, 'index'])->name('reports.index');
+        Route::get('export', [ReportsAnalyticsController::class, 'export'])->name('reports.export');
     });
 });
 

@@ -1,5 +1,6 @@
 import {
     Activity,
+    BarChart3,
     Bell,
     Bookmark,
     BookOpen,
@@ -68,4 +69,5 @@ export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'compliance-ops', name: 'Compliance & Privacy', description: 'AMLA, CIC, BIR DST & DPO requests', icon: ShieldCheck, category: 'Administration', route: '/compliance', requiredPermission: 'compliance-screenings.view', available: true, order: 24 },
     { id: 'operations', name: 'Enterprise Ops', description: 'HR, Marketing, IT & Communication logs', icon: Briefcase, category: 'Administration', route: '/operations', requiredPermission: 'hr.view', available: true, order: 25 },
     { id: 'org-chart', name: 'Organization Chart', description: 'Interactive 10-dept org chart & board', icon: Building2, category: 'Administration', route: '/organization/chart', requiredPermission: 'departments.view', available: true, order: 26 },
+    { id: 'reports', name: 'Reports & Analytics', description: 'Pipeline, servicing & exportable analytics', icon: BarChart3, category: 'Administration', route: '/reports', requiredPermission: 'reports.view', available: true, order: 27 },
 ];
