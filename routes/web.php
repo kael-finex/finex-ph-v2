@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\CRM\CrmLeadController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
+use App\Http\Controllers\Governance\OperationsController;
 use App\Http\Controllers\Lending\ChecklistCatalogController;
 use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
@@ -202,6 +203,34 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('accounts/{loanAccount}/cheques/{cheque}/extensions', [CollectionController::class, 'storeExtension'])->name('collections.extensions.store');
         Route::post('extensions/{extensionRequest}/decide', [CollectionController::class, 'decideExtension'])->name('collections.extensions.decide');
         Route::post('cheques/{cheque}/bounce', [CollectionController::class, 'bounceCheque'])->name('collections.cheques.bounce');
+    });
+
+    // Accounting, Legal, Compliance/Privacy & Enterprise Operations
+    Route::prefix('accounting')->group(function () {
+        Route::get('/', [OperationsController::class, 'accountingIndex'])->name('accounting.index');
+        Route::post('accounts', [OperationsController::class, 'storeAccount'])->name('accounting.accounts.store');
+        Route::post('entries', [OperationsController::class, 'storeJournalEntry'])->name('accounting.entries.store');
+        Route::post('entries/{journalEntry}/post', [OperationsController::class, 'postJournalEntry'])->name('accounting.entries.post');
+    });
+
+    Route::prefix('legal')->group(function () {
+        Route::get('/', [OperationsController::class, 'legalIndex'])->name('legal.index');
+        Route::post('cases', [OperationsController::class, 'storeLegalCase'])->name('legal.cases.store');
+        Route::patch('cases/{legalCase}', [OperationsController::class, 'updateLegalCase'])->name('legal.cases.update');
+    });
+
+    Route::prefix('compliance')->group(function () {
+        Route::get('/', [OperationsController::class, 'complianceIndex'])->name('compliance.index');
+        Route::post('reports', [OperationsController::class, 'storeRegulatoryReport'])->name('compliance.reports.store');
+        Route::post('privacy-requests', [OperationsController::class, 'storePrivacyRequest'])->name('compliance.privacy.store');
+    });
+
+    Route::prefix('operations')->group(function () {
+        Route::get('/', [OperationsController::class, 'operationsIndex'])->name('operations.index');
+        Route::post('hr', [OperationsController::class, 'storeHrRecord'])->name('operations.hr.store');
+        Route::post('campaigns', [OperationsController::class, 'storeCampaign'])->name('operations.campaigns.store');
+        Route::post('tickets', [OperationsController::class, 'storeItTicket'])->name('operations.tickets.store');
+        Route::post('communications', [OperationsController::class, 'storeCommunicationLog'])->name('operations.communications.store');
     });
 });
 
