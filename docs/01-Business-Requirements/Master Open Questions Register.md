@@ -1,0 +1,30 @@
+# Master Open Questions Register
+
+Related: [[Master Source Register]], [[Enterprise Redesign Roadmap & Status]], [[Home]]
+
+All unresolved business, legal, financial, and compliance questions remain explicitly **BLOCKED** or **CONFIGURABLE (Inactive)** until stakeholder sign-off:
+
+1. **Industry & Checklist Rules (SRC-013):**
+   - `Q-IND-01`: Whether Financial Services and Nonprofit clients are eligible for lending.
+   - `Q-IND-02`: Which V01–V08 items are required before CAD acceptance.
+   - `Q-IND-03`: Threshold/conditions when audited financial statements are required instead of in-house statements.
+   - `Q-IND-04`: Whether missing industry licenses block endorsement.
+   - `Q-IND-05`: How clients with multiple businesses across industries should be classified.
+   - `Q-IND-06`: Missing complete `00 File Checklist` and industry workbook contents.
+2. **Organization & Governance (SRC-004, SRC-008, SRC-012):**
+   - `Q-ORG-01`: Updated Legal & Compliance role assignments (`Atty. Melchor Aranas` / `Ivy Morales` in `REV. 2026.13` vs `Atty. Camille` in `REV. 2026.09`).
+   - `Q-ORG-02`: Approval authority threshold amounts (`Credit Head`, `Credit Committee`, `President / CEO`).
+   - `Q-ORG-03`: Credit Committee quorum and voting rules.
+   - `Q-ORG-04`: Privacy review for sensitive family/children/health observation fields in Residence Validation V2.
+3. **Loan Computation & Financial Formulas (SRC-003, SRC-010, SRC-011):**
+   - `Q-FIN-01`: First-period interest formula and day-count convention (reconciling PHP 102,666.67 on 27-Nov-2026 to 10-Jan-2027).
+   - `Q-FIN-02`: DST computation basis (reconciling PHP 8,630.14 on PHP 2,000,000 @ 6 months).
+   - `Q-FIN-03`: Official Financial Ratio & Debt Sustainability Score formulas.
+   - `Q-FIN-04`: Legal/compliance validation of PHP 10,000 + 5%/day extension charge, 5%/mo penalty interest, and 5% pre-termination fee.
+   - `Q-FIN-05`: Payment allocation priority, restructuring policy, and early settlement policy.
+   - `Q-FIN-06`: Business-day vs calendar-day SLA/collection deadline rules (7 business days vs D-7).
+4. **Accounting, Templates & Compliance (SRC-003, SRC-008, SRC-009):**
+   - `Q-ACC-01`: Approved Chart of Accounts and double-entry posting rules.
+   - `Q-DOC-01`: Official TILA, NOA, Loan Agreement, Promissory Note, Funding Closing Form, Disbursement Request Form, SOA, Check Pull Out Request Form, and Collection Notice templates.
+   - `Q-COMP-01`: AMLA, CIC, and DST regulatory reporting formats/frequencies, retention schedules, and e-signature legal requirements.
+   - `Q-INT-01`: External integration credentials (CRIF, CIC, NFIS, BAP, LoanDex, Banking APIs, SMS/Viber/WhatsApp).
