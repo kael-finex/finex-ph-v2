@@ -203,8 +203,20 @@ class EnterpriseOrgAndRbacSeeder extends Seeder
         Role::findOrCreate('Loan Documentation Officer', 'web')->givePermissionTo([
             'loan-computations.view', 'loan-computations.manage', 'servicing.view', 'servicing.manage', 'cheques.view', 'cheques.manage',
         ]);
-        Role::findOrCreate('System Administrator', 'web')->givePermissionTo([
+        $sysAdmin = Role::findOrCreate('System Administrator', 'web');
+        $sysAdmin->givePermissionTo([
             'approval-authority.view', 'committees.view', 'it.view', 'it.manage', 'hr.view', 'marketing.view',
+        ]);
+        // Enforce SoD: Technical System Administrator must never be a financial or credit approver
+        $sysAdmin->revokePermissionTo([
+            'credit-committee.decide', 'approvals.decide', 'disbursements.approve',
+            'disbursements.release', 'extensions.decide', 'accounting.post', 'approval-authority.configure',
+        ]);
+
+        // Enforce SoD: CEO has business visibility/authority without infrastructure/RBAC admin
+        $ceo = Role::findOrCreate('Chief Executive Officer', 'web');
+        $ceo->revokePermissionTo([
+            'users.create', 'users.manage', 'roles.manage', 'permissions.manage', 'settings.manage', 'security-events.manage',
         ]);
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();

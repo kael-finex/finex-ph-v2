@@ -24,6 +24,7 @@ use App\Http\Controllers\Lending\CreditAssessmentController;
 use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Lending\LoanServicingController;
 use App\Http\Controllers\Lending\OriginationExtendedController;
+use App\Http\Controllers\Organization\OrganizationChartController;
 use App\Http\Controllers\Workflow\ApprovalController;
 use App\Http\Controllers\Workflow\CollaborationController;
 use App\Http\Controllers\Workflow\DocumentController;
@@ -238,6 +239,13 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('campaigns', [OperationsController::class, 'storeCampaign'])->name('operations.campaigns.store');
         Route::post('tickets', [OperationsController::class, 'storeItTicket'])->name('operations.tickets.store');
         Route::post('communications', [OperationsController::class, 'storeCommunicationLog'])->name('operations.communications.store');
+    });
+
+    Route::prefix('organization')->group(function () {
+        Route::get('chart', [OrganizationChartController::class, 'index'])->name('organization.chart');
+        Route::post('reporting-lines', [OrganizationChartController::class, 'storeReportingRelationship'])->name('organization.reporting-lines.store');
+        Route::post('board-members', [OrganizationChartController::class, 'storeBoardMember'])->name('organization.board-members.store');
+        Route::post('committees/{committee}/members', [OrganizationChartController::class, 'storeCommitteeMember'])->name('organization.committees.members.store');
     });
 });
 

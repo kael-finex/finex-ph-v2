@@ -67,4 +67,5 @@ export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'legal', name: 'Legal & Demand', description: 'Legal endorsements, demand & holds', icon: Scale, category: 'Workflow', route: '/legal', requiredPermission: 'legal.view', available: true, order: 23 },
     { id: 'compliance-ops', name: 'Compliance & Privacy', description: 'AMLA, CIC, BIR DST & DPO requests', icon: ShieldCheck, category: 'Administration', route: '/compliance', requiredPermission: 'compliance-screenings.view', available: true, order: 24 },
     { id: 'operations', name: 'Enterprise Ops', description: 'HR, Marketing, IT & Communication logs', icon: Briefcase, category: 'Administration', route: '/operations', requiredPermission: 'hr.view', available: true, order: 25 },
+    { id: 'org-chart', name: 'Organization Chart', description: 'Interactive 10-dept org chart & board', icon: Building2, category: 'Administration', route: '/organization/chart', requiredPermission: 'departments.view', available: true, order: 26 },
 ];
