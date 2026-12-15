@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface LegalCase {
     id: number;
@@ -46,9 +45,8 @@ export default function LegalIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Legal & Demand', href: '/legal' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Legal & Demand" />
-            <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Legal Endorsement &amp; Formal Demand</h1>
                     <p className="text-sm text-muted-foreground">
@@ -118,6 +116,5 @@ export default function LegalIndex({
                     </CardContent>
                 </Card>
             </PageContainer>
-        </AppLayout>
     );
 }

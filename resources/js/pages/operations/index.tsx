@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface HrRecord { id: number; employee_code: string; employment_status: string; user?: { name: string }; department?: { name: string } }
 interface Campaign { id: number; campaign_code: string; name: string; channel: string; status: string; budget_amount: string }
@@ -29,9 +28,8 @@ export default function OperationsIndex({
     const commForm = useForm({ channel: 'phone', direction: 'outbound', summary: '' });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Enterprise Operations', href: '/operations' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Enterprise Operations" />
-            <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Enterprise Operations &amp; Support</h1>
                     <p className="text-sm text-muted-foreground">
@@ -108,6 +106,5 @@ export default function OperationsIndex({
                     </Card>
                 </div>
             </PageContainer>
-        </AppLayout>
     );
 }

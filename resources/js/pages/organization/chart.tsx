@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface Position { id: number; code: string; title: string }
 interface Membership { id: number; is_primary: boolean; user?: { id: number; name: string; email: string }; position?: Position }
@@ -53,9 +52,8 @@ export default function OrganizationChartPage({
     const selectedDept = departments.find((d) => d.id === selectedDeptId) ?? null;
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Organization Chart', href: '/organization/chart' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Interactive Organization Chart" />
-            <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">FINEX.PH Organizational Chart (REV. 2026.13)</h1>
@@ -257,6 +255,5 @@ export default function OrganizationChartPage({
                     </Card>
                 </div>
             </PageContainer>
-        </AppLayout>
     );
 }

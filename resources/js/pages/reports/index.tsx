@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface AppRow extends Record<string, unknown> {
     id: number;
@@ -48,9 +47,8 @@ export default function ReportsIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Reports & Analytics', href: '/reports' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Reports & Analytics" />
-            <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
@@ -116,6 +114,5 @@ export default function ReportsIndex({
                     ]}
                 />
             </PageContainer>
-        </AppLayout>
     );
 }

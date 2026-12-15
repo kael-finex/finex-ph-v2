@@ -4,7 +4,6 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface DiagnosticsPayload {
     user: { id: number; name: string; email: string; account_status: string; has_mfa: boolean };
@@ -27,9 +26,8 @@ export default function AccessDiagnosticsPage({
     diagnostics: DiagnosticsPayload;
 }) {
     return (
-        <AppLayout breadcrumbs={[{ title: 'Administration', href: '/admin' }, { title: 'Access Diagnostics', href: '/admin/access-diagnostics' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Access Diagnostics" />
-            <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">Read-Only Access Diagnostics</h1>
@@ -104,6 +102,5 @@ export default function AccessDiagnosticsPage({
                     </CardContent>
                 </Card>
             </PageContainer>
-        </AppLayout>
     );
 }

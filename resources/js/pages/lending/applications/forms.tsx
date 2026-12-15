@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface ApplicationSummary {
     id: number;
@@ -60,9 +59,8 @@ export default function ApplicationSourceForms({
     });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Loan Applications', href: '/lending/applications' }, { title: application.application_number, href: `/lending/applications/${application.id}` }, { title: 'Source Forms', href: `/lending/applications/${application.id}/forms` }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title={`Source Forms - ${application.application_number}`} />
-            <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">Origination Source Forms &amp; Disclosures</h1>
@@ -175,6 +173,5 @@ export default function ApplicationSourceForms({
                     </Card>
                 </div>
             </PageContainer>
-        </AppLayout>
     );
 }

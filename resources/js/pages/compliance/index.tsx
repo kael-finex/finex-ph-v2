@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface RegulatoryReport {
     id: number;
@@ -56,9 +55,8 @@ export default function ComplianceIndex({
     });
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Compliance & Privacy', href: '/compliance' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Compliance & Privacy" />
-            <PageContainer width="wide" className="space-y-6">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Compliance, Regulatory &amp; Data Privacy</h1>
                     <p className="text-sm text-muted-foreground">
@@ -161,6 +159,5 @@ export default function ComplianceIndex({
                     </Card>
                 </div>
             </PageContainer>
-        </AppLayout>
     );
 }

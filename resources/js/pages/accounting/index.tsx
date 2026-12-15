@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/app-layout';
 
 interface Account {
     id: number;
@@ -77,9 +76,8 @@ export default function AccountingIndex({
     };
 
     return (
-        <AppLayout breadcrumbs={[{ title: 'Accounting & GL', href: '/accounting' }]}>
+        <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Accounting & GL" />
-            <PageContainer width="wide" className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">Accounting &amp; General Ledger</h1>
@@ -208,6 +206,5 @@ export default function AccountingIndex({
                     </Card>
                 </div>
             </PageContainer>
-        </AppLayout>
     );
 }
