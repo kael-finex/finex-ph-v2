@@ -73,7 +73,7 @@ export default function CrmLeadsIndex({
 
     const switchView = (next: ViewType) => {
         setView(next);
-        router.post('/workflows/preferences', { module_key: 'crm_leads', preferred_view: next }, { preserveState: true, preserveScroll: true });
+        router.post('/workflows/preferences', { module_key: 'crm_leads', default_view: next }, { preserveState: true, preserveScroll: true });
     };
 
     const columns: KanbanColumnDef[] = stages.map((s) => ({

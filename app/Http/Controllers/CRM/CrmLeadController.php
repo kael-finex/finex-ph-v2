@@ -61,7 +61,7 @@ class CrmLeadController extends Controller
             'industries' => Industry::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
             'filters' => ['search' => $search, 'stage' => $stageFilter],
-            'preferredView' => $pref?->preferred_view ?? 'kanban',
+            'preferredView' => $pref?->default_view ?? 'kanban',
             'canConfigureStages' => $request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'),
         ]);
     }

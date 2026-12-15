@@ -27,8 +27,6 @@ class SavedViewController extends Controller
 
     public function savePreference(Request $request): RedirectResponse
     {
-        abort_unless($request->user()?->can('saved-views.manage'), 403);
-
         $validated = $request->validate([
             'module_key' => ['required', 'string', 'max:60'],
             'default_view' => ['required', 'in:kanban,list,form,calendar,activity,timeline'],

@@ -54,7 +54,7 @@ export default function OpportunitiesIndex({
 
     const switchView = (next: ViewType) => {
         setView(next);
-        router.post('/workflows/preferences', { module_key: 'opportunities', preferred_view: next }, { preserveState: true, preserveScroll: true });
+        router.post('/workflows/preferences', { module_key: 'opportunities', default_view: next }, { preserveState: true, preserveScroll: true });
     };
 
     const columns: KanbanColumnDef[] = stages.map((s) => ({

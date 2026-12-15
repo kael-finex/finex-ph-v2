@@ -78,7 +78,7 @@ class OpportunityController extends Controller
             'opportunities' => $opportunities,
             'stages' => $stages,
             'filters' => ['search' => $search, 'outcome' => $outcome],
-            'preferredView' => $pref?->preferred_view ?? 'kanban',
+            'preferredView' => $pref?->default_view ?? 'kanban',
         ]);
     }
 
@@ -140,7 +140,7 @@ class OpportunityController extends Controller
             'tasks' => $loanApplication->workflow_instance_id
                 ? WorkflowTask::query()->where('workflow_instance_id', $loanApplication->workflow_instance_id)->latest()->get()
                 : [],
-            'activities' => RecordActivity::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
+            'activities' => RecordActivity::query()->where('activitable_type', LoanApplication::class)->where('activitable_id', $loanApplication->id)->latest()->get(),
             'communications' => CommunicationLog::query()->where('loan_application_id', $loanApplication->id)->with('logger:id,name')->latest()->get(),
             'history' => AuditLog::query()->where('resource_type', LoanApplication::class)->where('resource_id', $loanApplication->id)->with('actor:id,name')->latest()->limit(50)->get(),
         ]);
