@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Auth\EnterpriseAuthorizationService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -26,6 +27,8 @@ class HandleInertiaRequests extends Middleware
             ?? $memberships->firstWhere('is_primary', true)
             ?? $memberships->first();
 
+        $authService = app(EnterpriseAuthorizationService::class);
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
@@ -41,7 +44,11 @@ class HandleInertiaRequests extends Middleware
                     'has_mfa' => $user->hasEnrolledMfa(),
                 ] : null,
                 'roles' => $user ? $user->getRoleNames()->values()->all() : [],
+                'primary_role' => $user ? $authService->resolvePrimaryRole($user) : null,
+                'default_dashboard' => $user ? $authService->resolveDefaultDashboard($user) : '/login',
                 'permissions' => $user ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
+                'applications' => $user ? $authService->resolveAvailableApplications($user) : [],
+                'sod_restrictions' => $user ? $authService->resolveSodRestrictions($user) : [],
                 'department' => $activeMembership?->department ? [
                     'id' => $activeMembership->department->id,
                     'code' => $activeMembership->department->code,

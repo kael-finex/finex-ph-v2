@@ -70,10 +70,20 @@ class EnterpriseOrgAndRbacSeeder extends Seeder
             ]],
         ];
 
+        $legacyOrExecutiveUnits = [
+            'DEPT-EXEC' => 'executive_unit',
+            'DEPT-CR' => 'legacy_unit',
+            'DEPT-LDOC' => 'legacy_unit',
+            'DEPT-ADM' => 'legacy_unit',
+        ];
+        foreach ($legacyOrExecutiveUnits as $unitCode => $unitType) {
+            Department::query()->where('code', $unitCode)->update(['unit_type' => $unitType]);
+        }
+
         foreach ($org as $code => [$name, $desc, $positions]) {
             $dept = Department::query()->updateOrCreate(
                 ['code' => $code],
-                ['name' => $name, 'description' => $desc, 'is_active' => true],
+                ['name' => $name, 'description' => $desc, 'is_active' => true, 'unit_type' => 'official_department'],
             );
 
             foreach ($positions as [$posCode, $title]) {
@@ -147,6 +157,14 @@ class EnterpriseOrgAndRbacSeeder extends Seeder
             'marketing.view', 'marketing.manage',
             'it.view', 'it.manage',
             'reports.view', 'reports.export',
+            'admin.dashboard',
+            'roles.view', 'roles.manage',
+            'permissions.view', 'permissions.manage',
+            'departments.view', 'departments.manage',
+            'positions.view', 'positions.manage',
+            'users.view', 'users.create', 'users.manage',
+            'audit-logs.view', 'security-events.view', 'security-events.manage',
+            'settings.view', 'settings.manage',
         ];
 
         foreach ($permissions as $perm) {
@@ -205,12 +223,54 @@ class EnterpriseOrgAndRbacSeeder extends Seeder
         ]);
         $sysAdmin = Role::findOrCreate('System Administrator', 'web');
         $sysAdmin->givePermissionTo([
-            'approval-authority.view', 'committees.view', 'it.view', 'it.manage', 'hr.view', 'marketing.view',
+            'admin.dashboard',
+            'users.view', 'users.create', 'users.manage',
+            'roles.view', 'roles.manage',
+            'permissions.view', 'permissions.manage',
+            'departments.view', 'departments.manage',
+            'positions.view', 'positions.manage',
+            'audit-logs.view',
+            'security-events.view', 'security-events.manage',
+            'settings.view', 'settings.manage',
+            'workflows.view', 'workflows.create', 'workflows.update',
+            'workflow-instances.view',
+            'tasks.view', 'documents.view', 'activities.view',
+            'sla.view', 'sla.manage', 'saved-views.manage',
+            'approval-authority.view', 'committees.view',
+            'it.view', 'it.manage', 'hr.view', 'marketing.view',
+            'reports.view',
         ]);
         // Enforce SoD: Technical System Administrator must never be a financial or credit approver
         $sysAdmin->revokePermissionTo([
             'credit-committee.decide', 'approvals.decide', 'disbursements.approve',
             'disbursements.release', 'extensions.decide', 'accounting.post', 'approval-authority.configure',
+        ]);
+
+        // Ensure operational roles have complete workspace permissions for their dashboards
+        Role::findOrCreate('CAD Manager', 'web')->givePermissionTo([
+            'dashboards.credit-assessment', 'clients.view', 'loan-applications.view', 'loan-applications.intake',
+            'industries.manage', 'workflow-instances.view', 'approvals.view', 'approvals.decide', 'tasks.view', 'documents.view',
+        ]);
+        Role::findOrCreate('Compliance Officer', 'web')->givePermissionTo([
+            'compliance-screenings.view', 'compliance-screenings.manage', 'compliance-screenings.certify',
+            'clients.view', 'loan-applications.view', 'documents.view', 'reports.view',
+        ]);
+        Role::findOrCreate('IT Technician', 'web')->givePermissionTo([
+            'it.view', 'it.manage', 'departments.view', 'security-events.view',
+        ]);
+        Role::findOrCreate('Credit Committee Approver', 'web')->givePermissionTo([
+            'dashboards.credit-assessment', 'clients.view', 'loan-applications.view',
+            'credit-committee.view', 'credit-committee.decide', 'approvals.view', 'approvals.decide', 'documents.view',
+        ]);
+        Role::findOrCreate('Finance Approver', 'web')->givePermissionTo([
+            'disbursements.view', 'disbursements.approve', 'servicing.view', 'cheques.view', 'cheques.countersign',
+            'extensions.view', 'extensions.decide', 'approvals.view', 'approvals.decide',
+        ]);
+        Role::findOrCreate('Executive Approver', 'web')->givePermissionTo([
+            'executive.dashboard', 'clients.view', 'loan-applications.view', 'approvals.view', 'approvals.decide', 'reports.view',
+        ]);
+        Role::findOrCreate('Security Administrator', 'web')->givePermissionTo([
+            'admin.dashboard', 'users.view', 'security-events.view', 'security-events.manage', 'audit-logs.view', 'roles.view', 'permissions.view',
         ]);
 
         // Enforce SoD: CEO has business visibility/authority without infrastructure/RBAC admin

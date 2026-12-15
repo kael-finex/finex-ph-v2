@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Domain\Auth\EnterpriseAuthorizationService;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -11,6 +12,8 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\LoginResponse;
+use Laravel\Fortify\Contracts\TwoFactorLoginResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 use Spatie\Permission\Models\Role;
@@ -42,6 +45,23 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+        $this->app->singleton(LoginResponse::class, fn () => new class implements LoginResponse {
+            public function toResponse($request)
+            {
+                $target = app(EnterpriseAuthorizationService::class)->resolveDefaultDashboard($request->user());
+
+                return redirect()->intended($target);
+            }
+        });
+
+        $this->app->singleton(TwoFactorLoginResponse::class, fn () => new class implements TwoFactorLoginResponse {
+            public function toResponse($request)
+            {
+                $target = app(EnterpriseAuthorizationService::class)->resolveDefaultDashboard($request->user());
+
+                return redirect()->intended($target);
+            }
+        });
     }
 
     /**
@@ -52,7 +72,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
-            'devQuickRoles' => app()->isLocal()
+            'devQuickRoles' => (app()->isLocal() && config('finex.dev_quick_login_enabled') === true)
                 ? Role::query()->orderBy('name')->pluck('name')->values()->all()
                 : [],
         ]));

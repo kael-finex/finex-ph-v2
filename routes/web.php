@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Auth\EnterpriseAuthorizationService;
+use App\Http\Controllers\Admin\AccessDiagnosticsController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AppSettingController;
 use App\Http\Controllers\Admin\AuditLogController;
@@ -38,7 +40,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-if (app()->isLocal()) {
+if (app()->isLocal() && config('finex.dev_quick_login_enabled') === true) {
     Route::post('/dev/quick-login', DevQuickLoginController::class)
         ->middleware('guest')
         ->name('dev.quick-login');
@@ -55,7 +57,14 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 });
 
 Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled'])->group(function () {
-    Route::get('dashboard', AdminDashboardController::class)->name('dashboard');
+    Route::get('dashboard', function (\Illuminate\Http\Request $request, EnterpriseAuthorizationService $authService) {
+        $target = $authService->resolveDefaultDashboard($request->user());
+        if ($target !== '/dashboard') {
+            return redirect($target);
+        }
+
+        return app(AdminDashboardController::class)($request);
+    })->name('dashboard');
     Route::post('context/department', DepartmentContextController::class)->name('context.department');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -63,6 +72,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
     Route::prefix('admin')->name('admin.')->group(function () {
+        Route::get('/', AdminDashboardController::class)->name('dashboard');
+        Route::get('access-diagnostics', AccessDiagnosticsController::class)->name('access-diagnostics');
         Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
         Route::get('users/create', [UserManagementController::class, 'create'])->name('users.create');
         Route::post('users', [UserManagementController::class, 'store'])->name('users.store');

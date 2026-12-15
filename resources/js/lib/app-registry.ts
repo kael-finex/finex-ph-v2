@@ -16,13 +16,46 @@ import {
     KeyRound,
     Landmark,
     LayoutGrid,
+    type LucideIcon,
     Scale,
+    SearchCheck,
     Settings2,
     ShieldAlert,
     ShieldCheck,
     Users,
     Workflow,
 } from 'lucide-react';
+
+export const APP_ICON_MAP: Record<string, LucideIcon> = {
+    Activity,
+    BarChart3,
+    Bell,
+    Bookmark,
+    BookOpen,
+    Briefcase,
+    Building2,
+    Calendar,
+    CheckSquare,
+    Clock,
+    FileCheck2,
+    FileText,
+    Gavel,
+    GitBranch,
+    KeyRound,
+    Landmark,
+    LayoutGrid,
+    Scale,
+    SearchCheck,
+    Settings2,
+    ShieldAlert,
+    ShieldCheck,
+    Users,
+    Workflow,
+};
+
+export function resolveAppIcon(iconName: string): LucideIcon {
+    return APP_ICON_MAP[iconName] ?? LayoutGrid;
+}
 
 export interface AppRegistration {
     id: string;

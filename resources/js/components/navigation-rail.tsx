@@ -1,6 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     CheckSquare,
+    ChevronDown,
+    ChevronRight,
     FileUp,
     GitBranch,
     LogOut,
@@ -8,11 +10,12 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Plus,
+    Search,
     Settings,
     Shield,
     UserPlus,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppLauncher } from '@/components/app-launcher';
 import AppLogo from '@/components/app-logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -25,32 +28,25 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useInitials } from '@/hooks/use-initials';
 import { usePermissions } from '@/hooks/use-permissions';
-import { APPLICATION_REGISTRY } from '@/lib/app-registry';
-import type { Auth } from '@/types';
+import { resolveAppIcon } from '@/lib/app-registry';
+import type { Auth, ServerAppRegistration } from '@/types';
 
 const SIDEBAR_STORAGE_KEY = 'finex.sidebar.expanded';
 
 function readInitialSidebarState(): boolean {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-
+    if (typeof window === 'undefined') return false;
     try {
         const stored = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
-        if (stored === 'true') {
-            return true;
-        }
-        if (stored === 'false') {
-            return false;
-        }
+        if (stored === 'true') return true;
+        if (stored === 'false') return false;
     } catch {
         // Ignore storage read failures
     }
-
     return document.cookie.includes('sidebar_state=expanded');
 }
 
@@ -60,7 +56,6 @@ function persistSidebarState(expanded: boolean): void {
     } catch {
         // Ignore storage write failures
     }
-
     const maxAge = 365 * 24 * 60 * 60;
     document.cookie = `sidebar_state=${expanded ? 'expanded' : 'collapsed'};path=/;max-age=${maxAge};SameSite=Lax`;
 }
@@ -69,47 +64,15 @@ function QuickCreateMenu({ expanded }: { expanded: boolean }) {
     const { can } = usePermissions();
 
     const actions = [
-        {
-            label: 'New Client',
-            href: '/lending/clients',
-            icon: UserPlus,
-            allowed: can('clients.create'),
-        },
-        {
-            label: 'New Loan Application',
-            href: '/lending/applications',
-            icon: GitBranch,
-            allowed: can('loan-applications.create'),
-        },
-        {
-            label: 'New Workflow Instance',
-            href: '/workflows/instances',
-            icon: GitBranch,
-            allowed: can('workflow-instances.create'),
-        },
-        {
-            label: 'New Task',
-            href: '/workflows/tasks',
-            icon: CheckSquare,
-            allowed: can('tasks.create'),
-        },
-        {
-            label: 'Upload Document',
-            href: '/workflows/documents',
-            icon: FileUp,
-            allowed: can('documents.upload'),
-        },
-        {
-            label: 'Provision User',
-            href: '/admin/users/create',
-            icon: UserPlus,
-            allowed: can('users.create'),
-        },
+        { label: 'New Client', href: '/lending/clients', icon: UserPlus, allowed: can('clients.create') },
+        { label: 'New Loan Application', href: '/lending/applications', icon: GitBranch, allowed: can('loan-applications.create') },
+        { label: 'New Workflow Instance', href: '/workflows/instances', icon: GitBranch, allowed: can('workflow-instances.create') },
+        { label: 'New Task', href: '/workflows/tasks', icon: CheckSquare, allowed: can('tasks.create') },
+        { label: 'Upload Document', href: '/workflows/documents', icon: FileUp, allowed: can('documents.upload') },
+        { label: 'Provision User', href: '/admin/users/create', icon: UserPlus, allowed: can('users.create') },
     ].filter((action) => action.allowed);
 
-    if (actions.length === 0) {
-        return null;
-    }
+    if (actions.length === 0) return null;
 
     return (
         <DropdownMenu>
@@ -156,23 +119,40 @@ function QuickCreateMenu({ expanded }: { expanded: boolean }) {
 
 export function NavigationRail() {
     const { url, props } = usePage<{ auth: Auth }>();
-    const { can } = usePermissions();
     const getInitials = useInitials();
     const user = props.auth?.user;
+    const defaultDashboard = props.auth?.default_dashboard ?? '/dashboard';
+    const authorizedApps: ServerAppRegistration[] = props.auth?.applications ?? [];
     const [expanded, setExpanded] = useState<boolean>(readInitialSidebarState);
+    const [navSearch, setNavSearch] = useState('');
+    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
     useEffect(() => {
         persistSidebarState(expanded);
     }, [expanded]);
 
-    const primaryItems = APPLICATION_REGISTRY.filter(
-        (app) =>
-            app.available
-            && (!app.requiredPermission || can(app.requiredPermission))
-            && ['dashboard', 'credit-assessment', 'clients', 'loan-applications', 'workflows', 'my-work', 'approvals', 'documents', 'notifications', 'users'].includes(app.id),
-    ).sort((a, b) => a.order - b.order);
+    const filteredApps = useMemo(() => {
+        const q = navSearch.trim().toLowerCase();
+        if (!q) return authorizedApps;
+        return authorizedApps.filter((a) => a.name.toLowerCase().includes(q) || a.group.toLowerCase().includes(q));
+    }, [authorizedApps, navSearch]);
 
-    const isActive = (route: string) => url === route || (route !== '/dashboard' && url.startsWith(route));
+    const groupedApps = useMemo(() => {
+        const map = new Map<string, ServerAppRegistration[]>();
+        for (const app of filteredApps) {
+            const list = map.get(app.group) ?? [];
+            list.push(app);
+            map.set(app.group, list);
+        }
+        return Array.from(map.entries());
+    }, [filteredApps]);
+
+    const isActive = (route: string) =>
+        url === route || (route !== '/dashboard' && route !== '/admin' && url.startsWith(route));
+
+    const toggleGroup = (group: string) => {
+        setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
+    };
 
     return (
         <aside
@@ -182,10 +162,10 @@ export function NavigationRail() {
                 expanded ? 'w-[252px] px-3' : 'w-[76px] items-center'
             }`}
         >
-            <div className={`flex flex-col gap-3 ${expanded ? 'w-full' : 'items-center'}`}>
-                <div className={`flex items-center ${expanded ? 'justify-between gap-2 px-1' : 'justify-center'}`}>
+            <div className={`flex min-h-0 flex-1 flex-col gap-3 ${expanded ? 'w-full' : 'items-center'}`}>
+                <div className={`flex shrink-0 items-center ${expanded ? 'justify-between gap-2 px-1' : 'justify-center'}`}>
                     <Link
-                        href="/dashboard"
+                        href={defaultDashboard}
                         aria-label="FINEX.PH Home"
                         className="flex items-center rounded-lg p-1 transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     >
@@ -209,55 +189,86 @@ export function NavigationRail() {
                     )}
                 </div>
 
-                <div className={expanded ? 'w-full' : 'flex justify-center'}>
+                <div className={`shrink-0 ${expanded ? 'w-full' : 'flex justify-center'}`}>
                     <QuickCreateMenu expanded={expanded} />
                 </div>
 
-                <nav id="finex-primary-nav" className={`mt-1 flex flex-col gap-1 ${expanded ? 'w-full' : 'items-center'}`}>
-                    {primaryItems.map((item) => {
-                        const Icon = item.icon;
-                        const active = isActive(item.route);
+                {expanded && (
+                    <div className="relative shrink-0">
+                        <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
+                        <Input
+                            value={navSearch}
+                            onChange={(e) => setNavSearch(e.target.value)}
+                            placeholder="Filter menu..."
+                            className="h-7.5 pl-8 text-xs"
+                        />
+                    </div>
+                )}
 
-                        if (expanded) {
+                <nav id="finex-primary-nav" className={`mt-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5 ${expanded ? 'w-full' : 'items-center'}`}>
+                    {expanded ? (
+                        groupedApps.map(([groupName, items]) => {
+                            const isCollapsed = !!collapsedGroups[groupName] && !navSearch;
                             return (
-                                <Link
-                                    key={item.id}
-                                    href={item.route}
-                                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                                        active
-                                            ? 'bg-primary-subtle text-primary dark:bg-accent dark:text-accent-foreground'
-                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                    }`}
-                                >
-                                    <Icon className="size-5 shrink-0 stroke-[1.75]" />
-                                    <span className="truncate">{item.name}</span>
-                                </Link>
-                            );
-                        }
-
-                        return (
-                            <Tooltip key={item.id}>
-                                <TooltipTrigger asChild>
-                                    <Link
-                                        href={item.route}
-                                        aria-label={item.name}
-                                        className={`flex size-10 items-center justify-center rounded-lg transition ${
-                                            active
-                                                ? 'bg-primary-subtle text-primary dark:bg-accent dark:text-accent-foreground'
-                                                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                                        }`}
+                                <div key={groupName} className="space-y-0.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleGroup(groupName)}
+                                        className="flex w-full items-center justify-between px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground"
                                     >
-                                        <Icon className="size-5 stroke-[1.75]" />
-                                    </Link>
-                                </TooltipTrigger>
-                                <TooltipContent side="right">{item.name}</TooltipContent>
-                            </Tooltip>
-                        );
-                    })}
+                                        <span className="truncate">{groupName}</span>
+                                        {isCollapsed ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
+                                    </button>
+                                    {!isCollapsed &&
+                                        items.map((item) => {
+                                            const Icon = resolveAppIcon(item.icon);
+                                            const active = isActive(item.route);
+                                            return (
+                                                <Link
+                                                    key={item.id}
+                                                    href={item.route}
+                                                    className={`flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition ${
+                                                        active
+                                                            ? 'bg-primary-subtle text-primary dark:bg-accent dark:text-accent-foreground'
+                                                            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                                    }`}
+                                                >
+                                                    <Icon className="size-4 shrink-0 stroke-[1.75]" />
+                                                    <span className="truncate">{item.name}</span>
+                                                </Link>
+                                            );
+                                        })}
+                                </div>
+                            );
+                        })
+                    ) : (
+                        authorizedApps.slice(0, 12).map((item) => {
+                            const Icon = resolveAppIcon(item.icon);
+                            const active = isActive(item.route);
+                            return (
+                                <Tooltip key={item.id}>
+                                    <TooltipTrigger asChild>
+                                        <Link
+                                            href={item.route}
+                                            aria-label={item.name}
+                                            className={`flex size-10 shrink-0 items-center justify-center rounded-lg transition ${
+                                                active
+                                                    ? 'bg-primary-subtle text-primary dark:bg-accent dark:text-accent-foreground'
+                                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                                            }`}
+                                        >
+                                            <Icon className="size-5 stroke-[1.75]" />
+                                        </Link>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="right">{item.name}</TooltipContent>
+                                </Tooltip>
+                            );
+                        })
+                    )}
                 </nav>
             </div>
 
-            <div className={`flex flex-col gap-1.5 ${expanded ? 'w-full' : 'items-center'}`}>
+            <div className={`mt-2 flex shrink-0 flex-col gap-1.5 border-t border-sidebar-border pt-2 ${expanded ? 'w-full' : 'items-center'}`}>
                 <AppLauncher expanded={expanded} />
 
                 {expanded ? (
@@ -352,12 +363,12 @@ export function NavigationRail() {
                             <DropdownMenuSeparator />
                             <DropdownMenuItem asChild>
                                 <Link href="/settings/security" className="flex items-center gap-2">
-                                    <Shield className="size-4" /> Security & MFA
+                                    <Shield className="size-4" /> Security &amp; MFA
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem asChild>
                                 <Link href="/settings/profile" className="flex items-center gap-2">
-                                    <Settings className="size-4" /> Profile & Theme
+                                    <Settings className="size-4" /> Profile &amp; Theme
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -377,12 +388,8 @@ export function NavigationRail() {
 
 export function MobileNavigationDrawer() {
     const [open, setOpen] = useState(false);
-    const { url } = usePage();
-    const { can } = usePermissions();
-
-    const items = APPLICATION_REGISTRY.filter(
-        (app) => app.available && (!app.requiredPermission || can(app.requiredPermission)),
-    ).sort((a, b) => a.order - b.order);
+    const { url, props } = usePage<{ auth: Auth }>();
+    const items: ServerAppRegistration[] = props.auth?.applications ?? [];
 
     return (
         <Sheet open={open} onOpenChange={setOpen}>
@@ -397,10 +404,10 @@ export function MobileNavigationDrawer() {
                         <AppLogo variant="full" size="sm" />
                     </SheetTitle>
                 </SheetHeader>
-                <nav className="flex flex-col gap-1 overflow-y-auto">
+                <nav className="flex max-h-[85vh] flex-col gap-1 overflow-y-auto">
                     {items.map((item) => {
-                        const Icon = item.icon;
-                        const active = url === item.route || (item.route !== '/dashboard' && url.startsWith(item.route));
+                        const Icon = resolveAppIcon(item.icon);
+                        const active = url === item.route || (item.route !== '/dashboard' && item.route !== '/admin' && url.startsWith(item.route));
                         return (
                             <Link
                                 key={item.id}

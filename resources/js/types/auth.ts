@@ -22,10 +22,29 @@ export type DepartmentContext = {
     position?: string | null;
 };
 
+export type ServerAppRegistration = {
+    id: string;
+    name: string;
+    description: string;
+    icon: string;
+    route: string;
+    group: string;
+    requiredPermission: string | null;
+    departmentScope: string | null;
+    availableViews: string[];
+    defaultView: string;
+    available: boolean;
+    order: number;
+};
+
 export type Auth = {
     user: User | null;
     roles?: string[];
+    primary_role?: string | null;
+    default_dashboard?: string;
     permissions?: string[];
+    applications?: ServerAppRegistration[];
+    sod_restrictions?: string[];
     department?: DepartmentContext | null;
     departments?: DepartmentContext[];
 };
