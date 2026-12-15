@@ -13,7 +13,8 @@ class EnsureMfaEnrolled
         $user = $request->user();
 
         if (
-            $user !== null
+            ! app()->isLocal()
+            && $user !== null
             && $user->requiresMfaEnrollment()
             && ! $user->hasEnrolledMfa()
             && ! $request->routeIs(

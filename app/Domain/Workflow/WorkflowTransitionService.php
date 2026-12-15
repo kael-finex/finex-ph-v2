@@ -37,7 +37,7 @@ class WorkflowTransitionService
             throw new LogicException('Account is not active.');
         }
 
-        if ($actor->requiresMfaEnrollment() && ! $actor->hasEnrolledMfa()) {
+        if (! app()->isLocal() && $actor->requiresMfaEnrollment() && ! $actor->hasEnrolledMfa()) {
             throw new LogicException('Privileged accounts must enroll in MFA before transitioning workflows.');
         }
 

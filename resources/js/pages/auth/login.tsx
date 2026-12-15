@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, router } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
@@ -14,9 +14,10 @@ import PasskeyVerify from '@/components/passkey-verify';
 type Props = {
     status?: string;
     canResetPassword: boolean;
+    devQuickRoles?: string[];
 };
 
-export default function Login({ status, canResetPassword }: Props) {
+export default function Login({ status, canResetPassword, devQuickRoles = [] }: Props) {
     return (
         <>
             <Head title="Log in" />
@@ -97,6 +98,31 @@ export default function Login({ status, canResetPassword }: Props) {
                     </>
                 )}
             </Form>
+
+            {devQuickRoles.length > 0 && (
+                <div className="mt-6 rounded-lg border border-dashed border-emerald-500/40 bg-emerald-500/5 p-4">
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                            Development Quick Login (Local Only)
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">{devQuickRoles.length} roles</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {devQuickRoles.map((role) => (
+                            <Button
+                                key={role}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-auto justify-start truncate px-2.5 py-1.5 text-left text-xs"
+                                onClick={() => router.post('/dev/quick-login', { role })}
+                            >
+                                {role}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            )}
 
             {status && (
                 <div className="mb-4 text-center text-sm font-medium text-green-600">

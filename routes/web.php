@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
+use App\Http\Controllers\Auth\DevQuickLoginController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\CRM\CrmLeadController;
@@ -34,6 +35,12 @@ use App\Http\Controllers\Workflow\WorkflowInstanceController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
+
+if (app()->isLocal()) {
+    Route::post('/dev/quick-login', DevQuickLoginController::class)
+        ->middleware('guest')
+        ->name('dev.quick-login');
+}
 
 Route::middleware(['guest'])->group(function () {
     Route::get('activate-account/{token}', [AccountActivationController::class, 'show'])->name('account.activate');
