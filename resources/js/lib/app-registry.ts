@@ -59,6 +59,6 @@ export const APPLICATION_REGISTRY: AppRegistration[] = [
     { id: 'audit-logs', name: 'Audit Logs', description: 'Append-only audit trail', icon: Activity, category: 'Administration', route: '/admin/audit-logs', requiredPermission: 'audit-logs.view', available: true, order: 16 },
     { id: 'security-events', name: 'Security Events', description: 'Auth & anomaly monitoring', icon: ShieldAlert, category: 'Administration', route: '/admin/security-events', requiredPermission: 'security-events.view', available: true, order: 17 },
     { id: 'settings', name: 'App Settings', description: 'System configuration', icon: Settings2, category: 'Administration', route: '/admin/settings', requiredPermission: 'settings.view', available: true, order: 18 },
-    { id: 'loan-servicing', name: 'Loan Servicing', description: 'Booking, disbursement & schedules', icon: Landmark, category: 'Roadmap', route: '#', available: false, order: 20, phaseLabel: 'Phase 6' },
+    { id: 'loan-servicing', name: 'Loan Servicing', description: 'Booking, disbursement & schedules', icon: Landmark, category: 'Workflow', route: '/lending/servicing', requiredPermission: 'servicing.view', available: true, order: 20 },
     { id: 'collections', name: 'Collections & Legal', description: 'BP-002 to BP-004 collections', icon: Gavel, category: 'Roadmap', route: '#', available: false, order: 21, phaseLabel: 'Phase 7' },
 ];

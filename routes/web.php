@@ -19,6 +19,7 @@ use App\Http\Controllers\Lending\ChecklistCatalogController;
 use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
 use App\Http\Controllers\Lending\LoanApplicationController;
+use App\Http\Controllers\Lending\LoanServicingController;
 use App\Http\Controllers\Lending\OriginationExtendedController;
 use App\Http\Controllers\Workflow\ApprovalController;
 use App\Http\Controllers\Workflow\CollaborationController;
@@ -183,6 +184,12 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('applications/{loanApplication}/credit-memo', [OriginationExtendedController::class, 'storeCreditMemo'])->name('loan-applications.credit-memo.store');
         Route::post('applications/{loanApplication}/pioneer-insurance', [OriginationExtendedController::class, 'storePioneerInsurance'])->name('loan-applications.pioneer-insurance.store');
         Route::post('handoffs/{handoff}/acknowledge', [CreditAssessmentController::class, 'acknowledgeHandoff'])->name('handoffs.acknowledge');
+
+        Route::post('applications/{loanApplication}/calculations', [LoanServicingController::class, 'storeCalculation'])->name('loan-applications.calculations.store');
+        Route::post('disbursements/{disbursementRequest}/approve', [LoanServicingController::class, 'approveDisbursement'])->name('disbursements.approve');
+        Route::get('servicing', [LoanServicingController::class, 'index'])->name('servicing.index');
+        Route::get('servicing/{loanAccount}', [LoanServicingController::class, 'show'])->name('servicing.show');
+        Route::post('servicing/{loanAccount}/payments', [LoanServicingController::class, 'recordPayment'])->name('servicing.payments.store');
     });
 });
 
