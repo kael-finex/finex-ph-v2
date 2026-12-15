@@ -71,3 +71,8 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Redis Configuration]] | [[Queue Worker Configuration]] | [[Reverb Configuration]] | [[Notification Infrastructure]]
 - [[Administrator Provisioning Guide]] | [[Development Startup Guide]] | [[Database Migration Report]] | [[Security Test Report]]
 - [[Phase 3 Architecture Decisions]] | [[Phase 3 Checklist]] | [[Phase 3 Implementation Report]] | [[Phase 3 Completion Report]] | [[Phase 4 Preparation]]
+
+## Phase 4 Workflow, Kanban & Document Management Docs
+- [[Workflow Engine Implementation]] | [[Universal Kanban Implementation]] | [[Document Management Implementation]]
+- [[Phase 4 Database Migration Report]] | [[Phase 4 Security Test Report]] | [[Phase 4 Architecture Decisions]]
+- [[Phase 4 Checklist]] | [[Phase 4 Completion Report]] | [[Phase 5 Preparation]]
