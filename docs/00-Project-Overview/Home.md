@@ -58,3 +58,10 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 - [[Phase 0 Checklist]] | [[Phase 0 Installation Report]] | [[Phase 0 Completion Report]] | [[Phase 1 Preparation]]
 - [[Phase 1 Checklist]] | [[Phase 1 Completion Report]] | [[Phase 2 Preparation]]
 - [[Phase 2 Checklist]] | [[Phase 2 Completion Report]] | [[Phase 3 Preparation]] | [[Phase 2 Architecture Decisions]]
+
+## Phase 3 Core Infrastructure Docs
+- [[Authentication Implementation]] | [[Account Lifecycle]] | [[MFA Implementation]] | [[Audit Logging Implementation]] | [[Apache Security Configuration]]
+- [[RBAC Implementation]] | [[Permission Register]] | [[Role Assignment Rules]] | [[Department Management]]
+- [[Redis Configuration]] | [[Queue Worker Configuration]] | [[Reverb Configuration]] | [[Notification Infrastructure]]
+- [[Administrator Provisioning Guide]] | [[Development Startup Guide]] | [[Database Migration Report]] | [[Security Test Report]]
+- [[Phase 3 Architecture Decisions]] | [[Phase 3 Checklist]] | [[Phase 3 Implementation Report]] | [[Phase 3 Completion Report]] | [[Phase 4 Preparation]]
