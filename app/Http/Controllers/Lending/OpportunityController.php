@@ -9,14 +9,19 @@ use App\Models\AuditLog;
 use App\Models\CommunicationLog;
 use App\Models\ComplianceScreening;
 use App\Models\CreditApprovalMemo;
+use App\Models\CreditCommitteeReview;
 use App\Models\CreditInvestigation;
+use App\Models\CreditVerification;
+use App\Models\DepartmentHandoff;
 use App\Models\DisbursementRequest;
 use App\Models\Document;
 use App\Models\ExternalCiReport;
 use App\Models\FinancialAssessment;
+use App\Models\InsuranceRecord;
 use App\Models\LoanAccount;
 use App\Models\LoanApplication;
 use App\Models\LoanApplicationKycProfile;
+use App\Models\LoanCalculation;
 use App\Models\LoanDocumentation;
 use App\Models\PipelineStage;
 use App\Models\PioneerInsuranceDeclaration;
@@ -112,6 +117,7 @@ class OpportunityController extends Controller
 
         $mandatoryCount = $checklist->where('requirement_level', 'required')->count();
         $completedMandatory = $checklist->where('requirement_level', 'required')->where('status', 'verified')->count();
+        $missingMandatory = $checklist->where('requirement_level', 'required')->where('status', '!=', 'verified')->values();
 
         return Inertia::render('opportunities/show', [
             'opportunity' => $loanApplication,
@@ -119,7 +125,10 @@ class OpportunityController extends Controller
             'progress' => [
                 'mandatory_total' => $mandatoryCount,
                 'mandatory_completed' => $completedMandatory,
+                'missing_items' => $missingMandatory->pluck('title')->all(),
                 'pct' => $mandatoryCount > 0 ? round(($completedMandatory / $mandatoryCount) * 100) : 0,
+                'sla_deadline' => $loanApplication->due_at?->toDateTimeString(),
+                'time_in_stage_hours' => $loanApplication->updated_at ? (int) $loanApplication->updated_at->diffInHours(now()) : 0,
             ],
             'checklist' => $checklist,
             'documents' => Document::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
@@ -127,22 +136,38 @@ class OpportunityController extends Controller
             'complianceScreenings' => $user->can('compliance-screenings.view')
                 ? ComplianceScreening::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
                 : [],
+            'verifications' => CreditVerification::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'investigations' => CreditInvestigation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'externalCiReports' => ExternalCiReport::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'financialAssessments' => $user->can('financial-assessments.view')
                 ? FinancialAssessment::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
                 : [],
+            'committeeReviews' => CreditCommitteeReview::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'creditMemos' => CreditApprovalMemo::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'insuranceRecords' => InsuranceRecord::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'pioneerDeclarations' => PioneerInsuranceDeclaration::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'documentations' => LoanDocumentation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
+            'calculations' => LoanCalculation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'disbursements' => DisbursementRequest::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
             'loanAccount' => LoanAccount::query()->where('loan_application_id', $loanApplication->id)->first(),
+            'handoffs' => DepartmentHandoff::query()->where('loan_application_id', $loanApplication->id)->with(['fromDepartment:id,name', 'toDepartment:id,name'])->latest()->get(),
             'tasks' => $loanApplication->workflow_instance_id
                 ? WorkflowTask::query()->where('workflow_instance_id', $loanApplication->workflow_instance_id)->latest()->get()
                 : [],
             'activities' => RecordActivity::query()->where('activitable_type', LoanApplication::class)->where('activitable_id', $loanApplication->id)->latest()->get(),
             'communications' => CommunicationLog::query()->where('loan_application_id', $loanApplication->id)->with('logger:id,name')->latest()->get(),
             'history' => AuditLog::query()->where('resource_type', LoanApplication::class)->where('resource_id', $loanApplication->id)->with('actor:id,name')->latest()->limit(50)->get(),
+            'capabilities' => [
+                'verify' => $user->can('credit-verifications.manage'),
+                'investigate' => $user->can('credit-investigations.manage'),
+                'assess' => $user->can('financial-assessments.manage'),
+                'compliance' => $user->can('compliance-screenings.manage'),
+                'certify_compliance' => $user->can('compliance-screenings.certify'),
+                'decide_committee' => $user->can('credit-committee.decide'),
+                'insurance' => $user->can('insurance.manage'),
+                'documentation' => $user->can('loan-documentation.manage'),
+                'acknowledge_handoff' => $user->can('handoffs.acknowledge'),
+            ],
         ]);
     }
 

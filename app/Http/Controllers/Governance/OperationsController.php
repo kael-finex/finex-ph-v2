@@ -335,6 +335,7 @@ class OperationsController extends Controller
     {
         $validated = $request->validate([
             'client_id' => ['nullable', 'exists:clients,id'],
+            'loan_application_id' => ['nullable', 'exists:loan_applications,id'],
             'channel' => ['required', 'in:phone,sms,email,field_visit,letter'],
             'direction' => ['required', 'in:outbound,inbound'],
             'summary' => ['required', 'string', 'max:2000'],

@@ -8,6 +8,7 @@ use App\Events\WorkflowSynchronized;
 use App\Models\Client;
 use App\Models\CommunicationLog;
 use App\Models\CreditApprovalMemo;
+use App\Models\CreditCommitteeReview;
 use App\Models\Department;
 use App\Models\Lead;
 use App\Models\LoanApplication;
@@ -231,19 +232,30 @@ class PipelineTransitionService
 
             if ($targetStage === 'contracted') {
                 $hasApprovalPerm = $actor->can('approvals.decide') || $actor->can('credit-committee.decide');
-                $hasApprovedMemo = CreditApprovalMemo::query()
+                $hasApprovedDecision = CreditCommitteeReview::query()
                     ->where('loan_application_id', $locked->id)
-                    ->where('status', 'approved')
-                    ->exists();
-                if (! $hasApprovalPerm && ! $hasApprovedMemo) {
-                    throw new LogicException('Moving to Contracted requires credit approval authority or an approved Credit Approval Memo.');
+                    ->whereIn('decision', ['approved', 'conditionally_approved'])
+                    ->exists()
+                    || CreditApprovalMemo::query()
+                        ->where('loan_application_id', $locked->id)
+                        ->where('status', 'approved')
+                        ->exists();
+
+                if (! $hasApprovalPerm || ! $hasApprovedDecision) {
+                    throw new LogicException('Moving to Contracted requires both approval authority and a recorded approved Credit Committee decision or Credit Approval Memo.');
                 }
             }
 
             if ($targetStage === 'for_disbursement') {
-                $hasInsurance = $locked->pioneerDeclarations()->exists() || $locked->insuranceRecords()->exists();
-                if ($locked->opportunity_stage === 'awaiting_insurance' && ! $hasInsurance) {
-                    throw new LogicException('Cannot move to For disbursement until an insurance declaration or record is logged.');
+                $hasConfirmedInsurance = $locked->insuranceRecords()
+                    ->where('status', 'policy_confirmed')
+                    ->exists()
+                    || $locked->pioneerDeclarations()
+                        ->whereIn('status', ['confirmed', 'issued', 'approved'])
+                        ->exists();
+
+                if ($locked->opportunity_stage === 'awaiting_insurance' && ! $hasConfirmedInsurance) {
+                    throw new LogicException('Cannot move to For disbursement until insurance is confirmed (policy_confirmed).');
                 }
             }
 

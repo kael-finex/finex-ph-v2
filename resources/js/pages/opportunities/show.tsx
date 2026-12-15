@@ -1,9 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { formatPhp } from '@/lib/format';
 
 const TABS = [
@@ -32,20 +34,35 @@ export default function OpportunityShow({
     documents,
     kycProfile,
     complianceScreenings,
+    verifications,
     investigations,
     externalCiReports,
     financialAssessments,
+    committeeReviews,
     creditMemos,
+    insuranceRecords,
     pioneerDeclarations,
     documentations,
+    calculations,
     disbursements,
     loanAccount,
+    handoffs,
     tasks,
     activities,
     communications,
     history,
+    capabilities,
 }: any) {
     const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Overview');
+
+    const compForm = useForm({ screening_type: 'aml', status: 'clear', findings: '' });
+    const verForm = useForm({ provider: 'CIC', reference_no: '', status: 'completed', findings: '' });
+    const invForm = useForm({ investigation_type: 'internal', visit_type: 'desk', status: 'submitted', findings: '' });
+    const finForm = useForm({ gross_income: '', operating_expenses: '', net_cash_flow: '', analyst_findings: '', recommendation: '' });
+    const comForm = useForm({ decision: 'approved', conditions: '', decision_notes: '' });
+    const insForm = useForm({ provider_or_broker: 'Pioneer Insurance', application_reference: '', status: 'policy_confirmed', policy_number: '' });
+    const docForm = useForm({ lcps_reference: '', tila_reference: '', client_approval_status: 'client_approved', signing_status: 'signed' });
+    const commForm = useForm({ loan_application_id: opportunity.id, client_id: opportunity.primary_client_id, channel: 'phone', direction: 'outbound', summary: '' });
 
     return (
         <PageContainer width="wide" className="space-y-5 p-6">
@@ -83,6 +100,14 @@ export default function OpportunityShow({
                 </div>
             </div>
 
+            {/* Unified Progress Strip */}
+            <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 text-xs sm:grid-cols-4">
+                <div><span className="text-muted-foreground">Commercial Stage:</span> <span className="font-semibold">{opportunity.opportunity_stage}</span></div>
+                <div><span className="text-muted-foreground">Internal Step:</span> <span className="font-mono font-semibold">{opportunity.current_phase_code} / {opportunity.current_step_code}</span></div>
+                <div><span className="text-muted-foreground">Mandatory Checklist:</span> <span className="font-mono font-semibold">{progress.mandatory_completed}/{progress.mandatory_total} ({progress.pct}%)</span></div>
+                <div><span className="text-muted-foreground">SLA / Time in Stage:</span> <span className="font-mono font-semibold">{progress.time_in_stage_hours}h</span></div>
+            </div>
+
             {/* 15-Tab Strip */}
             <div className="flex gap-1 overflow-x-auto border-b pb-1">
                 {TABS.map((tab) => (
@@ -101,66 +126,231 @@ export default function OpportunityShow({
 
             {activeTab === 'Overview' && (
                 <div className="grid gap-4 md:grid-cols-3">
-                    <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">Mandatory Checklist Progress</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold tabular-nums">{progress.completed_mandatory ?? progress.mandatory_completed}/{progress.mandatory_total} ({progress.pct}%)</p></CardContent></Card>
+                    <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">Mandatory Checklist Progress</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold tabular-nums">{progress.mandatory_completed}/{progress.mandatory_total} ({progress.pct}%)</p></CardContent></Card>
                     <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">Linked Lead</CardTitle></CardHeader><CardContent><p className="font-mono text-sm">{opportunity.lead?.lead_code ?? 'Direct Application'}</p></CardContent></Card>
                     <Card><CardHeader className="pb-2"><CardTitle className="text-xs text-muted-foreground">Loan Account</CardTitle></CardHeader><CardContent><p className="font-mono text-sm">{loanAccount?.account_number ?? 'Not yet booked'}</p></CardContent></Card>
                 </div>
             )}
 
             {activeTab === 'Client & Business' && (
-                <Card><CardHeader><CardTitle className="text-sm">Client Profile</CardTitle></CardHeader><CardContent className="text-sm space-y-1"><p>Code: {opportunity.primary_client?.client_code}</p><p>Name: {opportunity.primary_client?.display_name}</p><p>Industry: {opportunity.industry?.name ?? '—'}</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Client Profile</CardTitle></CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                        <p>Code: <span className="font-mono">{opportunity.primary_client?.client_code}</span></p>
+                        <p>Name: {opportunity.primary_client?.display_name}</p>
+                        <p>Industry: {opportunity.industry?.name ?? '—'}</p>
+                        <Link href={`/lending/clients/${opportunity.primary_client_id}`}><Button size="sm" variant="outline">Open Full Client Profile</Button></Link>
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Loan Application' && (
-                <Card><CardHeader><CardTitle className="text-sm">Application Terms</CardTitle></CardHeader><CardContent className="text-sm space-y-1"><p>Product: {opportunity.loan_product_name}</p><p>Purpose: {opportunity.loan_purpose}</p><p>Term: {opportunity.requested_term_months} months</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Application Terms &amp; Computations ({calculations.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                        <p>Product: {opportunity.loan_product_name}</p>
+                        <p>Purpose: {opportunity.loan_purpose}</p>
+                        <p>Term: {opportunity.requested_term_months} months</p>
+                        <Link href={`/lending/applications/${opportunity.id}`}><Button size="sm" variant="outline">Open Application Workspace</Button></Link>
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Requirements & Documents' && (
-                <Card><CardHeader><CardTitle className="text-sm">Checklist ({checklist.length}) &amp; Documents ({documents.length})</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">{checklist.map((c: any) => <div key={c.id} className="flex justify-between rounded border p-2"><span>{c.item_code} — {c.title}</span><Badge variant="outline">{c.status}</Badge></div>)}</CardContent></Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="text-sm">Checklist ({checklist.length}) &amp; Documents ({documents.length})</CardTitle>
+                        <CardDescription>Endorsement Pack &amp; Completion Pack requirements</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-xs">
+                        {checklist.map((c: any) => (
+                            <div key={c.id} className="flex justify-between rounded border p-2">
+                                <span>{c.item_code} — {c.title} ({c.pack_group})</span>
+                                <Badge variant="outline">{c.status}</Badge>
+                            </div>
+                        ))}
+                        <Link href="/workflows/documents"><Button size="sm" variant="outline">Open Document Vault</Button></Link>
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'KYC & Compliance' && (
-                <Card><CardHeader><CardTitle className="text-sm">KYC Profile &amp; Compliance Screenings ({complianceScreenings.length})</CardTitle></CardHeader><CardContent className="text-xs"><p>KYC Saved: {kycProfile ? 'Yes' : 'Pending'}</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">KYC Profile ({kycProfile ? 'Saved' : 'Pending'}) &amp; Compliance Screenings ({complianceScreenings.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-4">
+                        {capabilities.compliance && (
+                            <form onSubmit={(e) => { e.preventDefault(); compForm.post(`/lending/applications/${opportunity.id}/compliance-screenings`); }} className="grid gap-2 sm:grid-cols-3">
+                                <select value={compForm.data.screening_type} onChange={(e) => compForm.setData('screening_type', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                    <option value="aml">AML</option><option value="kyc">KYC</option><option value="pep">PEP</option><option value="sanctions">Sanctions</option>
+                                </select>
+                                <select value={compForm.data.status} onChange={(e) => compForm.setData('status', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                    <option value="clear">Clear</option><option value="potential_match">Potential Match</option><option value="certified">Certified</option>
+                                </select>
+                                <Button type="submit" size="sm" disabled={compForm.processing}>Record Screening</Button>
+                            </form>
+                        )}
+                        <div className="space-y-1.5 text-xs">
+                            {complianceScreenings.map((s: any) => <div key={s.id} className="flex justify-between rounded border p-2"><span className="uppercase">{s.screening_type}</span><Badge variant="outline">{s.status}</Badge></div>)}
+                        </div>
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Credit Investigation' && (
-                <Card><CardHeader><CardTitle className="text-sm">Internal ({investigations.length}) &amp; External CI ({externalCiReports.length})</CardTitle></CardHeader><CardContent className="text-xs"><p>Investigations logged: {investigations.length + externalCiReports.length}</p></CardContent></Card>
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Card>
+                        <CardHeader><CardTitle className="text-sm">Credit Bureau Verifications ({verifications.length})</CardTitle></CardHeader>
+                        <CardContent className="space-y-3">
+                            {capabilities.verify && (
+                                <form onSubmit={(e) => { e.preventDefault(); verForm.post(`/lending/applications/${opportunity.id}/verifications`); }} className="grid gap-2 sm:grid-cols-2">
+                                    <select value={verForm.data.provider} onChange={(e) => verForm.setData('provider', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="CIC">CIC</option><option value="CRIF">CRIF</option><option value="NFIS">NFIS</option><option value="BAP">BAP</option><option value="Bank">Bank</option>
+                                    </select>
+                                    <Input value={verForm.data.reference_no} onChange={(e) => verForm.setData('reference_no', e.target.value)} placeholder="Reference #" className="h-9 text-xs" />
+                                    <div className="sm:col-span-2"><Button type="submit" size="sm" disabled={verForm.processing}>Log Verification</Button></div>
+                                </form>
+                            )}
+                            {verifications.map((v: any) => <div key={v.id} className="flex justify-between rounded border p-2 text-xs"><span>{v.provider} {v.reference_no}</span><Badge variant="outline">{v.status}</Badge></div>)}
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader><CardTitle className="text-sm">Investigations ({investigations.length}) &amp; External CI ({externalCiReports.length})</CardTitle></CardHeader>
+                        <CardContent className="space-y-3">
+                            {capabilities.investigate && (
+                                <form onSubmit={(e) => { e.preventDefault(); invForm.post(`/lending/applications/${opportunity.id}/investigations`); }} className="grid gap-2 sm:grid-cols-2">
+                                    <select value={invForm.data.investigation_type} onChange={(e) => invForm.setData('investigation_type', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="internal">Internal CI</option><option value="external_business">External Business</option><option value="external_residence">External Residence</option>
+                                    </select>
+                                    <Input value={invForm.data.findings} onChange={(e) => invForm.setData('findings', e.target.value)} placeholder="Findings" className="h-9 text-xs" />
+                                    <div className="sm:col-span-2"><Button type="submit" size="sm" disabled={invForm.processing}>Log Investigation</Button></div>
+                                </form>
+                            )}
+                            {investigations.map((i: any) => <div key={i.id} className="flex justify-between rounded border p-2 text-xs"><span>{i.investigation_type}</span><Badge variant="outline">{i.status}</Badge></div>)}
+                        </CardContent>
+                    </Card>
+                </div>
             )}
 
             {activeTab === 'Financial Assessment' && (
-                <Card><CardHeader><CardTitle className="text-sm">Financial Assessments ({financialAssessments.length})</CardTitle></CardHeader><CardContent className="text-xs"><p>Assessments recorded: {financialAssessments.length}</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Financial Assessments ({financialAssessments.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-3">
+                        {capabilities.assess && (
+                            <form onSubmit={(e) => { e.preventDefault(); finForm.post(`/lending/applications/${opportunity.id}/financial-assessments`); }} className="grid gap-2 sm:grid-cols-3">
+                                <Input type="number" step="0.01" value={finForm.data.gross_income} onChange={(e) => finForm.setData('gross_income', e.target.value)} placeholder="Gross Income" />
+                                <Input type="number" step="0.01" value={finForm.data.operating_expenses} onChange={(e) => finForm.setData('operating_expenses', e.target.value)} placeholder="Operating Expenses" />
+                                <Input type="number" step="0.01" value={finForm.data.net_cash_flow} onChange={(e) => finForm.setData('net_cash_flow', e.target.value)} placeholder="Net Cash Flow" />
+                                <div className="sm:col-span-3"><Button type="submit" size="sm" disabled={finForm.processing}>Save Financial Assessment</Button></div>
+                            </form>
+                        )}
+                        {financialAssessments.map((f: any) => <div key={f.id} className="rounded border p-2 text-xs">v{f.version_no} — Net Cash Flow: {f.net_cash_flow ?? '—'}</div>)}
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Credit Approval' && (
-                <Card><CardHeader><CardTitle className="text-sm">Credit Approval Memos ({creditMemos.length})</CardTitle></CardHeader><CardContent className="text-xs">{creditMemos.map((m: any) => <div key={m.id} className="rounded border p-2">{m.memo_number ?? m.id} — {m.status}</div>)}</CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Credit Committee Decisions ({committeeReviews.length}) &amp; CAM ({creditMemos.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-3">
+                        {capabilities.decide_committee && (
+                            <form onSubmit={(e) => { e.preventDefault(); comForm.post(`/lending/applications/${opportunity.id}/committee-decisions`); }} className="grid gap-2 sm:grid-cols-3">
+                                <select value={comForm.data.decision} onChange={(e) => comForm.setData('decision', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                    <option value="approved">Approved</option><option value="conditionally_approved">Conditionally Approved</option><option value="deferred">Deferred</option><option value="rejected">Rejected</option>
+                                </select>
+                                <Input value={comForm.data.decision_notes} onChange={(e) => comForm.setData('decision_notes', e.target.value)} placeholder="Decision notes" className="sm:col-span-2" />
+                                <div className="sm:col-span-3"><Button type="submit" size="sm" disabled={comForm.processing}>Record Committee Decision</Button></div>
+                            </form>
+                        )}
+                        {committeeReviews.map((r: any) => <div key={r.id} className="flex justify-between rounded border p-2 text-xs"><span>{r.decision_notes ?? 'Committee Review'}</span><Badge>{r.decision}</Badge></div>)}
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Insurance' && (
-                <Card><CardHeader><CardTitle className="text-sm">Pioneer Insurance Declarations ({pioneerDeclarations.length})</CardTitle></CardHeader><CardContent className="text-xs"><p>Declarations logged: {pioneerDeclarations.length}</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Insurance Coordination ({insuranceRecords.length}) &amp; Pioneer ({pioneerDeclarations.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-3">
+                        {capabilities.insurance && (
+                            <form onSubmit={(e) => { e.preventDefault(); insForm.post(`/lending/applications/${opportunity.id}/insurance`); }} className="grid gap-2 sm:grid-cols-3">
+                                <Input value={insForm.data.provider_or_broker} onChange={(e) => insForm.setData('provider_or_broker', e.target.value)} required />
+                                <Input value={insForm.data.policy_number} onChange={(e) => insForm.setData('policy_number', e.target.value)} placeholder="Policy #" />
+                                <select value={insForm.data.status} onChange={(e) => insForm.setData('status', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                    <option value="pending_check">Pending Check</option><option value="quoted">Quoted</option><option value="policy_confirmed">Policy Confirmed</option>
+                                </select>
+                                <div className="sm:col-span-3"><Button type="submit" size="sm" disabled={insForm.processing}>Save Insurance Record</Button></div>
+                            </form>
+                        )}
+                        {insuranceRecords.map((ir: any) => <div key={ir.id} className="flex justify-between rounded border p-2 text-xs"><span>{ir.provider_or_broker} ({ir.policy_number ?? 'No policy #'})</span><Badge variant="outline">{ir.status}</Badge></div>)}
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Loan Documentation' && (
-                <Card><CardHeader><CardTitle className="text-sm">Loan Documentation ({documentations.length})</CardTitle></CardHeader><CardContent className="text-xs"><p>Documentation records: {documentations.length}</p></CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Loan Documentation ({documentations.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-3">
+                        {capabilities.documentation && (
+                            <form onSubmit={(e) => { e.preventDefault(); docForm.post(`/lending/applications/${opportunity.id}/documentation`); }} className="grid gap-2 sm:grid-cols-3">
+                                <Input value={docForm.data.lcps_reference} onChange={(e) => docForm.setData('lcps_reference', e.target.value)} placeholder="LCPS Ref #" />
+                                <Input value={docForm.data.tila_reference} onChange={(e) => docForm.setData('tila_reference', e.target.value)} placeholder="TILA Ref #" />
+                                <Button type="submit" size="sm" disabled={docForm.processing}>Update Documentation</Button>
+                            </form>
+                        )}
+                        {documentations.map((d: any) => <div key={d.id} className="rounded border p-2 text-xs">Client Approval: {d.client_approval_status} • Signing: {d.signing_status}</div>)}
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Disbursement' && (
-                <Card><CardHeader><CardTitle className="text-sm">Disbursement Requests ({disbursements.length})</CardTitle></CardHeader><CardContent className="text-xs">{disbursements.map((d: any) => <div key={d.id} className="rounded border p-2">{d.request_no} — {d.status}</div>)}</CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Disbursement Requests ({disbursements.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-2 text-xs">
+                        {disbursements.map((d: any) => <div key={d.id} className="flex justify-between rounded border p-2"><span>{d.request_no}</span><Badge variant="outline">{d.status}</Badge></div>)}
+                        <Link href="/lending/servicing"><Button size="sm" variant="outline">Open Loan Servicing &amp; Disbursement</Button></Link>
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'Tasks' && (
-                <Card><CardHeader><CardTitle className="text-sm">Tasks ({tasks.length})</CardTitle></CardHeader><CardContent className="space-y-1 text-xs">{tasks.map((t: any) => <div key={t.id} className="rounded border p-2">{t.title} — {t.status}</div>)}</CardContent></Card>
+                <Card><CardHeader><CardTitle className="text-sm">Tasks ({tasks.length})</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">{tasks.map((t: any) => <div key={t.id} className="rounded border p-2">{t.title} — {t.status}</div>)}<Link href="/workflows/tasks"><Button size="sm" variant="outline">Open Task Inbox</Button></Link></CardContent></Card>
             )}
 
             {activeTab === 'Activities' && (
-                <Card><CardHeader><CardTitle className="text-sm">Scheduled Activities ({activities.length})</CardTitle></CardHeader><CardContent className="space-y-1 text-xs">{activities.map((a: any) => <div key={a.id} className="rounded border p-2">{a.title ?? a.activity_type} — {a.status}</div>)}</CardContent></Card>
+                <Card><CardHeader><CardTitle className="text-sm">Scheduled Activities ({activities.length})</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">{activities.map((a: any) => <div key={a.id} className="rounded border p-2">{a.summary ?? a.activity_type} — {a.status}</div>)}<Link href="/workflows/activities"><Button size="sm" variant="outline">Open Activity Calendar</Button></Link></CardContent></Card>
             )}
 
             {activeTab === 'Communications' && (
-                <Card><CardHeader><CardTitle className="text-sm">Communication Logs ({communications.length})</CardTitle></CardHeader><CardContent className="space-y-2 text-xs">{communications.map((c: any) => <div key={c.id} className="rounded border p-2"><p className="font-semibold uppercase">{c.channel} ({c.direction})</p><p>{c.summary}</p></div>)}</CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Communication Logs ({communications.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-3">
+                        <form onSubmit={(e) => { e.preventDefault(); commForm.post('/operations/communications', { onSuccess: () => commForm.reset('summary') }); }} className="grid gap-2 sm:grid-cols-4">
+                            <select value={commForm.data.channel} onChange={(e) => commForm.setData('channel', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
+                                <option value="phone">Phone</option><option value="email">Email</option><option value="sms">SMS</option><option value="field_visit">Field Visit</option>
+                            </select>
+                            <Input value={commForm.data.summary} onChange={(e) => commForm.setData('summary', e.target.value)} placeholder="Log interaction..." className="sm:col-span-2" required />
+                            <Button type="submit" size="sm" disabled={commForm.processing}>Log Interaction</Button>
+                        </form>
+                        {communications.map((c: any) => <div key={c.id} className="rounded border p-2 text-xs"><p className="font-semibold uppercase">{c.channel} ({c.direction})</p><p>{c.summary}</p></div>)}
+                    </CardContent>
+                </Card>
             )}
 
             {activeTab === 'History' && (
-                <Card><CardHeader><CardTitle className="text-sm">Immutable Audit History ({history.length})</CardTitle></CardHeader><CardContent className="space-y-1 text-xs">{history.map((h: any) => <div key={h.id} className="flex justify-between rounded border p-2"><span>{h.action}</span><span className="text-muted-foreground">{h.actor?.name ?? 'System'} • {h.created_at}</span></div>)}</CardContent></Card>
+                <Card>
+                    <CardHeader><CardTitle className="text-sm">Handoffs ({handoffs.length}) &amp; Immutable Audit Trail ({history.length})</CardTitle></CardHeader>
+                    <CardContent className="space-y-2 text-xs">
+                        {handoffs.map((h: any) => (
+                            <div key={`h-${h.id}`} className="flex items-center justify-between rounded border p-2">
+                                <span>Handoff: {h.from_department?.name ?? 'Start'} &rarr; {h.to_department?.name} ({h.status})</span>
+                                {capabilities.acknowledge_handoff && h.status === 'pending' && (
+                                    <Button size="sm" variant="outline" onClick={() => router.post(`/lending/handoffs/${h.id}/acknowledge`)}>Acknowledge</Button>
+                                )}
+                            </div>
+                        ))}
+                        {history.map((h: any) => <div key={h.id} className="flex justify-between rounded border p-2"><span>{h.action}</span><span className="text-muted-foreground">{h.actor?.name ?? 'System'} • {h.created_at}</span></div>)}
+                    </CardContent>
+                </Card>
             )}
         </PageContainer>
     );

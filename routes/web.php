@@ -27,6 +27,7 @@ use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Lending\LoanServicingController;
 use App\Http\Controllers\Lending\OpportunityController;
 use App\Http\Controllers\Lending\OriginationExtendedController;
+use App\Http\Controllers\Organization\DepartmentWorkspaceController;
 use App\Http\Controllers\Organization\OrganizationChartController;
 use App\Http\Controllers\Reporting\ReportsAnalyticsController;
 use App\Http\Controllers\Workflow\ApprovalController;
@@ -264,6 +265,10 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('campaigns', [OperationsController::class, 'storeCampaign'])->name('operations.campaigns.store');
         Route::post('tickets', [OperationsController::class, 'storeItTicket'])->name('operations.tickets.store');
         Route::post('communications', [OperationsController::class, 'storeCommunicationLog'])->name('operations.communications.store');
+    });
+
+    Route::prefix('departments')->group(function () {
+        Route::get('workspace', DepartmentWorkspaceController::class)->name('departments.workspace');
     });
 
     Route::prefix('organization')->group(function () {

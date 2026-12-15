@@ -103,7 +103,21 @@ class PipelineDrivenLendingTest extends TestCase
         ])->assertSessionHas('error');
         $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
 
-        // CAD Manager with approvals.decide CAN move to 'contracted'
+        // Gate: CAD Manager cannot move to 'contracted' without an actual recorded approval decision
+        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+            'stage' => 'contracted',
+            'version_lock' => $opportunity->fresh()->version_lock,
+        ])->assertSessionHas('error');
+        $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
+
+        // Record actual Credit Committee approval decision, then transition succeeds
+        \App\Models\CreditCommitteeReview::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'decision' => 'approved',
+            'decided_by' => $cadMgr->id,
+            'decided_at' => now(),
+        ]);
+
         $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
             'stage' => 'contracted',
             'version_lock' => $opportunity->fresh()->version_lock,
