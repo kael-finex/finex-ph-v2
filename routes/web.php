@@ -173,6 +173,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::prefix('crm')->group(function () {
         Route::get('leads', [CrmLeadController::class, 'index'])->name('crm.leads.index');
         Route::post('leads', [CrmLeadController::class, 'store'])->name('crm.leads.store');
+        Route::get('leads/{lead}', [CrmLeadController::class, 'show'])->name('crm.leads.show');
         Route::put('leads/{lead}', [CrmLeadController::class, 'update'])->name('crm.leads.update');
         Route::delete('leads/{lead}', [CrmLeadController::class, 'destroy'])->name('crm.leads.destroy');
         Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');

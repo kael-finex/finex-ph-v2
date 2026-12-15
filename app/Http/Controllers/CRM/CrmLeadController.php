@@ -6,6 +6,8 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Clients\ClientService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Client;
 use App\Models\Department;
 use App\Models\Industry;
 use App\Models\Lead;
@@ -63,6 +65,48 @@ class CrmLeadController extends Controller
             'filters' => ['search' => $search, 'stage' => $stageFilter],
             'preferredView' => $pref?->default_view ?? 'kanban',
             'canConfigureStages' => $request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'),
+        ]);
+    }
+
+    public function show(Request $request, Lead $lead): Response
+    {
+        abort_unless($request->user()?->can('crm.view'), 403);
+
+        $lead->load([
+            'assignedCro:id,name',
+            'assignedDepartment:id,code,name',
+            'industry:id,code,name',
+            'convertedClient:id,client_code,display_name',
+            'convertedOpportunity:id,application_no,opportunity_stage',
+        ]);
+
+        $potentialDuplicates = Lead::query()
+            ->where('id', '!=', $lead->id)
+            ->where(function ($q) use ($lead) {
+                $q->where('company_or_name', $lead->company_or_name);
+                if ($lead->email) {
+                    $q->orWhere('email', $lead->email);
+                }
+                if ($lead->phone) {
+                    $q->orWhere('phone', $lead->phone);
+                }
+            })
+            ->limit(5)
+            ->get(['id', 'lead_code', 'company_or_name', 'stage']);
+
+        $matchingClients = Client::query()
+            ->where('display_name', $lead->company_or_name)
+            ->limit(5)
+            ->get(['id', 'client_code', 'display_name']);
+
+        return Inertia::render('crm/leads/show', [
+            'lead' => $lead,
+            'stages' => PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('is_active', true)->orderBy('sort_order')->get(),
+            'industries' => Industry::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
+            'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
+            'potentialDuplicates' => $potentialDuplicates,
+            'matchingClients' => $matchingClients,
+            'history' => AuditLog::query()->where('resource_type', Lead::class)->where('resource_id', $lead->id)->with('actor:id,name')->latest()->limit(30)->get(),
         ]);
     }
 

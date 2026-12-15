@@ -65,11 +65,20 @@ class PipelineDrivenLendingTest extends TestCase
         $lead = Lead::query()->firstOrFail();
         $this->assertSame('lead', $lead->stage);
 
+        // View & Edit Lead Detail Workspace
+        $this->actingAs($cro)->get("/crm/leads/{$lead->id}")->assertOk();
+        $this->actingAs($cro)->put("/crm/leads/{$lead->id}", [
+            'company_or_name' => 'Alpha Trading Corp',
+            'contact_person' => 'Maria Santos',
+            'loan_purpose' => 'Inventory Expansion',
+        ])->assertRedirect();
+        $this->assertSame('Inventory Expansion', $lead->fresh()->loan_purpose);
+
         // Move Lead through provisional stages
         Event::fake([WorkflowSynchronized::class]);
         $this->actingAs($cro)->post("/crm/leads/{$lead->id}/stage", [
             'stage' => 'qualified',
-            'version_lock' => $lead->version_lock,
+            'version_lock' => $lead->fresh()->version_lock,
         ])->assertRedirect();
         $this->assertSame('qualified', $lead->fresh()->stage);
         Event::assertDispatched(WorkflowSynchronized::class, fn ($e) => $e->eventType === 'lead.stage_updated');

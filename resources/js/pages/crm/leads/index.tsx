@@ -94,7 +94,7 @@ export default function CrmLeadsIndex({
         assigned_user: l.assigned_cro?.name ?? null,
         department: l.industry?.name ?? null,
         sla_status: l.estimated_amount ? formatPhp(l.estimated_amount) : null,
-        href: l.converted_opportunity ? `/opportunities/${l.converted_opportunity.id}` : '#lead-' + l.id,
+        href: l.converted_opportunity ? `/opportunities/${l.converted_opportunity.id}` : `/crm/leads/${l.id}`,
     }));
 
     const handleMoveCard = (card: KanbanCardItem, targetColumnId: string) => {
@@ -214,7 +214,11 @@ export default function CrmLeadsIndex({
                             <tbody>
                                 {leads.data.map((lead) => (
                                     <tr key={lead.id} className="border-b last:border-0">
-                                        <td className="px-3 py-2.5 font-mono text-xs">{lead.lead_code}</td>
+                                        <td className="px-3 py-2.5 font-mono text-xs">
+                                            <Link href={`/crm/leads/${lead.id}`} className="font-semibold text-primary hover:underline">
+                                                {lead.lead_code}
+                                            </Link>
+                                        </td>
                                         <td className="px-3 py-2.5 font-medium">{lead.company_or_name}</td>
                                         <td className="px-3 py-2.5"><Badge variant="outline">{lead.stage}</Badge></td>
                                         <td className="px-3 py-2.5 font-mono tabular-nums">{lead.estimated_amount ? formatPhp(lead.estimated_amount) : '—'}</td>
