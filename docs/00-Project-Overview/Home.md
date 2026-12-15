@@ -40,17 +40,21 @@ Welcome to the **Finex** Integrated Lending Management System Obsidian vault (`F
 
 ## Architecture, Data & UI/UX
 - [[Architecture Overview]] | [[Technology Stack]] | [[Existing Application Audit]] | [[Dependency Compatibility Report]]
-- [[Proposed Module Architecture]] | [[Workflow Engine Requirements]] | [[Real-Time Architecture Requirements]] | [[Integration Requirements]]
+- [[Domain Architecture]] | [[Application Directory Structure]] | [[Proposed Module Architecture]] | [[Architecture Diagrams]] | [[Architecture Traceability Matrix]]
+- [[Workflow Engine Design]] | [[Workflow Engine Requirements]] | [[State Machine Register]] | [[Event Register]] | [[Queue Architecture]] | [[WebSocket Architecture]]
+- [[Real-Time Architecture Requirements]] | [[Document Storage Architecture]] | [[Integration Architecture]] | [[Integration Requirements]]
+- [[Logical Data Model]] | [[Proposed Physical Data Model]] | [[Database Schema Specification]] | [[Database Indexing Strategy]] | [[Database Migration Plan]]
 - [[Conceptual Data Model]] | [[Data Entity Register]] | [[Financial Data Integrity Requirements]] | [[Preliminary Data Dictionary]] | [[Business Terminology]]
-- [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]]
+- [[Frontend Architecture]] | [[Preliminary Screen Register]] | [[Dashboard Requirements]] | [[User Journey Requirements]]
 
 ## Security, RBAC & Compliance
-- [[Security Principles]] | [[Security Readiness Report]] | [[Preliminary Security Requirements]] | [[Security Requirements Matrix]] | [[Data Classification]] | [[Document Security Requirements]] | [[Financial Transaction Security]] | [[WebSocket Security Requirements]] | [[Threat Model]]
-- [[RBAC Principles]] | [[Business Role Register]] | [[Preliminary Permission Matrix]] | [[Department Access Matrix]] | [[Responsibility Assignment Matrix]] | [[Segregation of Duties]] | [[Maker-Checker Requirements]]
+- [[Security Principles]] | [[Security Readiness Report]] | [[Multi-Layer Security Architecture]] | [[Preliminary Security Requirements]] | [[Security Requirements Matrix]] | [[Data Classification]] | [[Document Security Requirements]] | [[Financial Transaction Security]] | [[WebSocket Security Requirements]] | [[Threat Model]]
+- [[RBAC Principles]] | [[Authorization Architecture]] | [[Business Role Register]] | [[Preliminary Permission Matrix]] | [[Department Access Matrix]] | [[Responsibility Assignment Matrix]] | [[Segregation of Duties]] | [[Maker-Checker Requirements]]
 - [[Regulatory Requirements Register]] | [[Compliance Validation Questions]]
 
 ## Testing & Phase Progress
 - [[Coding Standards]] | [[Testing Strategy]] | [[Preliminary Acceptance Test Register]] | [[Workflow Test Requirements]] | [[Security Test Requirements]]
-- [[Development Environment]] | [[Installation Guide]] | [[Documentation Standards]]
+- [[Development Environment]] | [[Deployment Architecture]] | [[Installation Guide]] | [[Documentation Standards]]
 - [[Phase 0 Checklist]] | [[Phase 0 Installation Report]] | [[Phase 0 Completion Report]] | [[Phase 1 Preparation]]
 - [[Phase 1 Checklist]] | [[Phase 1 Completion Report]] | [[Phase 2 Preparation]]
+- [[Phase 2 Checklist]] | [[Phase 2 Completion Report]] | [[Phase 3 Preparation]] | [[Phase 2 Architecture Decisions]]
