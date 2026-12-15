@@ -13,6 +13,14 @@ use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Workflow\ApprovalController;
+use App\Http\Controllers\Workflow\CollaborationController;
+use App\Http\Controllers\Workflow\DocumentController;
+use App\Http\Controllers\Workflow\SavedViewController;
+use App\Http\Controllers\Workflow\SlaController;
+use App\Http\Controllers\Workflow\TaskController;
+use App\Http\Controllers\Workflow\WorkflowDefinitionController;
+use App\Http\Controllers\Workflow\WorkflowInstanceController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -75,6 +83,52 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::put('settings', [AppSettingController::class, 'update'])
             ->middleware('password.confirm')
             ->name('settings.update');
+    });
+
+    Route::prefix('workflows')->name('workflows.')->group(function () {
+        Route::get('definitions', [WorkflowDefinitionController::class, 'index'])->name('definitions.index');
+        Route::post('definitions', [WorkflowDefinitionController::class, 'store'])->name('definitions.store');
+        Route::get('definitions/{definition}', [WorkflowDefinitionController::class, 'show'])->name('definitions.show');
+        Route::post('versions/{version}/steps', [WorkflowDefinitionController::class, 'addStep'])->name('versions.steps.store');
+        Route::post('versions/{version}/transitions', [WorkflowDefinitionController::class, 'addTransition'])->name('versions.transitions.store');
+        Route::post('versions/{version}/publish', [WorkflowDefinitionController::class, 'publish'])->name('versions.publish');
+        Route::post('versions/{version}/retire', [WorkflowDefinitionController::class, 'retire'])->name('versions.retire');
+        Route::post('definitions/{definition}/new-version', [WorkflowDefinitionController::class, 'newVersion'])->name('definitions.new-version');
+
+        Route::get('instances', [WorkflowInstanceController::class, 'index'])->name('instances.index');
+        Route::post('instances', [WorkflowInstanceController::class, 'store'])->name('instances.store');
+        Route::get('instances/{instance}', [WorkflowInstanceController::class, 'show'])->name('instances.show');
+        Route::post('instances/{instance}/transition', [WorkflowInstanceController::class, 'transition'])->name('instances.transition');
+
+        Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');
+        Route::post('instances/{instance}/tasks', [TaskController::class, 'store'])->name('tasks.store');
+        Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->name('tasks.complete');
+
+        Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+        Route::post('instances/{instance}/approvals', [ApprovalController::class, 'store'])->name('approvals.store');
+        Route::post('approvals/{approval}/decide', [ApprovalController::class, 'decide'])
+            ->middleware('password.confirm')
+            ->name('approvals.decide');
+
+        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::post('instances/{instance}/documents', [DocumentController::class, 'store'])->name('documents.store');
+        Route::post('documents/{document}/review', [DocumentController::class, 'review'])->name('documents.review');
+        Route::get('documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
+
+        Route::get('activities', [CollaborationController::class, 'activitiesIndex'])->name('activities.index');
+        Route::post('instances/{instance}/comments', [CollaborationController::class, 'postComment'])->name('comments.store');
+        Route::post('instances/{instance}/follow', [CollaborationController::class, 'toggleFollow'])->name('follow.toggle');
+        Route::post('instances/{instance}/activities', [CollaborationController::class, 'scheduleActivity'])->name('activities.store');
+        Route::post('activities/{activity}/complete', [CollaborationController::class, 'completeActivity'])->name('activities.complete');
+
+        Route::get('sla', [SlaController::class, 'index'])->name('sla.index');
+        Route::post('sla/{slaInstance}/pause', [SlaController::class, 'pause'])->name('sla.pause');
+        Route::post('sla/{slaInstance}/resume', [SlaController::class, 'resume'])->name('sla.resume');
+
+        Route::get('saved-views', [SavedViewController::class, 'index'])->name('saved-views.index');
+        Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
+        Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
+        Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
     });
 });
 
