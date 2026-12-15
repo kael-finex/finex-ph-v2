@@ -2,6 +2,7 @@
 
 namespace App\Domain\Workflow;
 
+use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\WorkflowInstance;
 use InvalidArgumentException;
@@ -12,6 +13,7 @@ class SubjectRegistry
         'demo_workflow_record' => WorkflowInstance::class,
         'workflow_instance' => WorkflowInstance::class,
         'loan_application' => LoanApplication::class,
+        'lead' => Lead::class,
     ];
 
     public static function resolve(string $alias): string

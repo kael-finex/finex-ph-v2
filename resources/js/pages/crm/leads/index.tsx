@@ -1,7 +1,9 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowRightCircle, Plus, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
+import { IndustryChecklistPreview, type IndustryChecklistPreviewData } from '@/components/lending/IndustryChecklistPreview';
+import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,18 +27,23 @@ interface LeadRow {
     id: number;
     uuid: string;
     lead_code: string;
+    first_name?: string | null;
+    last_name?: string | null;
     company_or_name: string;
     contact_person?: string | null;
     email?: string | null;
     phone?: string | null;
     lead_source: string;
+    business_entity_type?: string | null;
     estimated_amount?: string | null;
     loan_purpose?: string | null;
     stage: string;
     priority: string;
     version_lock: number;
     assigned_cro?: { id: number; name: string } | null;
-    industry?: { id: number; name: string } | null;
+    industry?: { id: number; code?: string; name: string } | null;
+    checklist_total_count?: number;
+    checklist_collected_count?: number;
     converted_opportunity?: { id: number; application_no: string; opportunity_stage: string } | null;
 }
 
@@ -50,26 +57,59 @@ export default function CrmLeadsIndex({
     leads: { data: LeadRow[]; total: number };
     stages: StageDef[];
     industries: { id: number; code: string; name: string }[];
-    filters: { search: string; stage: string };
+    filters: { search: string; stage: string; industry_id?: string };
     preferredView: string;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
+    const [industryFilter, setIndustryFilter] = useState(filters.industry_id ?? '');
     const [createOpen, setCreateOpen] = useState(false);
+    const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
+    const [preview, setPreview] = useState<IndustryChecklistPreviewData | null>(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
 
     const form = useForm({
+        first_name: '',
+        last_name: '',
         company_or_name: '',
         contact_person: '',
         email: '',
         phone: '',
+        business_address: '',
         lead_source: 'referral',
         industry_id: industries[0]?.id ? String(industries[0].id) : '',
+        business_entity_type: 'sole_proprietorship',
         estimated_amount: '',
         loan_purpose: '',
         priority: 'normal',
         first_call_notes: '',
     });
+
+    useEffect(() => {
+        if (!createOpen || !form.data.industry_id) {
+            setPreview(null);
+            return;
+        }
+        let cancelled = false;
+        setPreviewLoading(true);
+        fetch(`/api/industries/${form.data.industry_id}/checklist-preview`, {
+            headers: { Accept: 'application/json' },
+        })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (!cancelled) setPreview(data);
+            })
+            .catch(() => {
+                if (!cancelled) setPreview(null);
+            })
+            .finally(() => {
+                if (!cancelled) setPreviewLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [createOpen, form.data.industry_id]);
 
     const switchView = (next: ViewType) => {
         setView(next);
@@ -138,57 +178,190 @@ export default function CrmLeadsIndex({
                         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search leads..." className="h-8 pl-8 text-xs" />
                     </form>
 
+                    <div className="w-56">
+                        <SearchableIndustryCombobox
+                            industries={industries}
+                            value={industryFilter}
+                            allowAllOption
+                            allLabel="All Industries"
+                            onChange={(val) => {
+                                setIndustryFilter(val);
+                                router.get('/crm/leads', { search: search || undefined, industry_id: val || undefined }, { preserveState: true });
+                            }}
+                        />
+                    </div>
+
                     <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
 
-                    <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                    <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) setCreateStep(1); }}>
                         <DialogTrigger asChild>
-                            <Button size="sm" className="h-8 gap-1.5">
+                            <Button size="sm" className="h-8 gap-1.5" data-testid="new-lead-btn">
                                 <Plus className="h-3.5 w-3.5" /> New Lead
                             </Button>
                         </DialogTrigger>
-                        <DialogContent>
+                        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
                             <DialogHeader>
                                 <DialogTitle>Create New Lead</DialogTitle>
-                                <DialogDescription>Capture prospect information into the Leads pipeline.</DialogDescription>
+                                <DialogDescription>
+                                    Capture prospect information and preview dynamic industry-specific document requirements.
+                                </DialogDescription>
                             </DialogHeader>
+
+                            <div className="flex items-center gap-2 border-b border-border pb-3 text-xs">
+                                {([
+                                    { step: 1, label: '1. Lead Info' },
+                                    { step: 2, label: '2. Business & Industry' },
+                                    { step: 3, label: '3. Document Preview' },
+                                ] as const).map((item) => (
+                                    <button
+                                        key={item.step}
+                                        type="button"
+                                        onClick={() => setCreateStep(item.step)}
+                                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                                            createStep === item.step
+                                                ? 'bg-primary text-primary-foreground'
+                                                : 'bg-muted text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </button>
+                                ))}
+                            </div>
+
                             <form
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     form.post('/crm/leads', {
                                         onSuccess: () => {
                                             setCreateOpen(false);
+                                            setCreateStep(1);
                                             form.reset();
                                         },
                                     });
                                 }}
-                                className="grid gap-3 sm:grid-cols-2"
+                                className="space-y-4"
                             >
-                                <div className="sm:col-span-2"><Label>Company / Individual Name</Label><Input value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required /></div>
-                                <div><Label>Contact Person</Label><Input value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} /></div>
-                                <div><Label>Phone</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
-                                <div><Label>Email</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
-                                <div><Label>Estimated Loan Amount</Label><Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} /></div>
-                                <div>
-                                    <Label>Lead Source</Label>
-                                    <select value={form.data.lead_source} onChange={(e) => form.setData('lead_source', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                                        <option value="referral">Referral</option>
-                                        <option value="walk_in">Walk-in</option>
-                                        <option value="social_media">Social Media</option>
-                                        <option value="website">Website</option>
-                                        <option value="telemarketing">Telemarketing</option>
-                                    </select>
+                                {createStep === 1 && (
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <div>
+                                            <Label>First Name</Label>
+                                            <Input
+                                                value={form.data.first_name}
+                                                onChange={(e) => {
+                                                    const first = e.target.value;
+                                                    form.setData('first_name', first);
+                                                    if (!form.data.contact_person) {
+                                                        form.setData('contact_person', `${first} ${form.data.last_name}`.trim());
+                                                    }
+                                                }}
+                                            />
+                                        </div>
+                                        <div>
+                                            <Label>Last Name</Label>
+                                            <Input
+                                                value={form.data.last_name}
+                                                onChange={(e) => {
+                                                    const last = e.target.value;
+                                                    form.setData('last_name', last);
+                                                    form.setData('contact_person', `${form.data.first_name} ${last}`.trim());
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label>Registered Business Name *</Label>
+                                            <Input
+                                                data-testid="lead-company-input"
+                                                value={form.data.company_or_name}
+                                                onChange={(e) => form.setData('company_or_name', e.target.value)}
+                                                required
+                                            />
+                                        </div>
+                                        <div><Label>Email Address</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
+                                        <div><Label>Contact Number</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
+                                        <div>
+                                            <Label>Lead Source</Label>
+                                            <select value={form.data.lead_source} onChange={(e) => form.setData('lead_source', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                                <option value="referral">Referral</option>
+                                                <option value="walk_in">Walk-in</option>
+                                                <option value="social_media">Social Media</option>
+                                                <option value="website">Website</option>
+                                                <option value="telemarketing">Telemarketing</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <Label>Priority</Label>
+                                            <select value={form.data.priority} onChange={(e) => form.setData('priority', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                                <option value="low">Low</option>
+                                                <option value="normal">Normal</option>
+                                                <option value="high">High</option>
+                                                <option value="urgent">Urgent</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {createStep === 2 && (
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <div className="sm:col-span-2">
+                                            <Label>Industry (75 Templates)</Label>
+                                            <SearchableIndustryCombobox
+                                                industries={industries}
+                                                value={form.data.industry_id}
+                                                onChange={(val) => form.setData('industry_id', val)}
+                                            />
+                                        </div>
+                                        <div>
+                                            <Label>Business Entity Type</Label>
+                                            <select value={form.data.business_entity_type} onChange={(e) => form.setData('business_entity_type', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                                <option value="sole_proprietorship">Sole Proprietorship</option>
+                                                <option value="partnership">Partnership</option>
+                                                <option value="corporation">Corporation</option>
+                                                <option value="opc">One Person Corporation (OPC)</option>
+                                                <option value="cooperative">Cooperative / Non-Profit</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <Label>Requested Loan Amount (PHP)</Label>
+                                            <Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label>Business Address</Label>
+                                            <Input value={form.data.business_address} onChange={(e) => form.setData('business_address', e.target.value)} />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label>Loan Purpose</Label>
+                                            <Input value={form.data.loan_purpose} onChange={(e) => form.setData('loan_purpose', e.target.value)} />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label>Initial Call / Interview Notes</Label>
+                                            <Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {createStep === 3 && (
+                                    <IndustryChecklistPreview preview={preview} loading={previewLoading} />
+                                )}
+
+                                <div className="flex items-center justify-between border-t border-border pt-3">
+                                    <div className="flex gap-2">
+                                        {createStep > 1 && (
+                                            <Button type="button" variant="outline" size="sm" onClick={() => setCreateStep((s) => (s === 3 ? 2 : 1))}>
+                                                Back
+                                            </Button>
+                                        )}
+                                    </div>
+                                    <div className="flex gap-2">
+                                        {createStep < 3 && (
+                                            <Button type="button" variant="outline" size="sm" data-testid="lead-next-step" onClick={() => setCreateStep((s) => (s === 1 ? 2 : 3))}>
+                                                Next
+                                            </Button>
+                                        )}
+                                        <Button type="submit" size="sm" disabled={form.processing} data-testid="save-lead-btn">
+                                            {form.processing ? 'Saving...' : 'Save Lead'}
+                                        </Button>
+                                    </div>
                                 </div>
-                                <div>
-                                    <Label>Priority</Label>
-                                    <select value={form.data.priority} onChange={(e) => form.setData('priority', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                                        <option value="low">Low</option>
-                                        <option value="normal">Normal</option>
-                                        <option value="high">High</option>
-                                        <option value="urgent">Urgent</option>
-                                    </select>
-                                </div>
-                                <div className="sm:col-span-2"><Label>Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
-                                <div className="sm:col-span-2"><Button type="submit" className="w-full" disabled={form.processing}>Save Lead</Button></div>
                             </form>
                         </DialogContent>
                     </Dialog>

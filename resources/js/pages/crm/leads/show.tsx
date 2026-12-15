@@ -1,9 +1,12 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { AlertTriangle, ArrowRightCircle } from 'lucide-react';
+import { AlertTriangle, ArrowRightCircle, ChevronDown, ChevronRight, Download, FileCheck2, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -15,19 +18,60 @@ export default function CrmLeadShow({
     potentialDuplicates,
     matchingClients,
     history,
+    checklistItems = [],
+    checklistSummary,
+    canVerifyChecklist = false,
 }: any) {
+    const [confirmIndustryModal, setConfirmIndustryModal] = useState(false);
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+        endorsement: true,
+        completion: false,
+        industry_proposed: true,
+        superseded: false,
+    });
+    const [remarksDraft, setRemarksDraft] = useState<Record<number, string>>({});
+
     const form = useForm({
+        first_name: lead.first_name ?? '',
+        last_name: lead.last_name ?? '',
         company_or_name: lead.company_or_name ?? '',
         contact_person: lead.contact_person ?? '',
         email: lead.email ?? '',
         phone: lead.phone ?? '',
         business_address: lead.business_address ?? '',
+        industry_id: lead.industry_id ? String(lead.industry_id) : '',
+        business_entity_type: lead.business_entity_type ?? 'sole_proprietorship',
         estimated_amount: lead.estimated_amount ?? '',
         loan_purpose: lead.loan_purpose ?? '',
         priority: lead.priority ?? 'normal',
         assigned_cro_id: lead.assigned_cro_id ? String(lead.assigned_cro_id) : '',
         first_call_notes: lead.first_call_notes ?? '',
     });
+
+    const industryChanged = String(lead.industry_id ?? '') !== String(form.data.industry_id ?? '');
+
+    const submitLeadUpdate = () => {
+        form.put(`/crm/leads/${lead.id}`, {
+            onSuccess: () => setConfirmIndustryModal(false),
+        });
+    };
+
+    const activeItems = (checklistItems as any[]).filter((i) => !i.is_superseded);
+    const supersededItems = (checklistItems as any[]).filter((i) => i.is_superseded);
+
+    const statusOptions = canVerifyChecklist
+        ? [
+              { value: 'pending', label: 'Pending' },
+              { value: 'received', label: 'Received' },
+              { value: 'verified', label: 'Verified' },
+              { value: 'not_applicable', label: 'Not Applicable' },
+              { value: 'rejected', label: 'Rejected' },
+              { value: 'resubmission_required', label: 'Resubmission Required' },
+          ]
+        : [
+              { value: 'pending', label: 'Pending' },
+              { value: 'received', label: 'Received' },
+          ];
 
     return (
         <PageContainer width="wide" className="space-y-5 p-6">
@@ -92,12 +136,42 @@ export default function CrmLeadShow({
                 <Card className="lg:col-span-2">
                     <CardHeader><CardTitle className="text-sm">Lead Details &amp; Assignment</CardTitle></CardHeader>
                     <CardContent>
-                        <form onSubmit={(e) => { e.preventDefault(); form.put(`/crm/leads/${lead.id}`); }} className="grid gap-3 sm:grid-cols-2">
-                            <div className="sm:col-span-2"><Label>Company / Name</Label><Input value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required /></div>
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (industryChanged && activeItems.length > 0) {
+                                    setConfirmIndustryModal(true);
+                                    return;
+                                }
+                                submitLeadUpdate();
+                            }}
+                            className="grid gap-3 sm:grid-cols-2"
+                        >
+                            <div><Label>First Name</Label><Input value={form.data.first_name} onChange={(e) => form.setData('first_name', e.target.value)} /></div>
+                            <div><Label>Last Name</Label><Input value={form.data.last_name} onChange={(e) => form.setData('last_name', e.target.value)} /></div>
+                            <div className="sm:col-span-2"><Label>Registered Business Name</Label><Input value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required /></div>
                             <div><Label>Contact Person</Label><Input value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} /></div>
                             <div><Label>Phone</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
                             <div><Label>Email</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
                             <div><Label>Estimated Amount</Label><Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} /></div>
+                            <div>
+                                <Label>Industry</Label>
+                                <SearchableIndustryCombobox
+                                    industries={industries}
+                                    value={form.data.industry_id}
+                                    onChange={(val) => form.setData('industry_id', val)}
+                                />
+                            </div>
+                            <div>
+                                <Label>Entity Type</Label>
+                                <select value={form.data.business_entity_type} onChange={(e) => form.setData('business_entity_type', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                    <option value="sole_proprietorship">Sole Proprietorship</option>
+                                    <option value="partnership">Partnership</option>
+                                    <option value="corporation">Corporation</option>
+                                    <option value="opc">One Person Corporation (OPC)</option>
+                                    <option value="cooperative">Cooperative / Non-Profit</option>
+                                </select>
+                            </div>
                             <div className="sm:col-span-2"><Label>Business Address</Label><Input value={form.data.business_address} onChange={(e) => form.setData('business_address', e.target.value)} /></div>
                             <div><Label>Loan Purpose</Label><Input value={form.data.loan_purpose} onChange={(e) => form.setData('loan_purpose', e.target.value)} /></div>
                             <div>
@@ -107,7 +181,11 @@ export default function CrmLeadShow({
                                 </select>
                             </div>
                             <div className="sm:col-span-2"><Label>Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
-                            <div className="sm:col-span-2"><Button type="submit" disabled={form.processing}>Save Lead Changes</Button></div>
+                            <div className="sm:col-span-2">
+                                <Button type="submit" disabled={form.processing} data-testid="save-lead-changes-btn">
+                                    Save Lead Changes
+                                </Button>
+                            </div>
                         </form>
                     </CardContent>
                 </Card>
@@ -124,6 +202,199 @@ export default function CrmLeadShow({
                     </CardContent>
                 </Card>
             </div>
+
+            <Card data-testid="lead-requirements-workspace">
+                <CardHeader className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <FileCheck2 className="h-4 w-4 text-primary" />
+                            Requirements &amp; Documents
+                        </CardTitle>
+                        {checklistSummary?.overall && (
+                            <Badge variant="outline" className="font-mono text-xs">
+                                Overall: {checklistSummary.overall.collected}/{checklistSummary.overall.total} ({checklistSummary.overall.percent}%)
+                            </Badge>
+                        )}
+                    </div>
+
+                    {checklistSummary && (
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            {[
+                                { key: 'endorsement', label: 'Endorsement Pack' },
+                                { key: 'completion', label: 'Completion Pack' },
+                                { key: 'industry_proposed', label: 'Industry-Specific (Draft)' },
+                            ].map((g) => {
+                                const stats = checklistSummary[g.key] ?? { collected: 0, total: 0, percent: 0, verified: 0 };
+                                return (
+                                    <div key={g.key} className="rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                        <div className="mb-1 flex items-center justify-between">
+                                            <span className="font-medium">{g.label}</span>
+                                            <span className="font-mono">{stats.collected}/{stats.total} ({stats.percent}%)</span>
+                                        </div>
+                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                            <div className="h-full bg-primary transition-all" style={{ width: `${stats.percent}%` }} />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </CardHeader>
+
+                <CardContent className="space-y-3">
+                    {activeItems.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                            Assign an industry above and save to generate the dynamic document checklist.
+                        </p>
+                    ) : (
+                        [
+                            { key: 'endorsement', label: '1. Endorsement Pack' },
+                            { key: 'completion', label: '2. Completion Pack' },
+                            { key: 'industry_proposed', label: '3. Industry-Specific Requirements (Draft for internal approval)' },
+                        ].map((group) => {
+                            const items = activeItems.filter((i) => i.pack_group === group.key);
+                            const isOpen = !!openGroups[group.key];
+                            return (
+                                <div key={group.key} className="rounded-lg border border-border">
+                                    <button
+                                        type="button"
+                                        onClick={() => setOpenGroups((p) => ({ ...p, [group.key]: !p[group.key] }))}
+                                        className="flex w-full items-center justify-between bg-muted/20 px-4 py-2.5 text-left text-xs font-semibold hover:bg-muted/40"
+                                    >
+                                        <span className="flex items-center gap-2">
+                                            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                            {group.label}
+                                        </span>
+                                        <Badge variant="outline" className="font-mono">{items.length} items</Badge>
+                                    </button>
+                                    {isOpen && (
+                                        <div className="divide-y divide-border">
+                                            {items.map((item) => (
+                                                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                                                    <div className="min-w-0 flex-1 space-y-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="font-mono text-[11px] text-muted-foreground">{item.item_code}</span>
+                                                            <span className="font-medium">{item.title}</span>
+                                                            {item.is_provisional && (
+                                                                <Badge variant="secondary" className="text-[10px]">Provisional Draft</Badge>
+                                                            )}
+                                                            <Badge variant={item.status === 'verified' ? 'default' : 'outline'} className="text-[10px] capitalize">
+                                                                {item.status.replace(/_/g, ' ')}
+                                                            </Badge>
+                                                        </div>
+                                                        {item.document && (
+                                                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                                                                <span>Attached: {item.document.reference_no}</span>
+                                                                <a
+                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
+                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                >
+                                                                    <Download className="h-3 w-3" /> Download
+                                                                </a>
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Input
+                                                            value={remarksDraft[item.id] ?? item.remarks ?? ''}
+                                                            onChange={(e) => setRemarksDraft((p) => ({ ...p, [item.id]: e.target.value }))}
+                                                            placeholder="Remarks..."
+                                                            className="h-7 w-36 text-xs"
+                                                        />
+                                                        <select
+                                                            aria-label={`Status for ${item.item_code}`}
+                                                            value={item.status}
+                                                            onChange={(e) => {
+                                                                router.post(`/crm/leads/${lead.id}/checklist-items/${item.id}/status`, {
+                                                                    status: e.target.value,
+                                                                    remarks: remarksDraft[item.id] ?? item.remarks ?? '',
+                                                                }, { preserveScroll: true });
+                                                            }}
+                                                            className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+                                                        >
+                                                            {statusOptions.map((opt) => (
+                                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                                            ))}
+                                                        </select>
+                                                        <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-input bg-background px-2.5 text-xs hover:bg-muted">
+                                                            <Upload className="h-3 w-3" />
+                                                            <span>Upload</span>
+                                                            <input
+                                                                type="file"
+                                                                className="hidden"
+                                                                onChange={(e) => {
+                                                                    const file = e.target.files?.[0];
+                                                                    if (!file) return;
+                                                                    router.post(
+                                                                        `/crm/leads/${lead.id}/checklist-items/${item.id}/upload`,
+                                                                        { file, remarks: remarksDraft[item.id] ?? item.remarks ?? '' },
+                                                                        { forceFormData: true, preserveScroll: true },
+                                                                    );
+                                                                }}
+                                                            />
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })
+                    )}
+
+                    {supersededItems.length > 0 && (
+                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/5">
+                            <button
+                                type="button"
+                                onClick={() => setOpenGroups((p) => ({ ...p, superseded: !p.superseded }))}
+                                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-semibold text-amber-800 dark:text-amber-300"
+                            >
+                                <span>Superseded Requirements ({supersededItems.length}) — Preserved for Audit</span>
+                                {openGroups.superseded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                            </button>
+                            {openGroups.superseded && (
+                                <div className="divide-y divide-border border-t border-amber-500/20 px-4 py-1 text-xs">
+                                    {supersededItems.map((item) => (
+                                        <div key={item.id} className="flex items-center justify-between py-2 opacity-80">
+                                            <div>
+                                                <span className="mr-1.5 font-mono text-[11px]">{item.item_code}</span>
+                                                <span>{item.title}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <Badge variant="outline" className="text-[10px]">Superseded</Badge>
+                                                {item.document && (
+                                                    <a href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`} className="text-primary hover:underline">
+                                                        Download {item.document.reference_no}
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
+            <Dialog open={confirmIndustryModal} onOpenChange={setConfirmIndustryModal}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Confirm Industry Change</DialogTitle>
+                        <DialogDescription>
+                            Changing the industry preserves all common requirements and uploaded documents, adds new industry-specific items, and marks obsolete industry items as superseded.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <Button type="button" variant="outline" onClick={() => setConfirmIndustryModal(false)}>Cancel</Button>
+                        <Button type="button" onClick={submitLeadUpdate} data-testid="confirm-industry-change-btn">
+                            Confirm &amp; Sync Checklist
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </PageContainer>
     );
 }

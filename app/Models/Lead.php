@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -12,9 +13,9 @@ class Lead extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'uuid', 'lead_code', 'company_or_name', 'contact_person', 'email', 'phone',
-        'lead_source', 'referring_agent_name', 'industry_id', 'business_address',
-        'estimated_amount', 'loan_purpose', 'stage', 'priority',
+        'uuid', 'lead_code', 'first_name', 'last_name', 'company_or_name', 'contact_person', 'email', 'phone',
+        'lead_source', 'referring_agent_name', 'industry_id', 'business_entity_type', 'checklist_template_id',
+        'business_address', 'estimated_amount', 'loan_purpose', 'stage', 'priority',
         'next_follow_up_at', 'last_contacted_at', 'assigned_cro_id', 'assigned_department_id',
         'converted_client_id', 'converted_opportunity_id', 'converted_at', 'converted_by',
         'first_call_notes', 'borrowing_data_notes', 'lost_reason', 'version_lock',
@@ -55,6 +56,16 @@ class Lead extends Model
     public function industry(): BelongsTo
     {
         return $this->belongsTo(Industry::class);
+    }
+
+    public function checklistTemplate(): BelongsTo
+    {
+        return $this->belongsTo(IndustryChecklistTemplate::class, 'checklist_template_id');
+    }
+
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(LeadChecklistItem::class);
     }
 
     public function assignedDepartment(): BelongsTo

@@ -112,8 +112,34 @@ class OpportunityController extends Controller
 
         $checklist = ApplicationChecklistItem::query()
             ->where('loan_application_id', $loanApplication->id)
+            ->with(['catalogItem', 'document:id,uuid,reference_no,title,status'])
             ->orderBy('id')
             ->get();
+
+        $checklistGroupSummary = [];
+        foreach (['endorsement', 'completion', 'industry_proposed'] as $group) {
+            $itemsInGroup = $checklist->filter(fn ($c) => ($c->catalogItem?->pack_group ?? 'completion') === $group);
+            $total = $itemsInGroup->count();
+            $collected = $itemsInGroup->whereIn('status', ['submitted', 'verified', 'not_applicable'])->count();
+            $verified = $itemsInGroup->whereIn('status', ['verified', 'not_applicable'])->count();
+            $checklistGroupSummary[$group] = [
+                'total' => $total,
+                'collected' => $collected,
+                'verified' => $verified,
+                'percent' => $total > 0 ? (int) round(($collected / $total) * 100) : 0,
+                'verified_percent' => $total > 0 ? (int) round(($verified / $total) * 100) : 0,
+            ];
+        }
+        $totalAll = $checklist->count();
+        $collectedAll = $checklist->whereIn('status', ['submitted', 'verified', 'not_applicable'])->count();
+        $verifiedAll = $checklist->whereIn('status', ['verified', 'not_applicable'])->count();
+        $checklistGroupSummary['overall'] = [
+            'total' => $totalAll,
+            'collected' => $collectedAll,
+            'verified' => $verifiedAll,
+            'percent' => $totalAll > 0 ? (int) round(($collectedAll / $totalAll) * 100) : 0,
+            'verified_percent' => $totalAll > 0 ? (int) round(($verifiedAll / $totalAll) * 100) : 0,
+        ];
 
         $mandatoryCount = $checklist->where('requirement_level', 'required')->count();
         $completedMandatory = $checklist->where('requirement_level', 'required')->where('status', 'verified')->count();
@@ -131,6 +157,7 @@ class OpportunityController extends Controller
                 'time_in_stage_hours' => $loanApplication->updated_at ? (int) $loanApplication->updated_at->diffInHours(now()) : 0,
             ],
             'checklist' => $checklist,
+            'checklistGroupSummary' => $checklistGroupSummary,
             'documents' => Document::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
             'kycProfile' => LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first(),
             'complianceScreenings' => $user->can('compliance-screenings.view')

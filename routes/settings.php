@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\IndustryRequirementsAdminController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -24,6 +25,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
+
+    Route::get('settings/lending/industries', [IndustryRequirementsAdminController::class, 'index'])->name('settings.lending.industries');
+    Route::post('settings/lending/industries/{industry}/versions', [IndustryRequirementsAdminController::class, 'createTemplateVersion'])->name('settings.lending.industries.versions.store');
+    Route::patch('settings/lending/templates/{template}/status', [IndustryRequirementsAdminController::class, 'updateTemplateStatus'])->name('settings.lending.templates.status');
+    Route::post('settings/lending/templates/{template}/requirements', [IndustryRequirementsAdminController::class, 'addRequirement'])->name('settings.lending.templates.requirements.store');
+    Route::patch('settings/lending/mappings/{mapping}', [IndustryRequirementsAdminController::class, 'updateMapping'])->name('settings.lending.mappings.update');
 });
 
 Route::get('.well-known/passkey-endpoints', function () {

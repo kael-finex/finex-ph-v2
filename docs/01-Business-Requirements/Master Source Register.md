@@ -17,3 +17,9 @@ Related: [[Master Open Questions Register]], [[Enterprise Redesign Roadmap & Sta
 | SRC-011 | `3 - LTR - Cleantech Oct 26 (analyst sample).pdf` | Large Transaction Report (LTR) — Cleantech Group | `11/26/2026` | Analyst Sample | Confidential | Sample only; do not derive proprietary scoring formula from single sample (`37.73%`). |
 | SRC-012 | Organizational Chart Photo | FINEX.PH Organizational Chart (28 Positions, 10 Departments) | `REV. 2026.13` | Confirmed Latest Org | Internal | Splits Legal & Compliance into 2 departments (`Atty. Melchor Aranas` in Legal; `Ivy Morales` as Director/Compliance Manager/DPO). Conflicts with `Atty. Camille` in SRC-008/SRC-009. |
 | SRC-013 | Industry Requirements Reference | Applicant Requirements by Industry Group (E01–E26, C01–C14, V01–V08) | Unspecified | Pending CAD Review | Internal | 48 total checklist items (26 Endorsement + 14 Completion + 8 CRO/CI) + 5 open CAD questions. |
+
+
+## Phase 8 Addendum — Dynamic Industry Document Requirements Source
+| Source ID | Filename | Document Title | Scope | Approval Status |
+|---|---|---|---|---|
+| SRC-016 | `FINEX_Document_Report_Only(1).docx` | FINEX File Checklists — 75 Industries (150 pages) | 26 Endorsement Pack + 22 Completion Pack common items + 5 proposed industry-specific Completion items × 75 industries (`IND-01`..`IND-75`) | Draft for internal approval (`draft_internal_approval` / `provisional_draft`) |

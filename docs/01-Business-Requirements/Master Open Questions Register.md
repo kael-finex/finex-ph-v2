@@ -31,3 +31,7 @@ All unresolved business, legal, financial, and compliance questions remain expli
 
 
 - **OQ-PIPELINE-01 (Provisional Leads Stages):** The 7 Leads stages (`Lead`, `Contacted`, `Follow-up`, `Interested`, `Qualified`, `Converted`, `Lost`) in `pipeline_stages` (`pipeline_key = 'leads_provisional'`) are marked `is_provisional = true` pending final FINEX.PH Sales/CRM stakeholder confirmation.
+
+
+## Phase 8 Addendum — Industry Checklist Open Questions
+- **OQ-066 (Compliance / Stakeholder Validation):** Formal management approval and activation of the 375 industry-specific proposed Completion Pack items across the 75 industry templates in `FINEX_Document_Report_Only(1).docx` (`SRC-016`). Currently marked `provisional_draft` / `draft_internal_approval` and non-blocking.

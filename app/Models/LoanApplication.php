@@ -17,7 +17,7 @@ class LoanApplication extends Model
 
     protected $fillable = [
         'uuid', 'application_no', 'primary_client_id', 'corporate_client_id', 'lead_id',
-        'industry_id', 'loan_product_name', 'requested_amount', 'currency',
+        'industry_id', 'checklist_template_id', 'loan_product_name', 'requested_amount', 'currency',
         'requested_term_months', 'loan_purpose', 'assigned_cro_id', 'assigned_cad_id',
         'assigned_department_id', 'workflow_instance_id', 'current_phase_code',
         'current_step_code', 'status', 'opportunity_stage', 'disbursed_outcome',
@@ -56,6 +56,11 @@ class LoanApplication extends Model
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class, 'lead_id');
+    }
+
+    public function checklistTemplate(): BelongsTo
+    {
+        return $this->belongsTo(IndustryChecklistTemplate::class, 'checklist_template_id');
     }
 
     public function corporateClient(): BelongsTo

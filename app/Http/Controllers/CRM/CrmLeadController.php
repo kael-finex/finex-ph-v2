@@ -37,6 +37,11 @@ class CrmLeadController extends Controller
                 'convertedClient:id,client_code,display_name',
                 'convertedOpportunity:id,application_no,opportunity_stage',
             ])
+            ->withCount([
+                'checklistItems as checklist_total_count' => fn ($q) => $q->where('is_superseded', false),
+                'checklistItems as checklist_collected_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['received', 'verified', 'not_applicable']),
+            ])
+            ->when($request->filled('industry_id'), fn ($q) => $q->where('industry_id', (int) $request->integer('industry_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
                 ->where('lead_code', 'like', "%{$search}%")
                 ->orWhere('company_or_name', 'like', "%{$search}%")
@@ -68,7 +73,7 @@ class CrmLeadController extends Controller
         ]);
     }
 
-    public function show(Request $request, Lead $lead): Response
+    public function show(Request $request, Lead $lead, \App\Domain\Lending\IndustryChecklistService $checklistService): Response
     {
         abort_unless($request->user()?->can('crm.view'), 403);
 
@@ -107,14 +112,23 @@ class CrmLeadController extends Controller
             'potentialDuplicates' => $potentialDuplicates,
             'matchingClients' => $matchingClients,
             'history' => AuditLog::query()->where('resource_type', Lead::class)->where('resource_id', $lead->id)->with('actor:id,name')->latest()->limit(30)->get(),
+            'checklistItems' => $lead->checklistItems()
+                ->with(['document:id,uuid,reference_no,title,status,current_version_no', 'receiver:id,name', 'verifier:id,name'])
+                ->orderBy('is_superseded')
+                ->orderBy('id')
+                ->get(),
+            'checklistSummary' => $checklistService->summarizeLeadChecklist($lead),
+            'canVerifyChecklist' => $request->user()?->can('documents.review') || $request->user()?->can('documents.reject'),
         ]);
     }
 
-    public function store(Request $request, AuditLogger $auditLogger): RedirectResponse
+    public function store(Request $request, AuditLogger $auditLogger, \App\Domain\Lending\IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.create'), 403);
 
         $validated = $request->validate([
+            'first_name' => ['nullable', 'string', 'max:120'],
+            'last_name' => ['nullable', 'string', 'max:120'],
             'company_or_name' => ['required', 'string', 'max:255'],
             'contact_person' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -122,6 +136,7 @@ class CrmLeadController extends Controller
             'lead_source' => ['required', 'string', 'max:40'],
             'referring_agent_name' => ['nullable', 'string', 'max:255'],
             'industry_id' => ['nullable', 'integer', 'exists:industries,id'],
+            'business_entity_type' => ['nullable', 'string', 'max:40'],
             'business_address' => ['nullable', 'string', 'max:255'],
             'estimated_amount' => ['nullable', 'numeric', 'min:0'],
             'loan_purpose' => ['nullable', 'string', 'max:255'],
@@ -143,19 +158,29 @@ class CrmLeadController extends Controller
 
         $auditLogger->log('crm_lead.created', Lead::class, $lead->id, null, ['lead_code' => $lead->lead_code], $request->user());
 
+        if ($lead->industry_id) {
+            $checklistService->syncLeadChecklist($lead, $lead->industry_id, $request->user(), false);
+        }
+
         return back()->with('status', "Lead {$lead->lead_code} created.");
     }
 
-    public function update(Request $request, Lead $lead, AuditLogger $auditLogger): RedirectResponse
+    public function update(Request $request, Lead $lead, AuditLogger $auditLogger, \App\Domain\Lending\IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
 
         $validated = $request->validate([
+            'first_name' => ['nullable', 'string', 'max:120'],
+            'last_name' => ['nullable', 'string', 'max:120'],
             'company_or_name' => ['required', 'string', 'max:255'],
             'contact_person' => ['nullable', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'business_address' => ['nullable', 'string', 'max:255'],
+            'industry_id' => ['nullable', 'integer', 'exists:industries,id'],
+            'business_entity_type' => ['nullable', 'string', 'max:40'],
+            'business_entity_type' => ['nullable', 'string', 'max:40'],
+            'lead_source' => ['nullable', 'string', 'max:80'],
             'estimated_amount' => ['nullable', 'numeric', 'min:0'],
             'loan_purpose' => ['nullable', 'string', 'max:255'],
             'priority' => ['nullable', 'in:low,normal,high,urgent'],
@@ -164,10 +189,16 @@ class CrmLeadController extends Controller
             'first_call_notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
+        $previousIndustryId = $lead->industry_id;
+
         $lead->update([
             ...$validated,
             'version_lock' => (int) $lead->version_lock + 1,
         ]);
+
+        if (array_key_exists('industry_id', $validated) && (int) $previousIndustryId !== (int) $lead->industry_id) {
+            $checklistService->syncLeadChecklist($lead, $lead->industry_id, $request->user(), true);
+        }
 
         $auditLogger->log('crm_lead.updated', Lead::class, $lead->id, null, ['lead_code' => $lead->lead_code], $request->user());
 
@@ -265,5 +296,76 @@ class CrmLeadController extends Controller
         $auditLogger->log('pipeline_stage.updated', PipelineStage::class, $pipelineStage->id, null, $validated, $request->user());
 
         return back()->with('status', "Stage {$pipelineStage->label} updated.");
+    }
+
+    public function previewIndustryChecklist(Request $request, Industry $industry, \App\Domain\Lending\IndustryChecklistService $service): \Illuminate\Http\JsonResponse
+    {
+        abort_unless($request->user()?->can('crm.view') || $request->user()?->can('industries.manage'), 403);
+
+        return response()->json($service->previewForIndustry($industry->id));
+    }
+
+    public function updateChecklistItem(
+        Request $request,
+        Lead $lead,
+        \App\Models\LeadChecklistItem $checklistItem,
+        \App\Domain\Lending\IndustryChecklistService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:pending,received,verified,not_applicable,rejected,resubmission_required'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $service->updateChecklistItemStatus(
+                $lead,
+                $checklistItem,
+                $validated['status'],
+                $validated['remarks'] ?? null,
+                $request->user(),
+            );
+        } catch (LogicException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', "Requirement {$checklistItem->item_code} updated to {$validated['status']}.");
+    }
+
+    public function uploadChecklistDocument(
+        Request $request,
+        Lead $lead,
+        \App\Models\LeadChecklistItem $checklistItem,
+        \App\Domain\Lending\IndustryChecklistService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'max:10240'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $service->uploadDocumentForChecklistItem(
+                $lead,
+                $checklistItem,
+                $request->file('file'),
+                $validated['remarks'] ?? null,
+                $request->user(),
+            );
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', "Document uploaded for {$checklistItem->item_code}.");
+    }
+
+    public function downloadChecklistDocument(
+        Request $request,
+        Lead $lead,
+        \App\Models\LeadChecklistItem $checklistItem,
+        \App\Domain\Documents\PrivateDocumentService $privateDocumentService,
+    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        abort_unless($request->user()?->can('documents.download') || $request->user()?->can('crm.view'), 403);
+        abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
+
+        return $privateDocumentService->download($checklistItem->document, $request->user(), (string) $request->ip());
     }
 }

@@ -21,4 +21,9 @@ class ApplicationChecklistItem extends Model
     {
         return $this->belongsTo(RequirementCatalogItem::class, 'requirement_catalog_item_id');
     }
+
+    public function document(): BelongsTo
+    {
+        return $this->belongsTo(Document::class, 'document_id');
+    }
 }

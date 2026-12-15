@@ -31,6 +31,7 @@ export default function OpportunityShow({
     stages,
     progress,
     checklist,
+    checklistGroupSummary,
     documents,
     kycProfile,
     complianceScreenings,
@@ -157,19 +158,79 @@ export default function OpportunityShow({
             )}
 
             {activeTab === 'Requirements & Documents' && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-sm">Checklist ({checklist.length}) &amp; Documents ({documents.length})</CardTitle>
-                        <CardDescription>Endorsement Pack &amp; Completion Pack requirements</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {checklist.map((c: any) => (
-                            <div key={c.id} className="flex justify-between rounded border p-2">
-                                <span>{c.item_code} — {c.title} ({c.pack_group})</span>
-                                <Badge variant="outline">{c.status}</Badge>
+                <Card data-testid="opportunity-requirements-tab">
+                    <CardHeader className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <CardTitle className="text-sm">Checklist ({checklist.length}) &amp; Documents ({documents.length})</CardTitle>
+                                <CardDescription>Endorsement Pack, Completion Pack &amp; Industry-Specific Requirements</CardDescription>
                             </div>
-                        ))}
-                        <Link href="/workflows/documents"><Button size="sm" variant="outline">Open Document Vault</Button></Link>
+                            <Link href="/workflows/documents"><Button size="sm" variant="outline">Open Document Vault</Button></Link>
+                        </div>
+
+                        {checklistGroupSummary && (
+                            <div className="grid gap-3 sm:grid-cols-4">
+                                {[
+                                    { key: 'endorsement', label: 'Endorsement Pack' },
+                                    { key: 'completion', label: 'Completion Pack' },
+                                    { key: 'industry_proposed', label: 'Industry-Specific (Draft)' },
+                                    { key: 'overall', label: 'Overall Progress' },
+                                ].map((g) => {
+                                    const s = checklistGroupSummary[g.key] ?? { collected: 0, verified: 0, total: 0, percent: 0, verified_percent: 0 };
+                                    return (
+                                        <div key={g.key} className="rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                            <div className="mb-1 flex items-center justify-between">
+                                                <span className="font-medium">{g.label}</span>
+                                                <span className="font-mono">{s.collected}/{s.total} ({s.percent}%)</span>
+                                            </div>
+                                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                                <div className="h-full bg-primary transition-all" style={{ width: `${s.percent}%` }} />
+                                            </div>
+                                            <p className="mt-1 text-[10px] text-muted-foreground">
+                                                CAD Verified: {s.verified}/{s.total} ({s.verified_percent}%)
+                                            </p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-xs">
+                        {[
+                            { key: 'endorsement', label: '1. Endorsement Pack' },
+                            { key: 'completion', label: '2. Completion Pack' },
+                            { key: 'industry_proposed', label: '3. Industry-Specific Requirements (Non-blocking Draft)' },
+                        ].map((group) => {
+                            const items = (checklist as any[]).filter((c) => (c.catalog_item?.pack_group ?? c.pack_group ?? 'completion') === group.key);
+                            return (
+                                <div key={group.key} className="space-y-1.5">
+                                    <p className="font-semibold text-muted-foreground">{group.label} ({items.length})</p>
+                                    {items.length === 0 ? (
+                                        <p className="text-[11px] text-muted-foreground">No items in this group.</p>
+                                    ) : (
+                                        items.map((c: any) => (
+                                            <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                                        {c.catalog_item?.item_code ?? c.item_code}
+                                                    </span>
+                                                    <span className="font-medium">{c.catalog_item?.title ?? c.title}</span>
+                                                    {c.catalog_item?.cad_review_status === 'provisional_draft' && (
+                                                        <Badge variant="secondary" className="text-[10px]">Draft</Badge>
+                                                    )}
+                                                    {c.document && (
+                                                        <span className="font-mono text-[10px] text-primary">{c.document.reference_no}</span>
+                                                    )}
+                                                </div>
+                                                <Badge variant={c.status === 'verified' ? 'default' : 'outline'} className="capitalize">
+                                                    {String(c.status).replace(/_/g, ' ')}
+                                                </Badge>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            );
+                        })}
                     </CardContent>
                 </Card>
             )}

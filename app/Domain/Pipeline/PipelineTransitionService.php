@@ -4,6 +4,7 @@ namespace App\Domain\Pipeline;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Clients\ClientService;
+use App\Domain\Lending\IndustryChecklistService;
 use App\Events\WorkflowSynchronized;
 use App\Models\Client;
 use App\Models\CommunicationLog;
@@ -22,6 +23,7 @@ class PipelineTransitionService
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly ClientService $clientService,
+        private readonly IndustryChecklistService $industryChecklistService,
     ) {}
 
     public function transitionLead(
@@ -142,6 +144,9 @@ class PipelineTransitionService
                 'priority' => $locked->priority ?? 'normal',
                 'created_by' => $actor->id,
             ]);
+
+            // Carry over industry checklist template, statuses, remarks, and documents
+            $this->industryChecklistService->carryOverChecklistToOpportunity($locked, $opportunity, $actor);
 
             // Preserve initial notes into CommunicationLog for the new Opportunity
             if ($locked->first_call_notes) {

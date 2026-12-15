@@ -179,8 +179,14 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');
         Route::post('leads/{lead}/convert', [CrmLeadController::class, 'convertToClient'])->name('crm.leads.convert');
         Route::post('leads/{lead}/convert-opportunity', [CrmLeadController::class, 'convertToOpportunity'])->name('crm.leads.convert-opportunity');
+        Route::post('leads/{lead}/checklist-items/{checklistItem}/status', [CrmLeadController::class, 'updateChecklistItem'])->name('crm.leads.checklist-items.status');
+        Route::post('leads/{lead}/checklist-items/{checklistItem}/upload', [CrmLeadController::class, 'uploadChecklistDocument'])->name('crm.leads.checklist-items.upload');
+        Route::get('leads/{lead}/checklist-items/{checklistItem}/download', [CrmLeadController::class, 'downloadChecklistDocument'])->name('crm.leads.checklist-items.download');
         Route::patch('pipeline-stages/{pipelineStage}', [CrmLeadController::class, 'configureStage'])->name('crm.pipeline-stages.update');
     });
+
+    Route::get('api/industries/{industry}/checklist-preview', [CrmLeadController::class, 'previewIndustryChecklist'])
+        ->name('api.industries.checklist-preview');
 
     // Canonical Opportunities / Deals Pipeline
     Route::prefix('opportunities')->name('opportunities.')->group(function () {
