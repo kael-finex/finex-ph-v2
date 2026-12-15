@@ -1,11 +1,14 @@
 import { AppSidebarHeader } from '@/components/app-sidebar-header';
 import { NavigationRail } from '@/components/navigation-rail';
+import { useRealtimeSync } from '@/hooks/use-realtime-sync';
 import type { AppLayoutProps } from '@/types';
 
 export default function AppSidebarLayout({
     children,
     breadcrumbs = [],
 }: AppLayoutProps) {
+    useRealtimeSync();
+
     return (
         <div className="flex min-h-screen w-full bg-background text-foreground">
             <NavigationRail />
