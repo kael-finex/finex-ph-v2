@@ -9,18 +9,23 @@ class PipelineStageSeeder extends Seeder
 {
     public function run(): void
     {
-        // Provisional configurable Leads stages (awaiting final stakeholder confirmation)
+        // Official 6-stage Leads pipeline (exact order) + Lost outcome
+        PipelineStage::query()
+            ->where('pipeline_key', 'leads_provisional')
+            ->whereIn('stage_key', ['lead', 'follow_up', 'interested'])
+            ->update(['is_active' => false]);
+
         $leadStages = [
-            ['lead', 'Lead', '#64748B', 1, ['contacted', 'follow_up', 'interested', 'qualified', 'lost']],
-            ['contacted', 'Contacted', '#2563EB', 2, ['follow_up', 'interested', 'qualified', 'lost']],
-            ['follow_up', 'Follow-up', '#D97706', 3, ['contacted', 'interested', 'qualified', 'lost']],
-            ['interested', 'Interested', '#0891B2', 4, ['follow_up', 'qualified', 'converted', 'lost']],
-            ['qualified', 'Qualified', '#0D9F80', 5, ['converted', 'lost']],
-            ['converted', 'Converted', '#15803D', 6, []],
-            ['lost', 'Lost', '#DC2626', 7, ['lead', 'follow_up']],
+            ['new', 'New', '#64748B', 1, ['contacted', 'qualified', 'lost'], false],
+            ['contacted', 'Contacted', '#2563EB', 2, ['qualified', 'requirements_collected', 'lost'], false],
+            ['qualified', 'Qualified', '#0891B2', 3, ['requirements_collected', 'contacted', 'lost'], false],
+            ['requirements_collected', 'Requirements Collected', '#D97706', 4, ['complete', 'qualified', 'lost'], false],
+            ['complete', 'Complete', '#0D9F80', 5, ['requirements_collected', 'lost'], false],
+            ['converted', 'Converted / Won', '#15803D', 6, [], false],
+            ['lost', 'Lost', '#DC2626', 7, ['new', 'contacted'], true],
         ];
 
-        foreach ($leadStages as [$key, $label, $color, $order, $transitions]) {
+        foreach ($leadStages as [$key, $label, $color, $order, $transitions, $isProvisional]) {
             PipelineStage::query()->updateOrCreate(
                 ['pipeline_key' => 'leads_provisional', 'stage_key' => $key],
                 [
@@ -28,7 +33,7 @@ class PipelineStageSeeder extends Seeder
                     'color' => $color,
                     'sort_order' => $order,
                     'is_active' => true,
-                    'is_provisional' => true,
+                    'is_provisional' => $isProvisional,
                     'allowed_transitions' => $transitions,
                 ],
             );

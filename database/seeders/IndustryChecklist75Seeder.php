@@ -69,19 +69,21 @@ class IndustryChecklist75Seeder extends Seeder
             ];
 
             $commonCatalogIds = [];
+            $coreMandatoryEndorsement = ['E01', 'E02', 'E03', 'E26'];
             foreach ($endorsementItems as $code => $title) {
+                $level = in_array($code, $coreMandatoryEndorsement, true) ? 'required' : 'if_applicable';
                 $item = RequirementCatalogItem::query()->updateOrCreate(
                     ['item_code' => $code],
                     [
                         'pack_group' => 'endorsement',
                         'title' => $title,
-                        'default_requirement_level' => 'required',
+                        'default_requirement_level' => $level,
                         'cad_review_status' => 'approved',
                         'cad_review_notes' => 'Common Endorsement Pack item from FINEX_Document_Report_Only(1).docx',
                         'is_active' => true,
                     ],
                 );
-                $commonCatalogIds[] = ['id' => $item->id, 'pack_group' => 'endorsement', 'level' => 'required', 'approval' => 'approved'];
+                $commonCatalogIds[] = ['id' => $item->id, 'pack_group' => 'endorsement', 'level' => $level, 'approval' => 'approved'];
             }
 
             foreach ($completionItems as $code => $title) {

@@ -70,7 +70,12 @@ class Phase7UnifiedLifecycleTest extends TestCase
         ])->assertRedirect();
         $lead = Lead::query()->firstOrFail();
 
-        $this->actingAs($cro)->post("/crm/leads/{$lead->id}/stage", ['stage' => 'qualified', 'version_lock' => $lead->version_lock])->assertRedirect();
+        foreach (['contacted', 'qualified', 'requirements_collected', 'complete'] as $stage) {
+            $this->actingAs($cro)->post("/crm/leads/{$lead->id}/stage", [
+                'stage' => $stage,
+                'version_lock' => $lead->fresh()->version_lock,
+            ])->assertRedirect();
+        }
         $this->actingAs($cro)->post("/crm/leads/{$lead->id}/convert-opportunity")->assertRedirect();
         $opp = LoanApplication::query()->where('lead_id', $lead->id)->firstOrFail();
 

@@ -63,7 +63,7 @@ class CrmAndChecklistTest extends TestCase
         ])->assertRedirect();
 
         $lead = Lead::query()->firstOrFail();
-        $this->assertSame('lead', $lead->stage);
+        $this->assertSame('new', $lead->stage);
 
         $this->actingAs($cro)->post("/crm/leads/{$lead->id}/convert")->assertRedirect();
         $this->assertSame('converted', $lead->fresh()->stage);

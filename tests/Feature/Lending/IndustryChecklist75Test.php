@@ -209,6 +209,33 @@ class IndustryChecklist75Test extends TestCase
         ])->assertSessionHas('status');
         $this->assertSame('verified', $item->fresh()->status);
 
+        // Cannot manually drag to converted
+        $this->actingAs($cro)->post(route('crm.leads.stage', $lead), [
+            'stage' => 'converted',
+            'version_lock' => $lead->fresh()->version_lock,
+        ])->assertSessionHas('error');
+        $this->assertSame('new', $lead->fresh()->stage);
+
+        // Cannot convert before reaching Complete stage
+        $this->actingAs($cro)->post(route('crm.leads.convert-opportunity', $lead))->assertSessionHas('error');
+
+        // Collect remaining core mandatory Endorsement Pack items (E02, E03, E26)
+        foreach (['E02', 'E03', 'E26'] as $code) {
+            $reqItem = $lead->checklistItems()->where('item_code', $code)->firstOrFail();
+            $this->actingAs($cro)->post(route('crm.leads.checklist-items.status', [$lead, $reqItem]), [
+                'status' => 'received',
+            ])->assertSessionHas('status');
+        }
+
+        // Advance through official stages to Complete
+        foreach (['contacted', 'qualified', 'requirements_collected', 'complete'] as $stage) {
+            $this->actingAs($cro)->post(route('crm.leads.stage', $lead), [
+                'stage' => $stage,
+                'version_lock' => $lead->fresh()->version_lock,
+            ])->assertSessionMissing('error');
+            $this->assertSame($stage, $lead->fresh()->stage);
+        }
+
         // Convert lead to opportunity (idempotent)
         $this->actingAs($cro)->post(route('crm.leads.convert-opportunity', $lead))->assertRedirect();
         $this->actingAs($cro)->post(route('crm.leads.convert-opportunity', $lead))->assertRedirect();

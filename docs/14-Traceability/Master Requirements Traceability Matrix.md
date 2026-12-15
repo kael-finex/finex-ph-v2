@@ -27,3 +27,12 @@ status: verified
 | REQ-IND-75-05 | Role-separated Lead Requirements & Documents workspace (CRO upload/received vs CAD verify/N/A) | `crm/leads/show.tsx`, `IndustryChecklistService::updateChecklistItemStatus`, `PrivateDocumentService` | `IndustryChecklist75Test::test_role_separation_and_conversion_carryover_to_opportunity` |
 | REQ-IND-75-06 | Transactional Lead-to-Opportunity carry-over & 4-progress-bar Opportunity tab | `PipelineTransitionService::convertLeadToOpportunity`, `IndustryChecklistService::carryOverChecklistToOpportunity`, `opportunities/show.tsx` | `IndustryChecklist75Test`, Browser verified |
 | REQ-IND-75-07 | Admin UI for managing 75 industry templates & versions without React edits | `IndustryRequirementsAdminController`, `settings/lending/industries.tsx` | `IndustryChecklist75Test::test_admin_can_create_template_version_and_publish_without_react_changes` |
+
+
+## Phase 8.2 — Official 6-Stage Leads Pipeline Traceability
+| Requirement ID | Description | Implementation | Verification |
+|---|---|---|---|
+| REQ-LEAD-82-01 | 6 visible Leads Kanban stages (`New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won`) | `PipelineStageSeeder`, `CrmLeadController`, `crm/leads/index.tsx` | `PipelineDrivenLendingTest`, Browser verified |
+| REQ-LEAD-82-02 | Non-destructive Lead stage migration (`lead`→`new`, `follow_up`/`interested`→`contacted`) with audit logs | `2026_12_15_200000_update_leads_to_official_six_stages.php` | `php artisan migrate --no-interaction` |
+| REQ-LEAD-82-03 | `Complete` conversion gate + mandatory Endorsement Pack check (`E01, E02, E03, E26`); block manual drag to `converted` | `PipelineTransitionService::transitionLead`, `convertLeadToOpportunity` | `IndustryChecklist75Test`, Browser verified |
+| REQ-LEAD-82-04 | `Lost` outcome via `Mark as Lost` (required reason) + `Active` / `Converted / Won` / `Lost` / `All` filters | `CrmLeadController::index`, `crm/leads/index.tsx`, `crm/leads/show.tsx` | `PipelineTransitionService`, `crm/leads/index.tsx` |

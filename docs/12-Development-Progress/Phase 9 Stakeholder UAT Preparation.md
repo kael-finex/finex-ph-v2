@@ -12,3 +12,8 @@ The FINEX.PH Integrated Lending Management System is **ready for controlled stak
    - Verify Dark Mode visual surface contrast on `/crm/leads` in browser.
    - Run live 2-browser WebSocket Kanban sync walkthrough with Sales CRO + CAD Officer accounts.
    - Ensure `APP_ENV=production` / `APP_DEBUG=false` and Quick Login disabled before any staging/production deployment.
+
+
+## Phase 8.2 Official Leads Pipeline UAT Scope
+- Confirm the 6 official Leads stages (`New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won`) and `Active`/`Converted / Won`/`Lost`/`All` outcome filters.
+- Validate the `Complete` conversion gate and core Endorsement Pack requirements (`E01`, `E02`, `E03`, `E26`) during CRO-to-CAD handoff.

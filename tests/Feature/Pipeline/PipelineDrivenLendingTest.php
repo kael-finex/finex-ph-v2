@@ -50,7 +50,7 @@ class PipelineDrivenLendingTest extends TestCase
         $cro = $this->userWithRole('Client Relations Officer');
         $cadMgr = $this->userWithRole('CAD Manager');
 
-        $this->assertSame(7, PipelineStage::query()->where('pipeline_key', 'leads_provisional')->count());
+        $this->assertSame(6, PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('is_active', true)->where('stage_key', '!=', 'lost')->count());
         $this->assertSame(8, PipelineStage::query()->where('pipeline_key', 'opportunities')->count());
 
         // Create Lead
@@ -63,7 +63,7 @@ class PipelineDrivenLendingTest extends TestCase
         ])->assertRedirect();
 
         $lead = Lead::query()->firstOrFail();
-        $this->assertSame('lead', $lead->stage);
+        $this->assertSame('new', $lead->stage);
 
         // View & Edit Lead Detail Workspace
         $this->actingAs($cro)->get("/crm/leads/{$lead->id}")->assertOk();
@@ -74,13 +74,15 @@ class PipelineDrivenLendingTest extends TestCase
         ])->assertRedirect();
         $this->assertSame('Inventory Expansion', $lead->fresh()->loan_purpose);
 
-        // Move Lead through provisional stages
+        // Move Lead through official stages: new -> contacted -> qualified -> requirements_collected -> complete
         Event::fake([WorkflowSynchronized::class]);
-        $this->actingAs($cro)->post("/crm/leads/{$lead->id}/stage", [
-            'stage' => 'qualified',
-            'version_lock' => $lead->fresh()->version_lock,
-        ])->assertRedirect();
-        $this->assertSame('qualified', $lead->fresh()->stage);
+        foreach (['contacted', 'qualified', 'requirements_collected', 'complete'] as $stage) {
+            $this->actingAs($cro)->post("/crm/leads/{$lead->id}/stage", [
+                'stage' => $stage,
+                'version_lock' => $lead->fresh()->version_lock,
+            ])->assertRedirect();
+            $this->assertSame($stage, $lead->fresh()->stage);
+        }
         Event::assertDispatched(WorkflowSynchronized::class, fn ($e) => $e->eventType === 'lead.stage_updated');
 
         // Idempotent Lead-to-Opportunity conversion (calling twice creates only 1 Opportunity)

@@ -38,13 +38,18 @@ interface LeadRow {
     estimated_amount?: string | null;
     loan_purpose?: string | null;
     stage: string;
+    stage_entered_at?: string | null;
+    next_follow_up_at?: string | null;
     priority: string;
     version_lock: number;
     assigned_cro?: { id: number; name: string } | null;
     industry?: { id: number; code?: string; name: string } | null;
     checklist_total_count?: number;
     checklist_collected_count?: number;
+    checklist_verified_count?: number;
+    checklist_pending_count?: number;
     converted_opportunity?: { id: number; application_no: string; opportunity_stage: string } | null;
+    converted_by_user?: { id: number; name: string } | null;
 }
 
 export default function CrmLeadsIndex({
@@ -59,11 +64,12 @@ export default function CrmLeadsIndex({
     stages: StageDef[];
     industries: { id: number; code: string; name: string }[];
     users?: { id: number; name: string }[];
-    filters: { search: string; stage: string; industry_id?: string; assigned_cro_id?: string };
+    filters: { search: string; stage: string; outcome?: string; industry_id?: string; assigned_cro_id?: string };
     preferredView: string;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
+    const [outcomeFilter, setOutcomeFilter] = useState(filters.outcome ?? 'active');
     const [industryFilter, setIndustryFilter] = useState(filters.industry_id ?? '');
     const [croFilter, setCroFilter] = useState(filters.assigned_cro_id ?? '');
     const [stageFilter, setStageFilter] = useState(filters.stage ?? '');
@@ -127,20 +133,30 @@ export default function CrmLeadsIndex({
         color: s.color,
     }));
 
-    const cards: KanbanCardItem[] = leads.data.map((l) => ({
-        id: l.id,
-        uuid: l.uuid,
-        reference_no: l.lead_code,
-        title: l.company_or_name,
-        column_id: l.stage,
-        priority: l.priority || 'normal',
-        status: l.stage,
-        version_lock: l.version_lock || 1,
-        assigned_user: l.assigned_cro?.name ?? null,
-        department: l.industry?.name ?? null,
-        sla_status: l.estimated_amount ? formatPhp(l.estimated_amount) : null,
-        href: l.converted_opportunity ? `/opportunities/${l.converted_opportunity.id}` : `/crm/leads/${l.id}`,
-    }));
+    const cards: KanbanCardItem[] = leads.data.map((l) => {
+        const docsLabel =
+            l.checklist_total_count && l.checklist_total_count > 0
+                ? `${l.checklist_collected_count ?? 0}/${l.checklist_total_count} docs (${l.checklist_pending_count ?? 0} pending)`
+                : null;
+        const amountLabel = l.estimated_amount ? formatPhp(l.estimated_amount) : null;
+        const metaParts = [amountLabel, docsLabel].filter(Boolean).join(' • ');
+
+        return {
+            id: l.id,
+            uuid: l.uuid,
+            reference_no: l.lead_code,
+            title: l.company_or_name,
+            column_id: l.stage,
+            priority: l.priority || 'normal',
+            status: l.stage,
+            version_lock: l.version_lock || 1,
+            assigned_user: l.assigned_cro?.name ?? null,
+            department: l.industry?.name ?? null,
+            due_at: l.next_follow_up_at ?? null,
+            sla_status: metaParts || null,
+            href: `/crm/leads/${l.id}`,
+        };
+    });
 
     const handleMoveCard = (card: KanbanCardItem, targetColumnId: string) => {
         const lead = leads.data.find((l) => l.id === card.id);
@@ -164,14 +180,45 @@ export default function CrmLeadsIndex({
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight">Leads Pipeline</h1>
-                        <Badge variant="outline" className="text-[11px]">Provisional 7 Stages</Badge>
+                        <Badge variant="outline" className="text-[11px]">6 Official Stages</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                        Track prospects, schedule follow-ups, and convert qualified leads into canonical Opportunities.
+                        Track prospects from New through Complete, then convert into canonical Opportunities.
                     </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5 text-xs">
+                        {([
+                            { key: 'active', label: 'Active' },
+                            { key: 'converted', label: 'Converted / Won' },
+                            { key: 'lost', label: 'Lost' },
+                            { key: 'all', label: 'All' },
+                        ] as const).map((tab) => (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                data-testid={`outcome-filter-${tab.key}`}
+                                onClick={() => {
+                                    setOutcomeFilter(tab.key);
+                                    router.get('/crm/leads', {
+                                        search: search || undefined,
+                                        outcome: tab.key,
+                                        industry_id: industryFilter || undefined,
+                                        assigned_cro_id: croFilter || undefined,
+                                        stage: stageFilter || undefined,
+                                    }, { preserveState: true });
+                                }}
+                                className={`rounded px-2.5 py-1 font-medium transition ${
+                                    outcomeFilter === tab.key
+                                        ? 'bg-background text-foreground shadow-xs'
+                                        : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();

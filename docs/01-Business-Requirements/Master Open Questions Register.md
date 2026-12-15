@@ -35,3 +35,7 @@ All unresolved business, legal, financial, and compliance questions remain expli
 
 ## Phase 8 Addendum — Industry Checklist Open Questions
 - **OQ-066 (Compliance / Stakeholder Validation):** Formal management approval and activation of the 375 industry-specific proposed Completion Pack items across the 75 industry templates in `FINEX_Document_Report_Only(1).docx` (`SRC-016`). Currently marked `provisional_draft` / `draft_internal_approval` and non-blocking.
+
+
+## Phase 8.2 — Official Leads Pipeline Update (`OQ-PIPELINE-01`)
+- **OQ-PIPELINE-01 (Updated):** The 6 official visible Leads Kanban stages (`New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won`) are now active in `PipelineStageSeeder`. Pending stakeholder confirmation: (1) formal sign-off on `Complete` as the Lead-to-Opportunity conversion gate, (2) exact Endorsement Pack completeness rules (currently `E01, E02, E03, E26` mandatory + `E04–E25` `if_applicable`), and (3) keeping `Lost` as a filterable outcome (`Active` / `Converted / Won` / `Lost` / `All`) rather than a 7th Kanban column.

@@ -48,6 +48,10 @@ class PipelineTransitionService
                 throw new LogicException('Converted leads cannot be moved to another stage.');
             }
 
+            if ($targetStage === 'converted') {
+                throw new LogicException('Leads cannot be manually moved to Converted / Won. Execute Convert to Opportunity from the Complete stage.');
+            }
+
             $currentStageDef = PipelineStage::query()
                 ->where('pipeline_key', 'leads_provisional')
                 ->where('stage_key', $locked->stage)
@@ -69,11 +73,16 @@ class PipelineTransitionService
                 throw new LogicException('A lost reason is required when marking a lead as Lost.');
             }
 
+            if (in_array($targetStage, ['requirements_collected', 'complete'], true)) {
+                $this->assertEndorsementPackCollected($locked);
+            }
+
             $prev = $locked->stage;
             $locked->update([
                 'stage' => $targetStage,
+                'stage_entered_at' => $prev !== $targetStage ? now() : $locked->stage_entered_at,
                 'lost_reason' => $targetStage === 'lost' ? trim((string) $lostReason) : $locked->lost_reason,
-                'last_contacted_at' => in_array($targetStage, ['contacted', 'follow_up', 'interested'], true) ? now() : $locked->last_contacted_at,
+                'last_contacted_at' => $targetStage === 'contacted' ? now() : $locked->last_contacted_at,
                 'version_lock' => (int) $locked->version_lock + 1,
             ]);
 
@@ -107,6 +116,12 @@ class PipelineTransitionService
             if ($locked->converted_opportunity_id) {
                 return LoanApplication::query()->findOrFail($locked->converted_opportunity_id);
             }
+
+            if ($locked->stage !== 'complete') {
+                throw new LogicException('Lead must be in the Complete stage before converting to an Opportunity.');
+            }
+
+            $this->assertEndorsementPackCollected($locked);
 
             if (trim((string) $locked->company_or_name) === '') {
                 throw new LogicException('Lead name or company is required before conversion.');
@@ -167,6 +182,7 @@ class PipelineTransitionService
                 'converted_at' => now(),
                 'converted_by' => $actor->id,
                 'stage' => 'converted',
+                'stage_entered_at' => now(),
                 'version_lock' => (int) $locked->version_lock + 1,
             ]);
 
@@ -291,5 +307,23 @@ class PipelineTransitionService
 
             return $locked->fresh();
         });
+    }
+
+    private function assertEndorsementPackCollected(Lead $lead): void
+    {
+        if (! $lead->checklistItems()->where('is_superseded', false)->exists()) {
+            return;
+        }
+
+        $missing = $lead->checklistItems()
+            ->where('is_superseded', false)
+            ->where('pack_group', 'endorsement')
+            ->where('requirement_level', 'required')
+            ->whereNotIn('status', ['received', 'verified', 'not_applicable'])
+            ->count();
+
+        if ($missing > 0) {
+            throw new LogicException("{$missing} mandatory Endorsement Pack requirement(s) must be collected or marked Not Applicable before advancing.");
+        }
     }
 }

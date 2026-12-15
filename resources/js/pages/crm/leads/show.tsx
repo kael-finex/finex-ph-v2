@@ -20,9 +20,12 @@ export default function CrmLeadShow({
     history,
     checklistItems = [],
     checklistSummary,
+    endorsementMissingCount = 0,
     canVerifyChecklist = false,
 }: any) {
     const [confirmIndustryModal, setConfirmIndustryModal] = useState(false);
+    const [lostModalOpen, setLostModalOpen] = useState(false);
+    const [lostReason, setLostReason] = useState('');
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
         endorsement: true,
         completion: false,
@@ -93,28 +96,69 @@ export default function CrmLeadShow({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <select
-                        aria-label="Lead stage"
-                        value={lead.stage}
-                        onChange={(e) => router.post(`/crm/leads/${lead.id}/stage`, { stage: e.target.value, version_lock: lead.version_lock })}
-                        className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
-                    >
-                        {stages.map((s: any) => (
-                            <option key={s.stage_key} value={s.stage_key}>{s.label}</option>
-                        ))}
-                    </select>
+                    {lead.stage !== 'converted' && (
+                        <select
+                            aria-label="Lead stage"
+                            value={lead.stage}
+                            onChange={(e) => {
+                                const next = e.target.value;
+                                if (next === 'lost') {
+                                    setLostModalOpen(true);
+                                    return;
+                                }
+                                router.post(`/crm/leads/${lead.id}/stage`, { stage: next, version_lock: lead.version_lock });
+                            }}
+                            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
+                        >
+                            {stages
+                                .filter((s: any) => s.stage_key !== 'converted')
+                                .map((s: any) => (
+                                    <option key={s.stage_key} value={s.stage_key}>{s.label}</option>
+                                ))}
+                        </select>
+                    )}
+
+                    {lead.stage !== 'converted' && lead.stage !== 'lost' && (
+                        <Button size="sm" variant="outline" className="text-destructive" onClick={() => setLostModalOpen(true)}>
+                            Mark as Lost
+                        </Button>
+                    )}
 
                     {lead.converted_opportunity ? (
                         <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
-                            <Button size="sm" variant="secondary">{lead.converted_opportunity.application_no}</Button>
+                            <Button size="sm" variant="secondary">View Opportunity ({lead.converted_opportunity.application_no})</Button>
                         </Link>
                     ) : (
-                        <Button size="sm" className="gap-1.5" onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}>
+                        <Button
+                            size="sm"
+                            className="gap-1.5"
+                            disabled={lead.stage !== 'complete' || endorsementMissingCount > 0}
+                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                            data-testid="convert-to-opportunity-btn"
+                        >
                             <ArrowRightCircle className="h-4 w-4" /> Convert to Opportunity
                         </Button>
                     )}
                 </div>
             </div>
+
+            {lead.stage === 'converted' && lead.converted_opportunity && (
+                <Card className="border-emerald-500/40 bg-emerald-500/5" data-testid="lead-converted-banner">
+                    <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4 text-xs">
+                        <div className="space-y-1">
+                            <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                                Converted / Won — Linked Opportunity: {lead.converted_opportunity.application_no}
+                            </p>
+                            <p className="text-muted-foreground">
+                                Converted at: {lead.converted_at ?? '—'} • Converted by: {lead.converted_by_user?.name ?? '—'} • Assigned CRO: {lead.assigned_cro?.name ?? '—'}
+                            </p>
+                        </div>
+                        <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
+                            <Button size="sm">View Opportunity</Button>
+                        </Link>
+                    </CardContent>
+                </Card>
+            )}
 
             {(potentialDuplicates.length > 0 || matchingClients.length > 0) && (
                 <Card className="border-amber-500/40 bg-amber-500/5">
@@ -396,6 +440,38 @@ export default function CrmLeadShow({
                         <Button type="button" onClick={submitLeadUpdate} data-testid="confirm-industry-change-btn">
                             Confirm &amp; Sync Checklist
                         </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={lostModalOpen} onOpenChange={setLostModalOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Mark Lead as Lost</DialogTitle>
+                        <DialogDescription>Provide a reason for marking {lead.lead_code} as Lost.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <Input
+                            value={lostReason}
+                            onChange={(e) => setLostReason(e.target.value)}
+                            placeholder="Reason for lost lead..."
+                        />
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setLostModalOpen(false)}>Cancel</Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                onClick={() =>
+                                    router.post(
+                                        `/crm/leads/${lead.id}/stage`,
+                                        { stage: 'lost', version_lock: lead.version_lock, lost_reason: lostReason },
+                                        { onSuccess: () => setLostModalOpen(false) },
+                                    )
+                                }
+                            >
+                                Confirm Lost
+                            </Button>
+                        </div>
                     </div>
                 </DialogContent>
             </Dialog>

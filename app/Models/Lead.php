@@ -15,7 +15,7 @@ class Lead extends Model
     protected $fillable = [
         'uuid', 'lead_code', 'first_name', 'last_name', 'company_or_name', 'contact_person', 'email', 'phone',
         'lead_source', 'referring_agent_name', 'industry_id', 'business_entity_type', 'checklist_template_id',
-        'business_address', 'estimated_amount', 'loan_purpose', 'stage', 'priority',
+        'business_address', 'estimated_amount', 'loan_purpose', 'stage', 'stage_entered_at', 'priority',
         'next_follow_up_at', 'last_contacted_at', 'assigned_cro_id', 'assigned_department_id',
         'converted_client_id', 'converted_opportunity_id', 'converted_at', 'converted_by',
         'first_call_notes', 'borrowing_data_notes', 'lost_reason', 'version_lock',
@@ -28,6 +28,7 @@ class Lead extends Model
             'next_follow_up_at' => 'datetime',
             'last_contacted_at' => 'datetime',
             'converted_at' => 'datetime',
+            'stage_entered_at' => 'datetime',
         ];
     }
 
@@ -61,6 +62,11 @@ class Lead extends Model
     public function checklistTemplate(): BelongsTo
     {
         return $this->belongsTo(IndustryChecklistTemplate::class, 'checklist_template_id');
+    }
+
+    public function convertedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'converted_by');
     }
 
     public function checklistItems(): HasMany

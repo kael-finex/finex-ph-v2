@@ -29,6 +29,8 @@ class CrmLeadController extends Controller
         $search = trim((string) $request->query('search', ''));
         $stageFilter = trim((string) $request->query('stage', ''));
 
+        $outcomeFilter = trim((string) $request->string('outcome', 'active'));
+
         $leads = Lead::query()
             ->with([
                 'assignedCro:id,name',
@@ -36,11 +38,17 @@ class CrmLeadController extends Controller
                 'industry:id,code,name',
                 'convertedClient:id,client_code,display_name',
                 'convertedOpportunity:id,application_no,opportunity_stage',
+                'convertedByUser:id,name',
             ])
             ->withCount([
                 'checklistItems as checklist_total_count' => fn ($q) => $q->where('is_superseded', false),
                 'checklistItems as checklist_collected_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['received', 'verified', 'not_applicable']),
+                'checklistItems as checklist_verified_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['verified', 'not_applicable']),
+                'checklistItems as checklist_pending_count' => fn ($q) => $q->where('is_superseded', false)->where('status', 'pending'),
             ])
+            ->when($outcomeFilter === 'active', fn ($q) => $q->where('stage', '!=', 'lost'))
+            ->when($outcomeFilter === 'converted', fn ($q) => $q->where('stage', 'converted'))
+            ->when($outcomeFilter === 'lost', fn ($q) => $q->where('stage', 'lost'))
             ->when($request->filled('industry_id'), fn ($q) => $q->where('industry_id', (int) $request->integer('industry_id')))
             ->when($request->filled('assigned_cro_id'), fn ($q) => $q->where('assigned_cro_id', (int) $request->integer('assigned_cro_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
@@ -55,6 +63,7 @@ class CrmLeadController extends Controller
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'leads_provisional')
             ->where('is_active', true)
+            ->where('stage_key', '!=', 'lost')
             ->orderBy('sort_order')
             ->get();
 
@@ -71,6 +80,7 @@ class CrmLeadController extends Controller
             'filters' => [
                 'search' => $search,
                 'stage' => $stageFilter,
+                'outcome' => $outcomeFilter,
                 'industry_id' => $request->filled('industry_id') ? (string) $request->integer('industry_id') : '',
                 'assigned_cro_id' => $request->filled('assigned_cro_id') ? (string) $request->integer('assigned_cro_id') : '',
             ],
@@ -89,6 +99,7 @@ class CrmLeadController extends Controller
             'industry:id,code,name',
             'convertedClient:id,client_code,display_name',
             'convertedOpportunity:id,application_no,opportunity_stage',
+            'convertedByUser:id,name',
         ]);
 
         $potentialDuplicates = Lead::query()
@@ -124,6 +135,12 @@ class CrmLeadController extends Controller
                 ->orderBy('id')
                 ->get(),
             'checklistSummary' => $checklistService->summarizeLeadChecklist($lead),
+            'endorsementMissingCount' => $lead->checklistItems()
+                ->where('is_superseded', false)
+                ->where('pack_group', 'endorsement')
+                ->where('requirement_level', 'required')
+                ->whereNotIn('status', ['received', 'verified', 'not_applicable'])
+                ->count(),
             'canVerifyChecklist' => $request->user()?->can('documents.review') || $request->user()?->can('documents.reject'),
         ]);
     }
@@ -156,7 +173,8 @@ class CrmLeadController extends Controller
 
         $lead = Lead::query()->create([
             ...$validated,
-            'stage' => $validated['stage'] ?? 'lead',
+            'stage' => $validated['stage'] ?? 'new',
+            'stage_entered_at' => now(),
             'priority' => $validated['priority'] ?? 'normal',
             'assigned_cro_id' => $request->user()->id,
             'assigned_department_id' => $salesDept?->id,
