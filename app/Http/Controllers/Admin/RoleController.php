@@ -29,6 +29,8 @@ class RoleController extends Controller
                 'name' => $r->name,
                 'users_count' => $r->users_count,
                 'permissions' => $r->permissions->pluck('name')->values(),
+                'is_active' => (bool) ($r->is_active ?? true),
+                'archived_at' => $r->archived_at ? (string) $r->archived_at : null,
             ]);
 
         return Inertia::render('admin/roles/index', [

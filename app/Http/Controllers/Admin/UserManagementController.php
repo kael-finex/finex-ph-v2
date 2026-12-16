@@ -67,7 +67,7 @@ class UserManagementController extends Controller
         return Inertia::render('admin/users/create', [
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'positions' => Position::query()->where('is_active', true)->orderBy('title')->get(['id', 'department_id', 'title']),
-            'roles' => Role::query()->orderBy('name')->get(['id', 'name']),
+            'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -81,7 +81,7 @@ class UserManagementController extends Controller
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'position_id' => ['nullable', 'integer', 'exists:positions,id'],
             'roles' => ['array'],
-            'roles.*' => ['string', 'exists:roles,name'],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)],
             'mfa_enforced' => ['boolean'],
         ]);
 
@@ -157,7 +157,7 @@ class UserManagementController extends Controller
                     'is_active' => $m->is_active,
                 ]),
             ],
-            'availableRoles' => Role::query()->orderBy('name')->pluck('name'),
+            'availableRoles' => Role::query()->where('is_active', true)->orderBy('name')->pluck('name'),
         ]);
     }
 
@@ -180,7 +180,7 @@ class UserManagementController extends Controller
             ],
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'positions' => Position::query()->where('is_active', true)->orderBy('title')->get(['id', 'department_id', 'title']),
-            'roles' => Role::query()->orderBy('name')->get(['id', 'name']),
+            'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -231,11 +231,12 @@ class UserManagementController extends Controller
 
         $validated = $request->validate([
             'roles' => ['array'],
-            'roles.*' => ['string', 'exists:roles,name'],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)],
         ]);
 
         $newRoles = $validated['roles'] ?? [];
-        $removingSysAdmin = $user->hasRole('System Administrator') && ! in_array('System Administrator', $newRoles, true);
+        $removingSysAdmin = ($user->hasRole('System Administrator') && ! in_array('System Administrator', $newRoles, true))
+            || ($user->hasRole('Developer') && ! in_array('Developer', $newRoles, true));
 
         if ($removingSysAdmin && ! app(UserPolicy::class)->canRemoveSystemAdminRole($user)) {
             return back()->withErrors(['roles' => 'Cannot remove System Administrator role from the last active System Administrator.']);

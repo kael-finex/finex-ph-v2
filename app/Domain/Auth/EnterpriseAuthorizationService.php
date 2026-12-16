@@ -9,20 +9,27 @@ use Spatie\Permission\PermissionRegistrar;
 class EnterpriseAuthorizationService
 {
     /**
-     * Authoritative mapping of all 22 database roles to their default dashboard route.
+     * Authoritative mapping of official roles (plus archived legacy fallbacks) to default dashboards.
      */
     public const ROLE_DASHBOARDS = [
-        'System Administrator' => '/admin',
-        'Security Administrator' => '/admin/security-events',
+        'Developer' => '/admin',
         'Chief Executive Officer' => '/executive/dashboard',
         'Chief Operating Officer' => '/executive/dashboard',
+        'Sales Manager' => '/crm/leads',
+        'Client Relations Officer' => '/crm/leads',
+        'User' => '/crm/leads',
+        'Credit Assessment Department' => '/opportunities',
+        'Credit Investigator' => '/opportunities',
+        'Human Resources' => '/opportunities',
+        // Archived legacy role fallbacks
+        'System Administrator' => '/admin',
+        'Security Administrator' => '/admin/security-events',
         'Executive Approver' => '/executive/dashboard',
         'Credit Committee Approver' => '/lending/dashboard',
         'CAD Manager' => '/lending/dashboard',
         'Internal CAD Officer' => '/lending/applications',
         'External CAD Officer' => '/lending/applications',
         'Credit Analyst' => '/lending/applications',
-        'Client Relations Officer' => '/crm/leads',
         'Finance Manager' => '/lending/servicing',
         'Finance Approver' => '/lending/servicing',
         'Loan Documentation Officer' => '/lending/servicing',
@@ -40,17 +47,24 @@ class EnterpriseAuthorizationService
      * Authoritative mapping of roles to their primary official department code.
      */
     public const ROLE_PRIMARY_DEPARTMENTS = [
-        'System Administrator' => 'DEPT-IT',
-        'Security Administrator' => 'DEPT-IT',
+        'Developer' => 'DEPT-IT',
         'Chief Executive Officer' => 'DEPT-EXEC',
         'Chief Operating Officer' => 'DEPT-EXEC',
+        'Sales Manager' => 'DEPT-SALES',
+        'Client Relations Officer' => 'DEPT-SALES',
+        'User' => 'DEPT-SALES',
+        'Credit Assessment Department' => 'DEPT-CAD',
+        'Credit Investigator' => 'DEPT-CAD',
+        'Human Resources' => 'DEPT-HR',
+        // Archived legacy role fallbacks
+        'System Administrator' => 'DEPT-IT',
+        'Security Administrator' => 'DEPT-IT',
         'Executive Approver' => 'DEPT-EXEC',
         'Credit Committee Approver' => 'DEPT-CAD',
         'CAD Manager' => 'DEPT-CAD',
         'Internal CAD Officer' => 'DEPT-CAD',
         'External CAD Officer' => 'DEPT-CAD',
         'Credit Analyst' => 'DEPT-CAD',
-        'Client Relations Officer' => 'DEPT-SALES',
         'Finance Manager' => 'DEPT-FIN',
         'Finance Approver' => 'DEPT-FIN',
         'Loan Documentation Officer' => 'DEPT-COMP',
@@ -68,6 +82,7 @@ class EnterpriseAuthorizationService
      * Technical administration roles that must never hold financial approval powers.
      */
     public const TECHNICAL_ADMIN_ROLES = [
+        'Developer',
         'System Administrator',
         'Security Administrator',
     ];

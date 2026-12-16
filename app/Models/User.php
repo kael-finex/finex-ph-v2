@@ -48,6 +48,9 @@ class User extends Authenticatable implements PasskeyUser
     use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     public const PRIVILEGED_MFA_ROLES = [
+        'Developer',
+        'Chief Executive Officer',
+        'Chief Operating Officer',
         'System Administrator',
         'Security Administrator',
         'Executive Approver',

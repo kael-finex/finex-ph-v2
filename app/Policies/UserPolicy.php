@@ -50,6 +50,16 @@ class UserPolicy
 
     public function canRemoveSystemAdminRole(User $target): bool
     {
+        if ($target->hasRole('Developer')) {
+            $activeDevs = User::role('Developer')
+                ->where('account_status', 'active')
+                ->count();
+
+            if ($activeDevs <= 1) {
+                return false;
+            }
+        }
+
         if (! $target->hasRole('System Administrator')) {
             return true;
         }

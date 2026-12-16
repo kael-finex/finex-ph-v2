@@ -73,7 +73,7 @@ class FortifyServiceProvider extends ServiceProvider
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
             'devQuickRoles' => (app()->isLocal() && config('finex.dev_quick_login_enabled') === true)
-                ? Role::query()->orderBy('name')->pluck('name')->values()->all()
+                ? Role::query()->where('is_active', true)->orderBy('name')->pluck('name')->values()->all()
                 : [],
         ]));
 

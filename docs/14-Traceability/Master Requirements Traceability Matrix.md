@@ -36,3 +36,12 @@ status: verified
 | REQ-LEAD-82-02 | Non-destructive Lead stage migration (`lead`→`new`, `follow_up`/`interested`→`contacted`) with audit logs | `2026_12_15_200000_update_leads_to_official_six_stages.php` | `php artisan migrate --no-interaction` |
 | REQ-LEAD-82-03 | `Complete` conversion gate + mandatory Endorsement Pack check (`E01, E02, E03, E26`); block manual drag to `converted` | `PipelineTransitionService::transitionLead`, `convertLeadToOpportunity` | `IndustryChecklist75Test`, Browser verified |
 | REQ-LEAD-82-04 | `Lost` outcome via `Mark as Lost` (required reason) + `Active` / `Converted / Won` / `Lost` / `All` filters | `CrmLeadController::index`, `crm/leads/index.tsx`, `crm/leads/show.tsx` | `PipelineTransitionService`, `crm/leads/index.tsx` |
+
+
+## Official Role Simplification Traceability (`TARGET.docx`)
+| Requirement ID | Description | Implementation | Verification |
+|---|---|---|---|
+| REQ-ROLE-01 | Consolidate to 9 official active roles and non-destructively archive obsolete roles | `2026_12_16_010000_add_is_active_and_archived_at_to_roles_table.php`, `OfficialRolesSeeder`, `RoleController` | `OfficialRolesSimplificationTest`, Browser verified |
+| REQ-ROLE-02 | `Developer` role technical admin without bypassing business approvals | `OfficialRolesSeeder`, `EnterpriseAuthorizationService`, `UserPolicy`, `UserManagementController` | `OfficialRolesSimplificationTest`, Browser verified |
+| REQ-ROLE-03 | Record-level Lead scoping for `User` role | `CrmLeadController::authorizeLeadRecord`, `PipelineTransitionService::transitionLead` | `OfficialRolesSimplificationTest` |
+| REQ-ROLE-04 | `TARGET.docx` Opportunity stage role enforcement (`CAD`, `CI`, `CEO`, `COO`, `HR`) | `PipelineTransitionService::assertOpportunityStageRole` | `OfficialRolesSimplificationTest` |

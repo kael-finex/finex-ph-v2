@@ -30,6 +30,7 @@ class CrmLeadController extends Controller
         $stageFilter = trim((string) $request->query('stage', ''));
 
         $outcomeFilter = trim((string) $request->string('outcome', 'active'));
+        $restrictedUser = $this->isRestrictedLeadUser($request->user());
 
         $leads = Lead::query()
             ->with([
@@ -49,6 +50,7 @@ class CrmLeadController extends Controller
             ->when($outcomeFilter === 'active', fn ($q) => $q->where('stage', '!=', 'lost'))
             ->when($outcomeFilter === 'converted', fn ($q) => $q->where('stage', 'converted'))
             ->when($outcomeFilter === 'lost', fn ($q) => $q->where('stage', 'lost'))
+            ->when($restrictedUser, fn ($q) => $q->where('assigned_cro_id', $request->user()->id))
             ->when($request->filled('industry_id'), fn ($q) => $q->where('industry_id', (int) $request->integer('industry_id')))
             ->when($request->filled('assigned_cro_id'), fn ($q) => $q->where('assigned_cro_id', (int) $request->integer('assigned_cro_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
@@ -92,6 +94,7 @@ class CrmLeadController extends Controller
     public function show(Request $request, Lead $lead, \App\Domain\Lending\IndustryChecklistService $checklistService): Response
     {
         abort_unless($request->user()?->can('crm.view'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
 
         $lead->load([
             'assignedCro:id,name',
@@ -192,6 +195,7 @@ class CrmLeadController extends Controller
     public function update(Request $request, Lead $lead, AuditLogger $auditLogger, \App\Domain\Lending\IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
 
         $validated = $request->validate([
             'first_name' => ['nullable', 'string', 'max:120'],
@@ -233,6 +237,7 @@ class CrmLeadController extends Controller
     public function updateStage(Request $request, Lead $lead, PipelineTransitionService $service): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
 
         $validated = $request->validate([
             'stage' => ['required', 'string', 'max:40'],
@@ -389,8 +394,30 @@ class CrmLeadController extends Controller
         \App\Domain\Documents\PrivateDocumentService $privateDocumentService,
     ): \Symfony\Component\HttpFoundation\StreamedResponse {
         abort_unless($request->user()?->can('documents.download') || $request->user()?->can('crm.view'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
         abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
 
         return $privateDocumentService->download($checklistItem->document, $request->user(), (string) $request->ip());
+    }
+
+    private function isRestrictedLeadUser(?\App\Models\User $user): bool
+    {
+        return $user !== null
+            && $user->hasRole('User')
+            && ! $user->hasAnyRole([
+                'Client Relations Officer',
+                'Sales Manager',
+                'Chief Executive Officer',
+                'Chief Operating Officer',
+                'Developer',
+                'System Administrator',
+            ]);
+    }
+
+    private function authorizeLeadRecord(?\App\Models\User $user, Lead $lead): void
+    {
+        if ($this->isRestrictedLeadUser($user)) {
+            abort_unless((int) $lead->assigned_cro_id === (int) $user?->id, 403, 'You may only access Leads assigned to you.');
+        }
     }
 }

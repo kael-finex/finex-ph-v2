@@ -18,7 +18,12 @@ class ClientPolicy
             return false;
         }
 
-        if ($user->hasAnyRole(['System Administrator', 'CAD Manager', 'Internal CAD Officer', 'Compliance Officer', 'Credit Committee Approver', 'Executive Approver', 'Loan Documentation Officer', 'Office Admin'])) {
+        if ($user->hasAnyRole([
+            'Developer', 'Chief Executive Officer', 'Chief Operating Officer',
+            'Credit Assessment Department', 'Credit Investigator', 'Sales Manager',
+            'System Administrator', 'CAD Manager', 'Internal CAD Officer', 'Compliance Officer',
+            'Credit Committee Approver', 'Executive Approver', 'Loan Documentation Officer', 'Office Admin',
+        ])) {
             return true;
         }
 

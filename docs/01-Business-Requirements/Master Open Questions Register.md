@@ -39,3 +39,8 @@ All unresolved business, legal, financial, and compliance questions remain expli
 
 ## Phase 8.2 — Official Leads Pipeline Update (`OQ-PIPELINE-01`)
 - **OQ-PIPELINE-01 (Updated):** The 6 official visible Leads Kanban stages (`New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won`) are now active in `PipelineStageSeeder`. Pending stakeholder confirmation: (1) formal sign-off on `Complete` as the Lead-to-Opportunity conversion gate, (2) exact Endorsement Pack completeness rules (currently `E01, E02, E03, E26` mandatory + `E04–E25` `if_applicable`), and (3) keeping `Lost` as a filterable outcome (`Active` / `Converted / Won` / `Lost` / `All`) rather than a 7th Kanban column.
+
+
+## Role Simplification Open Questions (`TARGET.docx`)
+- **OQ-ROLE-01 (Downstream Accounting Access):** `TARGET.docx` notes `Disbursement` as "Done and ready for accounting" without defining an `Accounting` login role or permissions. Confirm whether an `Accounting` role should be added later and what disbursement/servicing/GL permissions it requires.
+- **OQ-ROLE-02 (Archived Compliance/Legal/Collections Ownership):** Confirm which of the 9 official roles (`CEO`, `COO`, `CAD`, `HR`) will own regulatory Compliance, Data Privacy, Legal Demand, and Collections actions previously mapped to archived specialist roles.

@@ -8,7 +8,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 export default function RolesIndex({
     roles,
 }: {
-    roles: Array<{ id: number; name: string; users_count: number; permissions: string[] }>;
+    roles: Array<{ id: number; name: string; users_count: number; permissions: string[]; is_active?: boolean; archived_at?: string | null }>;
 }) {
     const { can } = usePermissions();
     const { data, setData, post, reset, processing } = useForm({ name: '' });
@@ -38,7 +38,12 @@ export default function RolesIndex({
                     {roles.map((r) => (
                         <Card key={r.id}>
                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                <CardTitle className="text-base">{r.name}</CardTitle>
+                                <div className="flex items-center gap-2">
+                                    <CardTitle className="text-base">{r.name}</CardTitle>
+                                    <Badge variant={r.is_active !== false ? 'default' : 'outline'} className="text-[10px]">
+                                        {r.is_active !== false ? 'Official Active' : 'Archived'}
+                                    </Badge>
+                                </div>
                                 <Badge variant="secondary">{r.users_count} users</Badge>
                             </CardHeader>
                             <CardContent>

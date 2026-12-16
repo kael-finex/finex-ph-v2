@@ -40,6 +40,14 @@ class PipelineTransitionService
         return DB::transaction(function () use ($lead, $targetStage, $actor, $expectedVersionLock, $lostReason) {
             $locked = Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
 
+            if (
+                $actor->hasRole('User')
+                && ! $actor->hasAnyRole(['Client Relations Officer', 'Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
+                && (int) $locked->assigned_cro_id !== (int) $actor->id
+            ) {
+                throw new LogicException('User role may only transition Leads assigned to them.');
+            }
+
             if ($expectedVersionLock !== null && (int) $locked->version_lock !== $expectedVersionLock) {
                 throw new LogicException('Lead was modified by another user. Refresh and retry.');
             }
@@ -111,6 +119,14 @@ class PipelineTransitionService
 
         return DB::transaction(function () use ($lead, $actor) {
             $locked = Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
+
+            if (
+                $actor->hasRole('User')
+                && ! $actor->hasAnyRole(['Client Relations Officer', 'Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
+                && (int) $locked->assigned_cro_id !== (int) $actor->id
+            ) {
+                throw new LogicException('User role may only transition Leads assigned to them.');
+            }
 
             // Idempotent check: return existing converted opportunity if already converted
             if ($locked->converted_opportunity_id) {
@@ -229,6 +245,8 @@ class PipelineTransitionService
                 throw new LogicException('Disbursed opportunities cannot be marked as Lost.');
             }
 
+            $this->assertOpportunityStageRole($locked->opportunity_stage, $targetStage, $actor);
+
             $currentStageDef = PipelineStage::query()
                 ->where('pipeline_key', 'opportunities')
                 ->where('stage_key', $locked->opportunity_stage)
@@ -324,6 +342,50 @@ class PipelineTransitionService
 
         if ($missing > 0) {
             throw new LogicException("{$missing} mandatory Endorsement Pack requirement(s) must be collected or marked Not Applicable before advancing.");
+        }
+    }
+
+    private function assertOpportunityStageRole(string $currentStage, string $targetStage, User $actor): void
+    {
+        // Technical administrators cannot bypass business stage approvals
+        if ($actor->hasRole('Developer') && ! $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department'])) {
+            throw new LogicException('Developer technical role cannot perform operational Opportunity stage transitions.');
+        }
+
+        $isOfficialOppRole = $actor->hasAnyRole([
+            'Credit Assessment Department',
+            'Credit Investigator',
+            'Chief Executive Officer',
+            'Chief Operating Officer',
+            'Human Resources',
+        ]);
+
+        if (! $isOfficialOppRole) {
+            return;
+        }
+
+        if (in_array($currentStage, ['new', 'scheduled', 'ongoing'], true) && in_array($targetStage, ['scheduled', 'ongoing', 'for_approval'], true)) {
+            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator'])) {
+                throw new LogicException('Only CAD or Credit Investigator may transition For Schedule, Scheduled, or Gather complete documents.');
+            }
+        }
+
+        if ($currentStage === 'for_approval' && in_array($targetStage, ['contracted', 'ongoing', 'lost'], true)) {
+            if (! $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer'])) {
+                throw new LogicException('Only CEO or COO may decide For Approval transitions.');
+            }
+        }
+
+        if ($currentStage === 'contracted' && in_array($targetStage, ['awaiting_insurance', 'lost'], true)) {
+            if (! $actor->hasRole('Credit Assessment Department')) {
+                throw new LogicException('Only CAD may transition Processing Contract.');
+            }
+        }
+
+        if ($currentStage === 'awaiting_insurance' && in_array($targetStage, ['for_disbursement', 'lost'], true)) {
+            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources'])) {
+                throw new LogicException('Only CAD or HR may transition Processing Insurance.');
+            }
         }
     }
 }
