@@ -1,26 +1,31 @@
-import { Link } from '@inertiajs/react';
-import { ChevronDown, ChevronRight, Download, Eye, FileText, FolderOpen, Search, Upload } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Link, router } from '@inertiajs/react';
+import {
+    ChevronDown,
+    ChevronRight,
+    Download,
+    Eye,
+    FileText,
+    FolderOpen,
+    LayoutGrid,
+    List,
+    Search,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
+import { DocumentRequirementCard, type RequirementCardModel } from '@/components/documents/DocumentRequirementCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { usePermissions } from '@/hooks/use-permissions';
+import { formatStatusLabel } from '@/lib/format';
+
+const VIEW_STORAGE_KEY = 'finex.checklist.view';
 
 const PACK_GROUPS = [
     { key: 'endorsement', label: 'Endorsement Pack' },
     { key: 'completion', label: 'Completion Pack' },
     { key: 'industry_proposed', label: 'Industry-Specific Requirements (Draft)' },
 ] as const;
-
-function getRequirementBadge(status: string, isDraft: boolean): { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' } {
-    if (status === 'verified') return { label: 'Verified', variant: 'default' };
-    if (status === 'submitted' || status === 'received') return { label: 'For Review', variant: 'secondary' };
-    if (status === 'rejected') return { label: 'Rejected', variant: 'destructive' };
-    if (status === 'resubmission_required') return { label: 'Resubmission Required', variant: 'destructive' };
-    if (status === 'not_applicable') return { label: 'Not Applicable', variant: 'outline' };
-    if (isDraft) return { label: 'Draft', variant: 'outline' };
-    return { label: 'Missing', variant: 'destructive' };
-}
 
 export function OpportunityDocumentWorkspace({
     checklist,
@@ -33,6 +38,13 @@ export function OpportunityDocumentWorkspace({
     galleryItems: GalleryDocumentItem[];
     onOpenPreview: (documentId: number | null) => void;
 }) {
+    const { can } = usePermissions();
+    const canReview = can('documents.review') || can('loan-applications.update');
+
+    const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+        if (typeof window === 'undefined') return 'grid';
+        return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+    });
     const [search, setSearch] = useState('');
     const [packFilter, setPackFilter] = useState<string>('all');
     const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -41,6 +53,12 @@ export function OpportunityDocumentWorkspace({
         completion: true,
         industry_proposed: true,
     });
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(VIEW_STORAGE_KEY, viewMode);
+        }
+    }, [viewMode]);
 
     const overall = checklistGroupSummary?.overall ?? { collected: 0, verified: 0, total: 0, percent: 0, verified_percent: 0 };
 
@@ -66,6 +84,41 @@ export function OpportunityDocumentWorkspace({
         setExpandedGroups({ endorsement: open, completion: open, industry_proposed: open });
     };
 
+    const handleReviewDecision = (c: any, status: string, remarks?: string) => {
+        const decision = status === 'verified' ? 'verified' : status === 'rejected' ? 'rejected' : status === 'resubmission_required' ? 'resubmission_required' : status;
+        router.post(
+            `/lending/checklists/${c.id}/review`,
+            { status: decision, remarks: remarks ?? c.remarks ?? '' },
+            { preserveScroll: true },
+        );
+    };
+
+    const toCardModel = (c: any): RequirementCardModel => {
+        const latestFile = c.document?.versions?.[0];
+        const isDraft = c.catalog_item?.cad_review_status === 'provisional_draft';
+        return {
+            id: c.id,
+            code: c.catalog_item?.item_code ?? c.item_code ?? '',
+            title: c.catalog_item?.title ?? c.title ?? 'Requirement',
+            status: c.status,
+            isDraft,
+            isOptional: c.catalog_item?.requirement_level === 'optional' || c.catalog_item?.requirement_level === 'if_applicable',
+            remarks: c.remarks ?? null,
+            documentId: c.document?.id ?? null,
+            referenceNo: c.document?.reference_no ?? null,
+            originalFilename: latestFile?.original_filename ?? c.document?.reference_no ?? null,
+            mimeType: latestFile?.mime_type ?? null,
+            versionNo: c.document?.current_version_no ?? latestFile?.version_no ?? null,
+            attachmentCount: c.document?.versions?.length ?? (c.document ? 1 : 0),
+            uploadedAt: latestFile?.created_at ?? c.document?.updated_at ?? null,
+            uploaderName: latestFile?.uploader?.name ?? null,
+            scanStatus: latestFile?.scan_status ?? null,
+            downloadUrl: c.document ? `/workflows/documents/${c.document.id}/download` : null,
+            fileExplorerUrl: c.document?.reference_no ? `/files?search=${encodeURIComponent(c.document.reference_no)}` : '/files',
+            previewTestId: c.document ? `preview-opp-checklist-${c.id}` : undefined,
+        };
+    };
+
     return (
         <div className="space-y-4" data-testid="opportunity-requirements-tab">
             {/* Top Summary Header */}
@@ -80,9 +133,9 @@ export function OpportunityDocumentWorkspace({
                             <Eye className="h-3.5 w-3.5" /> Open Gallery ({galleryItems.length})
                         </Button>
                     )}
-                    <Link href="/workflows/documents">
+                    <Link href="/files">
                         <Button type="button" size="sm" variant="outline" className="gap-1.5">
-                            <FolderOpen className="h-3.5 w-3.5" /> Document Vault
+                            <FolderOpen className="h-3.5 w-3.5" /> File Explorer
                         </Button>
                     </Link>
                 </div>
@@ -101,15 +154,15 @@ export function OpportunityDocumentWorkspace({
                     <p className="text-xs text-muted-foreground">Verified</p>
                     <p className="mt-1 text-2xl font-bold tabular-nums">{overall.verified} / {overall.total}</p>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${overall.verified_percent}%` }} />
+                        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${overall.verified_percent}%` }} />
                     </div>
                 </div>
             </div>
 
-            {/* Search & Filter Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative w-56">
+            {/* Sticky Search, Filter & View Switcher Toolbar */}
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 backdrop-blur-xs">
+                <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-2">
+                    <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
                         <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                         <Input
                             value={search}
@@ -135,6 +188,28 @@ export function OpportunityDocumentWorkspace({
                 <div className="flex items-center gap-1.5">
                     <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => toggleAll(true)}>Expand All</Button>
                     <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => toggleAll(false)}>Collapse All</Button>
+                    <div className="flex items-center rounded-lg border border-border p-0.5">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                            className="h-6 px-2"
+                            aria-label="Grid view"
+                            onClick={() => setViewMode('grid')}
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                            className="h-6 px-2"
+                            aria-label="List view"
+                            onClick={() => setViewMode('list')}
+                        >
+                            <List className="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
                 </div>
             </div>
 
@@ -142,99 +217,102 @@ export function OpportunityDocumentWorkspace({
             <div className="space-y-3">
                 {PACK_GROUPS.map((group) => {
                     const items = filteredChecklist.filter((c) => (c.catalog_item?.pack_group ?? c.pack_group ?? 'completion') === group.key);
+                    if (packFilter !== 'all' && packFilter !== group.key) return null;
+
                     const summary = checklistGroupSummary?.[group.key] ?? { collected: 0, total: items.length };
                     const isOpen = expandedGroups[group.key] ?? true;
+                    const verifiedCount = items.filter((i) => i.status === 'verified').length;
+                    const missingCount = items.filter((i) => ['pending', 'missing', 'rejected'].includes(i.status)).length;
+                    const packPct = summary.total > 0 ? Math.round((summary.collected / summary.total) * 100) : 0;
 
                     return (
                         <div key={group.key} className="overflow-hidden rounded-xl border border-border bg-card">
                             <button
                                 type="button"
                                 onClick={() => setExpandedGroups((p) => ({ ...p, [group.key]: !isOpen }))}
-                                className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-semibold hover:bg-muted/40"
+                                className="flex w-full flex-wrap items-center justify-between gap-2 bg-muted/40 px-4 py-3 text-left text-sm font-semibold hover:bg-muted/60"
                             >
-                                <span className="flex items-center gap-2">
+                                <span className="flex items-center gap-2 text-xs tracking-wide uppercase">
                                     {isOpen ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
                                     <span>{group.label}</span>
                                 </span>
-                                <span className="font-mono text-xs font-medium text-muted-foreground">
-                                    {summary.collected} / {summary.total}
-                                </span>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] font-normal">
+                                    <Badge variant="secondary" className="text-[10px]">
+                                        {items.length} total
+                                    </Badge>
+                                    <span className="text-muted-foreground">
+                                        {summary.collected} collected • {verifiedCount} verified • {missingCount} missing
+                                    </span>
+                                    <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-muted sm:block">
+                                        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${packPct}%` }} />
+                                    </div>
+                                </div>
                             </button>
 
                             {isOpen && (
-                                <div className="divide-y divide-border border-t border-border">
-                                    {items.length === 0 ? (
-                                        <p className="px-4 py-3 text-xs text-muted-foreground">No matching requirements in this pack.</p>
-                                    ) : (
-                                        items.map((c) => {
-                                            const isDraft = c.catalog_item?.cad_review_status === 'provisional_draft';
-                                            const badge = getRequirementBadge(c.status, isDraft);
-                                            const latestFile = c.document?.versions?.[0];
-
-                                            return (
-                                                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-muted/20">
-                                                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                                                        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                                                        <div className="min-w-0">
-                                                            <p className="truncate font-medium text-foreground">
-                                                                <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">
-                                                                    {c.catalog_item?.item_code ?? c.item_code}
-                                                                </span>
-                                                                {c.catalog_item?.title ?? c.title}
-                                                            </p>
-                                                            {c.document ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => onOpenPreview(c.document.id)}
-                                                                    className="mt-0.5 text-[11px] text-primary hover:underline"
-                                                                >
-                                                                    View attachment ({latestFile?.original_filename ?? c.document.reference_no})
-                                                                </button>
-                                                            ) : (
-                                                                <p className="mt-0.5 text-[11px] text-muted-foreground">No attachment</p>
-                                                            )}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex items-center gap-2">
-                                                        <Badge variant={badge.variant} className="text-[10px]">
-                                                            {badge.label}
-                                                        </Badge>
-                                                        {c.document ? (
-                                                            <>
-                                                                <Button
-                                                                    type="button"
-                                                                    size="icon"
-                                                                    variant="ghost"
-                                                                    className="h-7 w-7"
-                                                                    aria-label="Preview document"
-                                                                    onClick={() => onOpenPreview(c.document.id)}
-                                                                >
-                                                                    <Eye className="h-3.5 w-3.5" />
-                                                                </Button>
-                                                                <a
-                                                                    href={`/workflows/documents/${c.document.id}/download`}
-                                                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                    aria-label="Download document"
-                                                                >
-                                                                    <Download className="h-3.5 w-3.5" />
-                                                                </a>
-                                                            </>
-                                                        ) : (
-                                                            <Link
-                                                                href="/workflows/documents"
-                                                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                aria-label="Upload document"
-                                                            >
-                                                                <Upload className="h-3.5 w-3.5" />
-                                                            </Link>
-                                                        )}
+                                items.length === 0 ? (
+                                    <p className="px-4 py-3 text-xs text-muted-foreground">No matching requirements in this pack.</p>
+                                ) : viewMode === 'grid' ? (
+                                    <div className="@container border-t border-border p-3 sm:p-4">
+                                        <div className="grid grid-cols-1 gap-3 @[560px]:grid-cols-2 @[840px]:grid-cols-3">
+                                            {items.map((c) => (
+                                                <DocumentRequirementCard
+                                                    key={c.id}
+                                                    item={toCardModel(c)}
+                                                    canUpload={false}
+                                                    canReview={canReview}
+                                                    onPreview={() => c.document && onOpenPreview(c.document.id)}
+                                                    onSaveRemarks={canReview ? (r) => handleReviewDecision(c, c.status, r) : undefined}
+                                                    onReviewStatus={(st, rem) => handleReviewDecision(c, st, rem)}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="divide-y divide-border border-t border-border">
+                                        {items.map((c) => (
+                                            <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs hover:bg-muted/20">
+                                                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                                                    <div className="min-w-0">
+                                                        <p className="truncate font-medium text-foreground">
+                                                            <span className="mr-1.5 font-mono text-[11px] text-primary">
+                                                                {c.catalog_item?.item_code ?? c.item_code}
+                                                            </span>
+                                                            {c.catalog_item?.title ?? c.title}
+                                                        </p>
                                                     </div>
                                                 </div>
-                                            );
-                                        })
-                                    )}
-                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <Badge variant={c.status === 'verified' ? 'default' : 'secondary'} className="text-[10px]">
+                                                        {formatStatusLabel(c.status)}
+                                                    </Badge>
+                                                    {c.document && (
+                                                        <>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-7 gap-1 px-2 text-[11px]"
+                                                                onClick={() => onOpenPreview(c.document.id)}
+                                                            >
+                                                                <Eye className="h-3 w-3" />
+                                                                Preview
+                                                            </Button>
+                                                            <a
+                                                                href={`/workflows/documents/${c.document.id}/download`}
+                                                                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2 text-[11px] font-medium hover:bg-muted"
+                                                            >
+                                                                <Download className="h-3 w-3" />
+                                                                Download
+                                                            </a>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )
                             )}
                         </div>
                     );
