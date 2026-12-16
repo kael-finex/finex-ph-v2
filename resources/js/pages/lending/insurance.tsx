@@ -129,11 +129,20 @@ export default function LendingInsuranceWorkspace({
                                         </div>
                                         <div>
                                             <span className="text-muted-foreground">Effective: </span>
-                                            <span className="font-medium">{rec?.effective_date ?? '—'}</span>
+                                            <span className="font-medium">
+                                                {rec?.effective_date ? String(rec.effective_date).slice(0, 10) : '—'}
+                                            </span>
                                         </div>
                                         <div>
                                             <span className="text-muted-foreground">Expiry: </span>
-                                            <span className="font-medium">{rec?.expiry_date ?? '—'}</span>
+                                            <span className="font-medium">
+                                                {rec?.expiry_date
+                                                    ? new Date(rec.expiry_date).toLocaleDateString('en-PH', {
+                                                          dateStyle: 'medium',
+                                                          timeZone: 'Asia/Manila',
+                                                      })
+                                                    : '—'}
+                                            </span>
                                         </div>
                                     </div>
 

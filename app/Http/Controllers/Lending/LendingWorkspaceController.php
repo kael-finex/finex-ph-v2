@@ -28,7 +28,7 @@ class LendingWorkspaceController extends Controller
                 'primaryClient:id,client_code,display_name',
                 'assignedCad:id,name',
                 'documentation',
-                'creditMemos:id,loan_application_id,recommended_amount,recommended_term_months,status',
+                'creditMemos:id,loan_application_id,recommended_amount,recommended_tenor_months,status',
                 'documents' => fn ($q) => $q->with(['versions.uploader:id,name', 'documentType:id,code,name,category'])->latest('updated_at'),
             ]);
 
