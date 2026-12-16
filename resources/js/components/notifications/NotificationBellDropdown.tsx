@@ -1,16 +1,23 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
+    Banknote,
     Bell,
+    Briefcase,
     CheckCheck,
     CheckCircle2,
     ClipboardList,
+    FileText,
+    GitBranch,
+    Landmark,
     Loader2,
     MessageSquare,
     RefreshCw,
+    SearchCheck,
+    ShieldAlert,
+    ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 export interface NotificationFeedItem {
@@ -41,36 +48,101 @@ function getCsrfToken(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
-function CategoryIcon({ category }: { category: NotificationFeedItem['category'] }) {
+export function NotificationItemIcon({
+    category,
+    badge,
+}: {
+    category: NotificationFeedItem['category'];
+    badge?: string | null;
+}) {
+    const b = (badge ?? '').toLowerCase();
+
+    if (b === 'opportunity') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                <GitBranch className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'lead') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400">
+                <Briefcase className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'accounting' || b === 'receivable' || b === 'payable') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-500/12 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                <Landmark className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'investigation') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-teal-500/12 text-teal-600 dark:bg-teal-500/20 dark:text-teal-400">
+                <SearchCheck className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'contract' || b === 'document') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-500/12 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                <FileText className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'insurance') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                <ShieldCheck className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'disbursement') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                <Banknote className="size-[18px]" />
+            </span>
+        );
+    }
+    if (b === 'security') {
+        return (
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-rose-500/12 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
+                <ShieldAlert className="size-[18px]" />
+            </span>
+        );
+    }
+
     switch (category) {
         case 'message':
             return (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-400">
-                    <MessageSquare className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-500/12 text-violet-600 dark:bg-violet-500/20 dark:text-violet-400">
+                    <MessageSquare className="size-[18px]" />
                 </span>
             );
         case 'approval':
             return (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                    <CheckCircle2 className="size-[18px]" />
                 </span>
             );
         case 'task':
             return (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                    <ClipboardList className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-500/12 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
+                    <ClipboardList className="size-[18px]" />
                 </span>
             );
         case 'system':
             return (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                    <Bell className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary">
+                    <Bell className="size-[18px]" />
                 </span>
             );
         default:
             return (
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                    <Activity className="size-4" />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-500/12 text-sky-600 dark:bg-sky-500/20 dark:text-sky-400">
+                    <Activity className="size-[18px]" />
                 </span>
             );
     }
@@ -178,6 +250,9 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
         return items;
     }, [items, tab]);
 
+    const unreadItems = useMemo(() => filteredItems.filter((i) => i.is_unread), [filteredItems]);
+    const earlierItems = useMemo(() => filteredItems.filter((i) => !i.is_unread), [filteredItems]);
+
     const handleMarkAllRead = async () => {
         const res = await fetch('/notifications/read-all', {
             method: 'POST',
@@ -216,6 +291,53 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
         router.visit(item.href);
     };
 
+    const renderRow = (item: NotificationFeedItem) => (
+        <button
+            key={item.id}
+            type="button"
+            onClick={() => void handleItemClick(item)}
+            className={`group flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                item.is_unread ? 'bg-primary/[0.06] hover:bg-primary/[0.11]' : 'hover:bg-muted/60'
+            }`}
+        >
+            <NotificationItemIcon category={item.category} badge={item.badge} />
+            <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                    <p className="line-clamp-1 text-[13px] font-semibold leading-snug text-foreground group-hover:text-primary">
+                        {item.title}
+                    </p>
+                    {item.badge && (
+                        <span className="shrink-0 rounded-md bg-muted/80 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {item.badge}
+                        </span>
+                    )}
+                </div>
+                {item.body && (
+                    <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {item.body}
+                    </p>
+                )}
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className={item.is_unread ? 'font-semibold text-primary' : 'font-medium'}>
+                        {item.time_ago}
+                    </span>
+                    {item.actor_name && (
+                        <>
+                            <span>·</span>
+                            <span className="truncate">{item.actor_name}</span>
+                        </>
+                    )}
+                </div>
+            </div>
+            {item.is_unread && (
+                <span
+                    aria-label="Unread"
+                    className="mt-2.5 size-2.5 shrink-0 rounded-full bg-primary shadow-xs"
+                />
+            )}
+        </button>
+    );
+
     return (
         <div ref={containerRef} className="relative">
             <button
@@ -242,16 +364,16 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                     role="dialog"
                     aria-label="Notifications"
                     data-testid="notifications-dropdown"
-                    className="fixed inset-x-3 top-16 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[420px]"
+                    className="fixed inset-x-3 top-16 z-50 flex max-h-[82dvh] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-card-foreground shadow-2xl ring-1 ring-black/5 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-[430px] dark:ring-white/10"
                 >
                     {/* Header */}
-                    <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+                    <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5">
                         <div className="flex items-center gap-2">
-                            <h2 className="text-base font-semibold tracking-tight">Notifications</h2>
+                            <h2 className="text-lg font-bold tracking-tight">Notifications</h2>
                             {unreadCount > 0 && (
-                                <Badge variant="secondary" className="text-[11px] tabular-nums">
+                                <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
                                     {unreadCount} new
-                                </Badge>
+                                </span>
                             )}
                         </div>
                         <div className="flex items-center gap-1">
@@ -259,7 +381,7 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-7 gap-1 px-2 text-xs text-primary hover:text-primary"
+                                className="h-7 gap-1 rounded-lg px-2 text-xs font-medium text-primary hover:bg-primary/10 hover:text-primary"
                                 onClick={handleMarkAllRead}
                                 disabled={unreadCount === 0}
                             >
@@ -271,7 +393,7 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                                 variant="ghost"
                                 size="icon"
                                 aria-label="Refresh notifications"
-                                className="size-7"
+                                className="size-7 rounded-lg"
                                 onClick={() => void fetchFeed()}
                                 disabled={loading}
                             >
@@ -280,8 +402,8 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                         </div>
                     </div>
 
-                    {/* Facebook-style filter pills */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto border-b border-border bg-muted/20 px-3 py-2">
+                    {/* Facebook-style filter pills (wraps cleanly without horizontal scrollbar) */}
+                    <div className="flex flex-wrap items-center gap-1.5 border-b border-border/70 px-4 pb-3">
                         {(
                             [
                                 ['all', 'All'],
@@ -295,10 +417,10 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                                 key={key}
                                 type="button"
                                 onClick={() => setTab(key)}
-                                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium transition ${
+                                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                                     tab === key
                                         ? 'bg-primary text-primary-foreground shadow-xs'
-                                        : 'bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                                        : 'bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground'
                                 }`}
                             >
                                 {label}
@@ -307,70 +429,53 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                     </div>
 
                     {/* Feed */}
-                    <div className="flex-1 divide-y divide-border/60 overflow-y-auto">
+                    <div className="flex-1 space-y-1 overflow-y-auto p-2">
                         {loading && items.length === 0 ? (
-                            <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted-foreground">
-                                <Loader2 className="size-4 animate-spin" />
+                            <div className="flex items-center justify-center gap-2 py-14 text-xs text-muted-foreground">
+                                <Loader2 className="size-4 animate-spin text-primary" />
                                 Loading notifications...
                             </div>
                         ) : filteredItems.length === 0 ? (
-                            <div className="px-4 py-12 text-center text-xs text-muted-foreground">
-                                No notifications in this view for your role.
+                            <div className="flex flex-col items-center justify-center gap-2 px-4 py-14 text-center">
+                                <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                                    <Bell className="size-5" />
+                                </span>
+                                <p className="text-xs font-medium text-muted-foreground">
+                                    No notifications in this view for your role.
+                                </p>
                             </div>
                         ) : (
-                            filteredItems.map((item) => (
-                                <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() => void handleItemClick(item)}
-                                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-muted/50 ${
-                                        item.is_unread ? 'bg-primary/5' : ''
-                                    }`}
-                                >
-                                    <CategoryIcon category={item.category} />
-                                    <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <p className="truncate text-xs font-semibold text-foreground">
-                                                {item.title}
-                                            </p>
-                                            {item.badge && (
-                                                <Badge variant="outline" className="shrink-0 text-[10px]">
-                                                    {item.badge}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        {item.body && (
-                                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                                                {item.body}
-                                            </p>
+                            <>
+                                {unreadItems.length > 0 && (
+                                    <div className="space-y-0.5">
+                                        {earlierItems.length > 0 && (
+                                            <div className="px-3 pt-1 pb-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                                New
+                                            </div>
                                         )}
-                                        <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                                            <span className="font-medium text-primary">{item.time_ago}</span>
-                                            {item.actor_name && (
-                                                <>
-                                                    <span>•</span>
-                                                    <span className="truncate">{item.actor_name}</span>
-                                                </>
-                                            )}
-                                        </div>
+                                        {unreadItems.map(renderRow)}
                                     </div>
-                                    {item.is_unread && (
-                                        <span
-                                            aria-label="Unread"
-                                            className="mt-2 size-2 shrink-0 rounded-full bg-primary"
-                                        />
-                                    )}
-                                </button>
-                            ))
+                                )}
+                                {earlierItems.length > 0 && (
+                                    <div className="space-y-0.5">
+                                        {unreadItems.length > 0 && (
+                                            <div className="px-3 pt-2 pb-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                                Earlier
+                                            </div>
+                                        )}
+                                        {earlierItems.map(renderRow)}
+                                    </div>
+                                )}
+                            </>
                         )}
                     </div>
 
                     {/* Footer */}
-                    <div className="border-t border-border bg-muted/20 px-4 py-2 text-center">
+                    <div className="border-t border-border/70 bg-muted/20 px-4 py-2.5 text-center">
                         <Link
                             href="/notifications"
                             onClick={() => setOpen(false)}
-                            className="text-xs font-medium text-primary hover:underline"
+                            className="text-xs font-semibold text-primary hover:underline"
                         >
                             See all notifications
                         </Link>
