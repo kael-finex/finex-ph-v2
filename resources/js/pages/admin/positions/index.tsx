@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -10,7 +11,7 @@ export default function PositionsIndex({
     positions,
     departments,
 }: {
-    positions: { data: Array<{ id: number; code: string; title: string; is_active: boolean; department?: { name: string } }> };
+    positions: { data: Array<{ id: number; code: string; title: string; is_active: boolean; department?: { name: string } }> } & LaravelPaginationMeta;
     departments: Array<{ id: number; code: string; name: string }>;
 }) {
     const { can } = usePermissions();
@@ -30,13 +31,13 @@ export default function PositionsIndex({
             <Head title="Positions" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {can('positions.manage') && (
-                    <Card>
+                    <Card className="print:hidden">
                         <CardHeader><CardTitle className="text-base">Add Position</CardTitle></CardHeader>
                         <CardContent>
                             <form onSubmit={submit} className="grid gap-3 sm:grid-cols-4">
                                 <div>
                                     <Label>Department</Label>
-                                    <select className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={data.department_id} onChange={(e) => setData('department_id', Number(e.target.value))}>
+                                    <select className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm" value={data.department_id} onChange={(e) => setData('department_id', Number(e.target.value))}>
                                         {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                                     </select>
                                 </div>
@@ -51,19 +52,20 @@ export default function PositionsIndex({
                 <Card>
                     <CardHeader><CardTitle>Positions</CardTitle></CardHeader>
                     <CardContent>
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b text-muted-foreground"><th className="py-2">Code</th><th>Title</th><th>Department</th><th>Status</th></tr></thead>
-                            <tbody>
-                                {positions.data.map((p) => (
-                                    <tr key={p.id} className="border-b last:border-0">
-                                        <td className="py-2 font-mono text-xs">{p.code}</td>
-                                        <td className="font-medium">{p.title}</td>
-                                        <td>{p.department?.name ?? '—'}</td>
-                                        <td><Badge variant={p.is_active ? 'default' : 'secondary'}>{p.is_active ? 'Active' : 'Inactive'}</Badge></td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                        <DataTable
+                            title="Positions"
+                            data={positions.data}
+                            rowKey={(p) => p.id}
+                            pagination={positions}
+                            searchPlaceholder="Search positions..."
+                            searchValue={(p) => `${p.code} ${p.title} ${p.department?.name ?? ''}`}
+                            columns={[
+                                { key: 'code', header: 'Code', sortable: true, sortValue: (p) => p.code, render: (p) => <span className="font-mono text-xs">{p.code}</span> },
+                                { key: 'title', header: 'Title', sortable: true, sortValue: (p) => p.title, render: (p) => <span className="font-medium">{p.title}</span> },
+                                { key: 'department', header: 'Department', sortable: true, sortValue: (p) => p.department?.name ?? '', render: (p) => p.department?.name ?? '—' },
+                                { key: 'status', header: 'Status', render: (p) => <Badge variant={p.is_active ? 'default' : 'secondary'}>{p.is_active ? 'Active' : 'Inactive'}</Badge> },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>

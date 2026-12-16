@@ -3,6 +3,7 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatPhp } from '@/lib/format';
@@ -59,39 +60,82 @@ export default function LoanServicingShow({ account, canRecordPayment }: { accou
                 </Card>
             )}
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-base">Repayment Schedule</CardTitle>
-                </CardHeader>
-                <CardContent className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                        <thead className="border-b text-muted-foreground">
-                            <tr>
-                                <th className="py-2">#</th>
-                                <th>Due Date</th>
-                                <th>Principal</th>
-                                <th>Interest</th>
-                                <th>Total Due</th>
-                                <th>Paid (P+I)</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                            {(account.installments ?? []).map((inst: any) => (
-                                <tr key={inst.id}>
-                                    <td className="py-2 tabular-nums">{inst.installment_no}</td>
-                                    <td>{inst.due_date?.slice(0, 10)}</td>
-                                    <td className="tabular-nums">{formatPhp(inst.principal_due)}</td>
-                                    <td className="tabular-nums">{formatPhp(inst.interest_due)}</td>
-                                    <td className="font-medium tabular-nums">{formatPhp(inst.total_due)}</td>
-                                    <td className="tabular-nums">{formatPhp(Number(inst.principal_paid) + Number(inst.interest_paid))}</td>
-                                    <td><Badge variant="outline">{inst.status}</Badge></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </CardContent>
-            </Card>
+            <DataTable
+                title="Repayment Schedule"
+                data={account.installments ?? []}
+                rowKey={(inst: any) => inst.id}
+                searchPlaceholder="Search installment #, date, or status..."
+                searchValue={(inst: any) => `${inst.installment_no} ${inst.due_date ?? ''} ${inst.status ?? ''}`}
+                filters={[
+                    {
+                        key: 'status',
+                        label: 'Status',
+                        options: Array.from(new Set((account.installments ?? []).map((i: any) => i.status).filter(Boolean))).map((s) => ({
+                            value: String(s),
+                            label: String(s),
+                        })),
+                        match: (i: any, val) => i.status === val,
+                    } satisfies DataTableFilterDef<any>,
+                ]}
+                columns={[
+                    {
+                        key: 'installment_no',
+                        header: '#',
+                        sortable: true,
+                        sortValue: (inst: any) => Number(inst.installment_no),
+                        render: (inst: any) => <span className="tabular-nums">{inst.installment_no}</span>,
+                    },
+                    {
+                        key: 'due_date',
+                        header: 'Due Date',
+                        sortable: true,
+                        sortValue: (inst: any) => inst.due_date ?? '',
+                        render: (inst: any) => inst.due_date?.slice(0, 10) ?? '—',
+                    },
+                    {
+                        key: 'principal_due',
+                        header: 'Principal',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (inst: any) => Number(inst.principal_due),
+                        render: (inst: any) => <span className="tabular-nums">{formatPhp(inst.principal_due)}</span>,
+                    },
+                    {
+                        key: 'interest_due',
+                        header: 'Interest',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (inst: any) => Number(inst.interest_due),
+                        render: (inst: any) => <span className="tabular-nums">{formatPhp(inst.interest_due)}</span>,
+                    },
+                    {
+                        key: 'total_due',
+                        header: 'Total Due',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (inst: any) => Number(inst.total_due),
+                        render: (inst: any) => <span className="font-medium tabular-nums">{formatPhp(inst.total_due)}</span>,
+                    },
+                    {
+                        key: 'paid',
+                        header: 'Paid (P+I)',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (inst: any) => Number(inst.principal_paid) + Number(inst.interest_paid),
+                        render: (inst: any) => (
+                            <span className="tabular-nums">{formatPhp(Number(inst.principal_paid) + Number(inst.interest_paid))}</span>
+                        ),
+                    },
+                    {
+                        key: 'status',
+                        header: 'Status',
+                        sortable: true,
+                        sortValue: (inst: any) => inst.status ?? '',
+                        render: (inst: any) => <Badge variant="outline">{inst.status}</Badge>,
+                    },
+                ] satisfies DataTableColumn<any>[]}
+                printable
+            />
         </PageContainer>
     );
 }

@@ -2,13 +2,14 @@ import { Head, Link, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 
 export default function TasksIndex({
     tasks,
     counts,
     scope,
 }: {
-    tasks: { data: any[] };
+    tasks: { data: any[] } & LaravelPaginationMeta;
     counts: { my: number; department: number; overdue: number };
     scope: string;
 }) {
@@ -23,7 +24,7 @@ export default function TasksIndex({
         <>
             <Head title="My Work — Tasks" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 print:hidden">
                     {scopes.map((s) => (
                         <Button key={s.key} size="sm" variant={scope === s.key ? 'default' : 'outline'} onClick={() => router.get('/workflows/tasks', { scope: s.key })}>
                             {s.label}
@@ -33,24 +34,41 @@ export default function TasksIndex({
                 <Card>
                     <CardHeader><CardTitle className="text-base">Task Inbox</CardTitle></CardHeader>
                     <CardContent>
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b text-muted-foreground"><th className="py-2">Ref</th><th>Title</th><th>Workflow</th><th>Status</th><th></th></tr></thead>
-                            <tbody>
-                                {tasks.data.map((t) => (
-                                    <tr key={t.id} className="border-b last:border-0">
-                                        <td className="py-2 font-mono text-xs">{t.reference_no}</td>
-                                        <td className="font-medium">{t.title}</td>
-                                        <td className="text-xs"><Link href={`/workflows/instances/${t.workflow_instance_id}`} className="underline">{t.instance?.reference_no}</Link></td>
-                                        <td><Badge variant="outline">{t.status}</Badge></td>
-                                        <td className="text-right">
-                                            {t.status !== 'completed' && (
-                                                <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/tasks/${t.id}/complete`)}>Complete</Button>
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                        <DataTable
+                            title="Task Inbox"
+                            data={tasks.data}
+                            rowKey={(t) => t.id}
+                            pagination={tasks}
+                            searchPlaceholder="Search tasks..."
+                            searchValue={(t) => `${t.reference_no} ${t.title} ${t.instance?.reference_no ?? ''}`}
+                            filters={[
+                                {
+                                    key: 'status',
+                                    label: 'Statuses',
+                                    options: [
+                                        { value: 'pending', label: 'Pending' },
+                                        { value: 'in_progress', label: 'In Progress' },
+                                        { value: 'completed', label: 'Completed' },
+                                    ],
+                                    match: (t, v) => t.status === v,
+                                },
+                            ]}
+                            columns={[
+                                { key: 'ref', header: 'Ref', sortable: true, sortValue: (t) => t.reference_no, render: (t) => <span className="font-mono text-xs">{t.reference_no}</span> },
+                                { key: 'title', header: 'Title', sortable: true, sortValue: (t) => t.title, render: (t) => <span className="font-medium">{t.title}</span> },
+                                { key: 'workflow', header: 'Workflow', render: (t) => <Link href={`/workflows/instances/${t.workflow_instance_id}`} className="text-xs text-primary underline">{t.instance?.reference_no ?? '—'}</Link> },
+                                { key: 'status', header: 'Status', render: (t) => <Badge variant="outline">{t.status}</Badge> },
+                                {
+                                    key: 'actions',
+                                    header: 'Actions',
+                                    align: 'right',
+                                    className: 'print:hidden',
+                                    render: (t) => t.status !== 'completed' ? (
+                                        <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/tasks/${t.id}/complete`)}>Complete</Button>
+                                    ) : null,
+                                },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>

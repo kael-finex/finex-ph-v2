@@ -6,6 +6,7 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
@@ -71,7 +72,7 @@ export default function OpportunitiesIndex({
     filters,
     preferredView,
 }: {
-    opportunities: { data: OpportunityRow[]; total: number };
+    opportunities: { data: OpportunityRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
     filters: { search: string; outcome: string };
     preferredView: string;
@@ -284,38 +285,71 @@ export default function OpportunitiesIndex({
             {view === 'kanban' ? (
                 <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
             ) : (
-                <Card>
-                    <CardContent className="overflow-x-auto p-0">
-                        <table className="w-full text-left text-sm">
-                            <thead>
-                                <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
-                                    <th className="px-3 py-2.5">Opportunity #</th>
-                                    <th className="px-3 py-2.5">Client</th>
-                                    <th className="px-3 py-2.5">Stage</th>
-                                    <th className="px-3 py-2.5">Workflow Step</th>
-                                    <th className="px-3 py-2.5">Requested Amount</th>
-                                    <th className="px-3 py-2.5">Department</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {opportunities.data.map((opp) => (
-                                    <tr key={opp.id} className="border-b last:border-0 hover:bg-muted/30">
-                                        <td className="px-3 py-2.5 font-mono text-xs">
-                                            <Link href={`/opportunities/${opp.id}`} className="font-semibold text-primary hover:underline">
-                                                {opp.application_no}
-                                            </Link>
-                                        </td>
-                                        <td className="px-3 py-2.5">{opp.primary_client?.display_name ?? '—'}</td>
-                                        <td className="px-3 py-2.5"><Badge variant="outline">{opp.opportunity_stage}</Badge></td>
-                                        <td className="px-3 py-2.5 font-mono text-xs">{opp.current_phase_code} / {opp.current_step_code}</td>
-                                        <td className="px-3 py-2.5 font-mono tabular-nums">{formatPhp(opp.requested_amount)}</td>
-                                        <td className="px-3 py-2.5 text-xs">{opp.assigned_department?.name ?? '—'}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </CardContent>
-                </Card>
+                <DataTable
+                    title="Opportunities"
+                    data={opportunities.data}
+                    rowKey={(opp) => opp.id}
+                    pagination={opportunities}
+                    searchPlaceholder="Filter opportunities..."
+                    searchValue={(o) => `${o.application_no} ${o.primary_client?.display_name ?? ''} ${o.assigned_department?.name ?? ''}`}
+                    filters={[
+                        {
+                            key: 'stage',
+                            label: 'Stages',
+                            options: stages.map((s) => ({ value: s.stage_key, label: s.label })),
+                            match: (o, v) => o.opportunity_stage === v,
+                        },
+                    ]}
+                    columns={[
+                        {
+                            key: 'application_no',
+                            header: 'Opportunity #',
+                            sortable: true,
+                            sortValue: (o) => o.application_no,
+                            render: (opp) => (
+                                <Link href={`/opportunities/${opp.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">
+                                    {opp.application_no}
+                                </Link>
+                            ),
+                        },
+                        {
+                            key: 'client',
+                            header: 'Client',
+                            sortable: true,
+                            sortValue: (o) => o.primary_client?.display_name ?? '',
+                            render: (opp) => <span className="font-medium">{opp.primary_client?.display_name ?? '—'}</span>,
+                        },
+                        {
+                            key: 'stage',
+                            header: 'Stage',
+                            sortable: true,
+                            sortValue: (o) => o.opportunity_stage,
+                            render: (opp) => (
+                                <Badge variant="outline">
+                                    {stages.find((s) => s.stage_key === opp.opportunity_stage)?.label ?? opp.opportunity_stage}
+                                </Badge>
+                            ),
+                        },
+                        {
+                            key: 'step',
+                            header: 'Workflow Step',
+                            render: (opp) => <span className="font-mono text-xs">{opp.current_phase_code} / {opp.current_step_code}</span>,
+                        },
+                        {
+                            key: 'requested_amount',
+                            header: 'Requested Amount',
+                            align: 'right',
+                            sortable: true,
+                            sortValue: (o) => Number(o.requested_amount ?? 0),
+                            render: (opp) => <span className="font-mono tabular-nums">{formatPhp(opp.requested_amount)}</span>,
+                        },
+                        {
+                            key: 'department',
+                            header: 'Department',
+                            render: (opp) => <span className="text-xs">{opp.assigned_department?.name ?? '—'}</span>,
+                        },
+                    ]}
+                />
             )}
 
             <Dialog open={!!lostModal} onOpenChange={(o) => !o && setLostModal(null)}>

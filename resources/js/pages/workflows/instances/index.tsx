@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -184,25 +185,69 @@ export default function WorkflowInstancesIndex({
                 {view === 'kanban' ? (
                     <KanbanBoard columns={columns} cards={cards} onCardMove={handleCardMove} />
                 ) : (
-                    <Card>
-                        <CardHeader><CardTitle className="text-base">Workflow Instances</CardTitle></CardHeader>
-                        <CardContent>
-                            <table className="w-full text-left text-sm">
-                                <thead><tr className="border-b text-muted-foreground"><th className="py-2">Ref</th><th>Title</th><th>Current Step</th><th>Status</th><th></th></tr></thead>
-                                <tbody>
-                                    {instances.data.map((i) => (
-                                        <tr key={i.id} className="border-b last:border-0">
-                                            <td className="py-2 font-mono text-xs">{i.reference_no}</td>
-                                            <td className="font-medium">{i.title}</td>
-                                            <td className="text-xs">{i.current_step?.step_code} — {i.current_step?.title}</td>
-                                            <td><Badge variant="outline">{i.status}</Badge></td>
-                                            <td className="text-right"><Button asChild size="sm" variant="ghost"><Link href={`/workflows/instances/${i.id}`}>Open</Link></Button></td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </CardContent>
-                    </Card>
+                    <DataTable
+                        title="Workflow Instances"
+                        data={instances.data}
+                        rowKey={(i) => i.id}
+                        searchPlaceholder="Search ref, title, or step..."
+                        searchValue={(i) => `${i.reference_no ?? ''} ${i.title ?? ''} ${i.current_step?.step_code ?? ''} ${i.current_step?.title ?? ''} ${i.status ?? ''}`}
+                        filters={[
+                            {
+                                key: 'status',
+                                label: 'Status',
+                                options: Array.from(new Set(instances.data.map((i) => i.status).filter(Boolean))).map((s) => ({
+                                    value: String(s),
+                                    label: String(s),
+                                })),
+                                match: (i, val) => i.status === val,
+                            } satisfies DataTableFilterDef<any>,
+                        ]}
+                        columns={[
+                            {
+                                key: 'reference_no',
+                                header: 'Ref',
+                                sortable: true,
+                                sortValue: (i) => i.reference_no ?? '',
+                                render: (i) => <span className="font-mono text-xs">{i.reference_no}</span>,
+                            },
+                            {
+                                key: 'title',
+                                header: 'Title',
+                                sortable: true,
+                                sortValue: (i) => i.title ?? '',
+                                render: (i) => <span className="font-medium">{i.title}</span>,
+                            },
+                            {
+                                key: 'step',
+                                header: 'Current Step',
+                                sortable: true,
+                                sortValue: (i) => i.current_step?.step_code ?? '',
+                                render: (i) => (
+                                    <span className="text-xs text-muted-foreground">
+                                        {i.current_step?.step_code} — {i.current_step?.title}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'status',
+                                header: 'Status',
+                                sortable: true,
+                                sortValue: (i) => i.status ?? '',
+                                render: (i) => <Badge variant="outline">{i.status}</Badge>,
+                            },
+                            {
+                                key: 'actions',
+                                header: 'Actions',
+                                align: 'right',
+                                render: (i) => (
+                                    <Button asChild size="sm" variant="ghost">
+                                        <Link href={`/workflows/instances/${i.id}`}>Open</Link>
+                                    </Button>
+                                ),
+                            },
+                        ] satisfies DataTableColumn<any>[]}
+                        printable
+                    />
                 )}
             </div>
         </>

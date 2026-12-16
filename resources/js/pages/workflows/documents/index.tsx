@@ -4,12 +4,13 @@ import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/doc
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { usePermissions } from '@/hooks/use-permissions';
 
 export default function DocumentsIndex({
     documents,
 }: {
-    documents: { data: any[] };
+    documents: { data: any[] } & LaravelPaginationMeta;
 }) {
     const { can } = usePermissions();
     const [previewOpen, setPreviewOpen] = useState(false);
@@ -36,26 +37,64 @@ export default function DocumentsIndex({
                 <Card>
                     <CardHeader><CardTitle className="text-base">Private Document Workspace</CardTitle></CardHeader>
                     <CardContent>
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b text-muted-foreground"><th className="py-2">Ref</th><th>Title</th><th>Type</th><th>Version</th><th>Status</th><th></th></tr></thead>
-                            <tbody>
-                                {documents.data.map((d) => (
-                                    <tr key={d.id} className="border-b last:border-0">
-                                        <td className="py-2 font-mono text-xs">{d.reference_no}</td>
-                                        <td className="font-medium">{d.title}</td>
-                                        <td className="text-xs">{d.document_type?.name}</td>
-                                        <td>v{d.current_version_no}</td>
-                                        <td><Badge variant="outline">{d.status}</Badge></td>
-                                        <td className="flex justify-end gap-1.5 py-2">
+                        <DataTable
+                            title="Private Document Workspace"
+                            data={documents.data}
+                            rowKey={(d) => d.id}
+                            pagination={documents}
+                            searchPlaceholder="Search documents..."
+                            searchValue={(d) => `${d.reference_no} ${d.title} ${d.document_type?.name ?? ''}`}
+                            filters={[
+                                {
+                                    key: 'status',
+                                    label: 'Statuses',
+                                    options: [
+                                        { value: 'submitted', label: 'Submitted' },
+                                        { value: 'verified', label: 'Verified' },
+                                        { value: 'rejected', label: 'Rejected' },
+                                    ],
+                                    match: (d, v) => d.status === v,
+                                },
+                            ]}
+                            columns={[
+                                {
+                                    key: 'reference_no',
+                                    header: 'Ref',
+                                    sortable: true,
+                                    sortValue: (d) => d.reference_no,
+                                    render: (d) => <span className="font-mono text-xs">{d.reference_no}</span>,
+                                },
+                                {
+                                    key: 'title',
+                                    header: 'Title',
+                                    sortable: true,
+                                    sortValue: (d) => d.title,
+                                    render: (d) => <span className="font-medium">{d.title}</span>,
+                                },
+                                {
+                                    key: 'type',
+                                    header: 'Type',
+                                    render: (d) => <span className="text-xs">{d.document_type?.name ?? '—'}</span>,
+                                },
+                                {
+                                    key: 'version',
+                                    header: 'Version',
+                                    render: (d) => <span className="font-mono text-xs">v{d.current_version_no}</span>,
+                                },
+                                {
+                                    key: 'status',
+                                    header: 'Status',
+                                    render: (d) => <Badge variant="outline">{d.status}</Badge>,
+                                },
+                                {
+                                    key: 'actions',
+                                    header: 'Actions',
+                                    align: 'right',
+                                    className: 'print:hidden',
+                                    render: (d) => (
+                                        <div className="inline-flex justify-end gap-1.5">
                                             {d.versions && d.versions.length > 0 && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    onClick={() => {
-                                                        setPreviewDocId(d.id);
-                                                        setPreviewOpen(true);
-                                                    }}
-                                                >
+                                                <Button size="sm" variant="outline" onClick={() => { setPreviewDocId(d.id); setPreviewOpen(true); }}>
                                                     Preview
                                                 </Button>
                                             )}
@@ -68,11 +107,11 @@ export default function DocumentsIndex({
                                             {d.workflow_instance && (
                                                 <Button asChild size="sm" variant="ghost"><Link href={`/workflows/instances/${d.workflow_instance.id}`}>Workflow</Link></Button>
                                             )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                        </div>
+                                    ),
+                                },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>

@@ -2,14 +2,16 @@ import { Head, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { usePermissions } from '@/hooks/use-permissions';
+import { formatDateTimeManila } from '@/lib/format';
 
 export default function SlaIndex({
     policies,
     slaInstances,
 }: {
     policies: any[];
-    slaInstances: { data: any[] };
+    slaInstances: { data: any[] } & LaravelPaginationMeta;
 }) {
     const { can } = usePermissions();
 
@@ -34,27 +36,49 @@ export default function SlaIndex({
                 <Card>
                     <CardHeader><CardTitle className="text-base">Active SLA Clocks</CardTitle></CardHeader>
                     <CardContent>
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b text-muted-foreground"><th className="py-2">Workflow</th><th>Policy</th><th>Due At</th><th>Status</th><th></th></tr></thead>
-                            <tbody>
-                                {slaInstances.data.map((s) => (
-                                    <tr key={s.id} className="border-b last:border-0">
-                                        <td className="py-2 font-mono text-xs">{s.instance?.reference_no}</td>
-                                        <td>{s.policy?.name}</td>
-                                        <td className="text-xs">{s.due_at}</td>
-                                        <td><Badge variant={s.status === 'breached' ? 'destructive' : 'outline'}>{s.status}</Badge></td>
-                                        <td className="text-right">
+                        <DataTable
+                            title="Active SLA Clocks"
+                            data={slaInstances.data}
+                            rowKey={(s) => s.id}
+                            pagination={slaInstances}
+                            searchPlaceholder="Search SLA clocks..."
+                            searchValue={(s) => `${s.instance?.reference_no ?? ''} ${s.policy?.name ?? ''} ${s.status}`}
+                            filters={[
+                                {
+                                    key: 'status',
+                                    label: 'Statuses',
+                                    options: [
+                                        { value: 'on_track', label: 'On Track' },
+                                        { value: 'warning', label: 'Warning' },
+                                        { value: 'breached', label: 'Breached' },
+                                        { value: 'paused', label: 'Paused' },
+                                    ],
+                                    match: (s, v) => s.status === v,
+                                },
+                            ]}
+                            columns={[
+                                { key: 'workflow', header: 'Workflow', render: (s) => <span className="font-mono text-xs">{s.instance?.reference_no ?? '—'}</span> },
+                                { key: 'policy', header: 'Policy', render: (s) => s.policy?.name ?? '—' },
+                                { key: 'due_at', header: 'Due At', render: (s) => <span className="text-xs">{formatDateTimeManila(s.due_at)}</span> },
+                                { key: 'status', header: 'Status', render: (s) => <Badge variant={s.status === 'breached' ? 'destructive' : 'outline'}>{s.status}</Badge> },
+                                {
+                                    key: 'actions',
+                                    header: 'Actions',
+                                    align: 'right',
+                                    className: 'print:hidden',
+                                    render: (s) => (
+                                        <>
                                             {can('sla.manage') && s.status !== 'paused' && s.status !== 'completed' && (
                                                 <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/sla/${s.id}/pause`)}>Pause</Button>
                                             )}
                                             {can('sla.manage') && s.status === 'paused' && (
                                                 <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/sla/${s.id}/resume`)}>Resume</Button>
                                             )}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                        </>
+                                    ),
+                                },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>

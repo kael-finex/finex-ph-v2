@@ -3,6 +3,7 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -165,24 +166,55 @@ export default function AccountingIndex({
                 )}
 
                 <div className="grid gap-6 lg:grid-cols-2">
-                    <Card>
-                        <CardHeader><CardTitle>Chart of Accounts ({accounts.length})</CardTitle></CardHeader>
-                        <CardContent className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead><tr className="border-b text-xs text-muted-foreground"><th className="py-2">Code</th><th>Name</th><th>Type</th><th>Status</th></tr></thead>
-                                <tbody>
-                                    {accounts.map((a) => (
-                                        <tr key={a.id} className="border-b last:border-0">
-                                            <td className="py-2 font-mono">{a.account_code}</td>
-                                            <td>{a.account_name}</td>
-                                            <td className="capitalize">{a.account_type}</td>
-                                            <td><Badge variant="secondary">{a.config_status}</Badge></td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </CardContent>
-                    </Card>
+                    <DataTable
+                        title={`Chart of Accounts (${accounts.length})`}
+                        data={accounts}
+                        rowKey={(a) => a.id}
+                        searchPlaceholder="Search code or account name..."
+                        searchValue={(a) => `${a.account_code} ${a.account_name} ${a.account_type} ${a.config_status}`}
+                        filters={[
+                            {
+                                key: 'account_type',
+                                label: 'Type',
+                                options: Array.from(new Set(accounts.map((a) => a.account_type))).map((t) => ({
+                                    value: t,
+                                    label: t,
+                                })),
+                                match: (a, val) => a.account_type === val,
+                            } satisfies DataTableFilterDef<Account>,
+                        ]}
+                        columns={[
+                            {
+                                key: 'account_code',
+                                header: 'Code',
+                                sortable: true,
+                                sortValue: (a) => a.account_code,
+                                render: (a) => <span className="font-mono">{a.account_code}</span>,
+                            },
+                            {
+                                key: 'account_name',
+                                header: 'Name',
+                                sortable: true,
+                                sortValue: (a) => a.account_name,
+                                render: (a) => a.account_name,
+                            },
+                            {
+                                key: 'account_type',
+                                header: 'Type',
+                                sortable: true,
+                                sortValue: (a) => a.account_type,
+                                render: (a) => <span className="capitalize">{a.account_type}</span>,
+                            },
+                            {
+                                key: 'config_status',
+                                header: 'Status',
+                                sortable: true,
+                                sortValue: (a) => a.config_status,
+                                render: (a) => <Badge variant="secondary">{a.config_status}</Badge>,
+                            },
+                        ] satisfies DataTableColumn<Account>[]}
+                        printable
+                    />
 
                     <Card>
                         <CardHeader><CardTitle>Journal Entries ({entries.length})</CardTitle></CardHeader>

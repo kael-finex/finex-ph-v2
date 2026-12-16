@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -9,7 +10,7 @@ import { usePermissions } from '@/hooks/use-permissions';
 export default function DepartmentsIndex({
     departments,
 }: {
-    departments: { data: Array<{ id: number; code: string; name: string; description: string | null; is_active: boolean; positions_count: number; memberships_count: number }> };
+    departments: { data: Array<{ id: number; code: string; name: string; description: string | null; is_active: boolean; positions_count: number; memberships_count: number }> } & LaravelPaginationMeta;
 }) {
     const { can } = usePermissions();
     const { data, setData, post, reset, processing } = useForm({ code: '', name: '', description: '' });
@@ -24,7 +25,7 @@ export default function DepartmentsIndex({
             <Head title="Departments" />
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {can('departments.create') && (
-                    <Card>
+                    <Card className="print:hidden">
                         <CardHeader><CardTitle className="text-base">Add Department</CardTitle></CardHeader>
                         <CardContent>
                             <form onSubmit={submit} className="grid gap-3 sm:grid-cols-4">
@@ -40,20 +41,21 @@ export default function DepartmentsIndex({
                 <Card>
                     <CardHeader><CardTitle>Departments</CardTitle></CardHeader>
                     <CardContent>
-                        <table className="w-full text-left text-sm">
-                            <thead><tr className="border-b text-muted-foreground"><th className="py-2">Code</th><th>Name</th><th>Positions</th><th>Members</th><th>Status</th></tr></thead>
-                            <tbody>
-                                {departments.data.map((d) => (
-                                    <tr key={d.id} className="border-b last:border-0">
-                                        <td className="py-2 font-mono text-xs">{d.code}</td>
-                                        <td className="font-medium">{d.name}</td>
-                                        <td>{d.positions_count}</td>
-                                        <td>{d.memberships_count}</td>
-                                        <td><Badge variant={d.is_active ? 'default' : 'secondary'}>{d.is_active ? 'Active' : 'Inactive'}</Badge></td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                        <DataTable
+                            title="Departments"
+                            data={departments.data}
+                            rowKey={(d) => d.id}
+                            pagination={departments}
+                            searchPlaceholder="Search departments..."
+                            searchValue={(d) => `${d.code} ${d.name}`}
+                            columns={[
+                                { key: 'code', header: 'Code', sortable: true, sortValue: (d) => d.code, render: (d) => <span className="font-mono text-xs">{d.code}</span> },
+                                { key: 'name', header: 'Name', sortable: true, sortValue: (d) => d.name, render: (d) => <span className="font-medium">{d.name}</span> },
+                                { key: 'positions', header: 'Positions', align: 'right', sortable: true, sortValue: (d) => d.positions_count, render: (d) => d.positions_count },
+                                { key: 'members', header: 'Members', align: 'right', sortable: true, sortValue: (d) => d.memberships_count, render: (d) => d.memberships_count },
+                                { key: 'status', header: 'Status', render: (d) => <Badge variant={d.is_active ? 'default' : 'secondary'}>{d.is_active ? 'Active' : 'Inactive'}</Badge> },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>

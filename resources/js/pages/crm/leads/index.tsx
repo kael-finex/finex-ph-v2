@@ -8,6 +8,7 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -69,7 +70,7 @@ export default function CrmLeadsIndex({
     filters,
     preferredView,
 }: {
-    leads: { data: LeadRow[]; total: number };
+    leads: { data: LeadRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
     industries: { id: number; code: string; name: string }[];
     users?: { id: number; name: string }[];
@@ -546,66 +547,112 @@ export default function CrmLeadsIndex({
             {view === 'kanban' ? (
                 <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
             ) : (
-                <Card>
-                    <CardContent className="overflow-x-auto p-0">
-                        <table className="w-full text-left text-sm">
-                            <thead>
-                                <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
-                                    <th className="px-3 py-2.5">Lead #</th>
-                                    <th className="px-3 py-2.5">Name / Company</th>
-                                    <th className="px-3 py-2.5">Stage</th>
-                                    <th className="px-3 py-2.5">Est. Amount</th>
-                                    <th className="px-3 py-2.5">Assigned CRO</th>
-                                    <th className="px-3 py-2.5 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {leads.data.map((lead) => (
-                                    <tr key={lead.id} className="border-b last:border-0">
-                                        <td className="px-3 py-2.5 font-mono text-xs">
-                                            <Link href={`/crm/leads/${lead.id}`} className="font-semibold text-primary hover:underline">
-                                                {lead.lead_code}
-                                            </Link>
-                                        </td>
-                                        <td className="px-3 py-2.5 font-medium">{lead.company_or_name}</td>
-                                        <td className="px-3 py-2.5"><Badge variant="outline">{lead.stage}</Badge></td>
-                                        <td className="px-3 py-2.5 font-mono tabular-nums">{lead.estimated_amount ? formatPhp(lead.estimated_amount) : '—'}</td>
-                                        <td className="px-3 py-2.5 text-xs">{lead.assigned_cro?.name ?? '—'}</td>
-                                        <td className="px-3 py-2.5 text-right">
-                                            <div className="inline-flex items-center gap-1.5">
-                                                {lead.converted_opportunity ? (
-                                                    <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
-                                                        <Button size="sm" variant="secondary" className="h-7 text-xs">
-                                                            {lead.converted_opportunity.application_no}
-                                                        </Button>
-                                                    </Link>
-                                                ) : (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="h-7 gap-1 text-xs"
-                                                        onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
-                                                    >
-                                                        <ArrowRightCircle className="h-3.5 w-3.5 text-emerald-600" /> Convert
-                                                    </Button>
-                                                )}
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    className="h-7 px-2 text-destructive"
-                                                    onClick={() => router.delete(`/crm/leads/${lead.id}`)}
-                                                    aria-label={`Archive ${lead.lead_code}`}
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5" />
-                                                </Button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </CardContent>
-                </Card>
+                <DataTable
+                    title="Leads Pipeline"
+                    data={leads.data}
+                    rowKey={(lead) => lead.id}
+                    pagination={leads}
+                    searchPlaceholder="Filter visible leads..."
+                    searchValue={(l) => `${l.lead_code} ${l.company_or_name} ${l.assigned_cro?.name ?? ''} ${l.industry?.name ?? ''}`}
+                    filters={[
+                        {
+                            key: 'stage',
+                            label: 'Stages',
+                            options: stages.map((s) => ({ value: s.stage_key, label: s.label })),
+                            match: (l, v) => l.stage === v,
+                        },
+                    ]}
+                    columns={[
+                        {
+                            key: 'lead_code',
+                            header: 'Lead #',
+                            sortable: true,
+                            sortValue: (l) => l.lead_code,
+                            render: (lead) => (
+                                <Link href={`/crm/leads/${lead.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">
+                                    {lead.lead_code}
+                                </Link>
+                            ),
+                        },
+                        {
+                            key: 'company_or_name',
+                            header: 'Name / Company',
+                            sortable: true,
+                            sortValue: (l) => l.company_or_name,
+                            render: (lead) => (
+                                <div>
+                                    <p className="font-medium">{lead.company_or_name}</p>
+                                    {lead.industry?.name && <p className="text-[11px] text-muted-foreground">{lead.industry.name}</p>}
+                                </div>
+                            ),
+                        },
+                        {
+                            key: 'stage',
+                            header: 'Stage',
+                            sortable: true,
+                            sortValue: (l) => l.stage,
+                            render: (lead) => (
+                                <Badge variant="outline">
+                                    {stages.find((s) => s.stage_key === lead.stage)?.label ?? lead.stage}
+                                </Badge>
+                            ),
+                        },
+                        {
+                            key: 'estimated_amount',
+                            header: 'Est. Amount',
+                            align: 'right',
+                            sortable: true,
+                            sortValue: (l) => Number(l.estimated_amount ?? 0),
+                            render: (lead) => (
+                                <span className="font-mono tabular-nums">
+                                    {lead.estimated_amount ? formatPhp(lead.estimated_amount) : '—'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'assigned_cro',
+                            header: 'Assigned CRO',
+                            sortable: true,
+                            sortValue: (l) => l.assigned_cro?.name ?? '',
+                            render: (lead) => <span className="text-xs">{lead.assigned_cro?.name ?? '—'}</span>,
+                        },
+                        {
+                            key: 'actions',
+                            header: 'Actions',
+                            align: 'right',
+                            className: 'print:hidden',
+                            render: (lead) => (
+                                <div className="inline-flex items-center gap-1.5">
+                                    {lead.converted_opportunity ? (
+                                        <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
+                                            <Button size="sm" variant="secondary" className="h-7 text-xs">
+                                                {lead.converted_opportunity.application_no}
+                                            </Button>
+                                        </Link>
+                                    ) : (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 gap-1 text-xs"
+                                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                        >
+                                            <ArrowRightCircle className="h-3.5 w-3.5 text-emerald-600" /> Convert
+                                        </Button>
+                                    )}
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-7 px-2 text-destructive"
+                                        onClick={() => router.delete(`/crm/leads/${lead.id}`)}
+                                        aria-label={`Archive ${lead.lead_code}`}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
             )}
 
             <Dialog open={!!lostModal} onOpenChange={(o) => !o && setLostModal(null)}>

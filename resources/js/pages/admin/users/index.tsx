@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -25,7 +26,7 @@ export default function UsersIndex({
     users,
     filters,
 }: {
-    users: { data: UserRow[]; links: Array<{ url: string | null; label: string; active: boolean }> };
+    users: { data: UserRow[] } & LaravelPaginationMeta;
     filters: { search: string; status: string };
 }) {
     const { can } = usePermissions();
@@ -62,53 +63,90 @@ export default function UsersIndex({
                 </div>
 
                 {view === 'list' ? (
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Internal Users</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead>
-                                        <tr className="border-b text-muted-foreground">
-                                            <th className="py-2 pr-4">Name</th>
-                                            <th className="py-2 pr-4">Email</th>
-                                            <th className="py-2 pr-4">Department</th>
-                                            <th className="py-2 pr-4">Roles</th>
-                                            <th className="py-2 pr-4">Status</th>
-                                            <th className="py-2 text-right">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {users.data.map((u) => (
-                                            <tr key={u.id} className="border-b last:border-0">
-                                                <td className="py-2 pr-4 font-medium">{u.name}</td>
-                                                <td className="py-2 pr-4">{u.email}</td>
-                                                <td className="py-2 pr-4">{u.department ?? '—'}</td>
-                                                <td className="py-2 pr-4">
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {u.roles.map((r) => (
-                                                            <Badge key={r} variant="outline">{r}</Badge>
-                                                        ))}
-                                                    </div>
-                                                </td>
-                                                <td className="py-2 pr-4">
-                                                    <Badge variant={u.account_status === 'active' ? 'default' : 'destructive'}>
-                                                        {u.account_status}
-                                                    </Badge>
-                                                </td>
-                                                <td className="py-2 text-right">
-                                                    <Button asChild size="sm" variant="ghost">
-                                                        <Link href={`/admin/users/${u.id}`}>View</Link>
-                                                    </Button>
-                                                </td>
-                                            </tr>
+                    <DataTable
+                        title="Internal Users"
+                        data={users.data}
+                        rowKey={(u) => u.id}
+                        searchPlaceholder="Filter current page by name, email, role..."
+                        searchValue={(u) => `${u.name} ${u.email} ${u.department ?? ''} ${u.roles.join(' ')} ${u.account_status}`}
+                        filters={[
+                            {
+                                key: 'account_status',
+                                label: 'Status',
+                                options: STATUS_COLUMNS.map((s) => ({
+                                    value: s,
+                                    label: s.replace('_', ' '),
+                                })),
+                                match: (u, val) => u.account_status === val,
+                            } satisfies DataTableFilterDef<UserRow>,
+                            {
+                                key: 'department',
+                                label: 'Department',
+                                options: Array.from(new Set(users.data.map((u) => u.department).filter(Boolean) as string[])).map((d) => ({
+                                    value: d,
+                                    label: d,
+                                })),
+                                match: (u, val) => u.department === val,
+                            } satisfies DataTableFilterDef<UserRow>,
+                        ]}
+                        columns={[
+                            {
+                                key: 'name',
+                                header: 'Name',
+                                sortable: true,
+                                sortValue: (u) => u.name,
+                                render: (u) => <span className="font-medium">{u.name}</span>,
+                            },
+                            {
+                                key: 'email',
+                                header: 'Email',
+                                sortable: true,
+                                sortValue: (u) => u.email,
+                                render: (u) => u.email,
+                            },
+                            {
+                                key: 'department',
+                                header: 'Department',
+                                sortable: true,
+                                sortValue: (u) => u.department ?? '',
+                                render: (u) => u.department ?? '—',
+                            },
+                            {
+                                key: 'roles',
+                                header: 'Roles',
+                                render: (u) => (
+                                    <div className="flex flex-wrap gap-1">
+                                        {u.roles.map((r) => (
+                                            <Badge key={r} variant="outline">{r}</Badge>
                                         ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </CardContent>
-                    </Card>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'account_status',
+                                header: 'Status',
+                                sortable: true,
+                                sortValue: (u) => u.account_status,
+                                render: (u) => (
+                                    <Badge variant={u.account_status === 'active' ? 'default' : 'destructive'}>
+                                        {u.account_status}
+                                    </Badge>
+                                ),
+                            },
+                            {
+                                key: 'actions',
+                                header: 'Actions',
+                                align: 'right',
+                                render: (u) => (
+                                    <Button asChild size="sm" variant="ghost">
+                                        <Link href={`/admin/users/${u.id}`}>View</Link>
+                                    </Button>
+                                ),
+                            },
+                        ] satisfies DataTableColumn<UserRow>[]}
+                        pagination={users}
+                        printable
+                    />
                 ) : (
                     <div className="grid gap-4 md:grid-cols-4">
                         {STATUS_COLUMNS.map((col) => {

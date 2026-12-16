@@ -3,6 +3,7 @@ import { ArrowUpRight, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { EmptyState, MetricCard, PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatDateTimeManila } from '@/lib/format';
@@ -89,49 +90,76 @@ export default function Dashboard({ metrics, recentAudits, recentSecurityEvents 
                             </Card>
                         </div>
 
-                        <Card className="rounded-xl border border-border bg-card shadow-none">
-                            <CardHeader className="flex flex-row items-center justify-between pb-3">
-                                <CardTitle className="text-base font-semibold">Recent Administrative Activity</CardTitle>
-                                {can('audit-logs.view') && (
-                                    <Link href="/admin/audit-logs" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary-hover">
-                                        Open all <ArrowUpRight className="size-3.5" />
-                                    </Link>
-                                )}
-                            </CardHeader>
-                            <CardContent>
-                                {recentAudits.length === 0 ? (
+                        {recentAudits.length === 0 ? (
+                            <Card className="rounded-xl border border-border bg-card shadow-none">
+                                <CardHeader className="flex flex-row items-center justify-between pb-3">
+                                    <CardTitle className="text-base font-semibold">Recent Administrative Activity</CardTitle>
+                                    {can('audit-logs.view') && (
+                                        <Link href="/admin/audit-logs" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary-hover">
+                                            Open all <ArrowUpRight className="size-3.5" />
+                                        </Link>
+                                    )}
+                                </CardHeader>
+                                <CardContent>
                                     <EmptyState
                                         title="No audit activity visible"
                                         description="Audit logs appear here for authorized roles."
                                     />
-                                ) : (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left text-sm">
-                                            <thead>
-                                                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-                                                    <th className="py-2.5 pr-4 font-medium">Action</th>
-                                                    <th className="py-2.5 pr-4 font-medium">Actor</th>
-                                                    <th className="py-2.5 pr-4 font-medium">Outcome</th>
-                                                    <th className="py-2.5 text-right font-medium">Timestamp</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {recentAudits.map((log) => (
-                                                    <tr key={log.id} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
-                                                        <td className="py-2.5 pr-4 font-mono text-xs">{log.action}</td>
-                                                        <td className="py-2.5 pr-4 text-muted-foreground">{log.actor?.name ?? 'System'}</td>
-                                                        <td className="py-2.5 pr-4">
-                                                            <Badge variant="outline" className="text-[11px]">{log.outcome}</Badge>
-                                                        </td>
-                                                        <td className="py-2.5 text-right text-xs text-muted-foreground tabular-nums">{formatDateTimeManila(log.created_at)}</td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            <DataTable
+                                title="Recent Administrative Activity"
+                                data={recentAudits}
+                                rowKey={(log) => log.id}
+                                searchPlaceholder="Search action, actor, or outcome..."
+                                searchValue={(log) => `${log.action} ${log.actor?.name ?? 'System'} ${log.outcome}`}
+                                defaultPageSize={10}
+                                toolbarExtra={
+                                    can('audit-logs.view') ? (
+                                        <Link href="/admin/audit-logs" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary-hover">
+                                            Open all <ArrowUpRight className="size-3.5" />
+                                        </Link>
+                                    ) : undefined
+                                }
+                                columns={[
+                                    {
+                                        key: 'action',
+                                        header: 'Action',
+                                        sortable: true,
+                                        sortValue: (log) => log.action,
+                                        render: (log) => <span className="font-mono text-xs">{log.action}</span>,
+                                    },
+                                    {
+                                        key: 'actor',
+                                        header: 'Actor',
+                                        sortable: true,
+                                        sortValue: (log) => log.actor?.name ?? 'System',
+                                        render: (log) => <span className="text-muted-foreground">{log.actor?.name ?? 'System'}</span>,
+                                    },
+                                    {
+                                        key: 'outcome',
+                                        header: 'Outcome',
+                                        sortable: true,
+                                        sortValue: (log) => log.outcome,
+                                        render: (log) => <Badge variant="outline" className="text-[11px]">{log.outcome}</Badge>,
+                                    },
+                                    {
+                                        key: 'created_at',
+                                        header: 'Timestamp',
+                                        align: 'right',
+                                        sortable: true,
+                                        sortValue: (log) => log.created_at,
+                                        render: (log) => (
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {formatDateTimeManila(log.created_at)}
+                                            </span>
+                                        ),
+                                    },
+                                ] satisfies DataTableColumn<DashboardProps['recentAudits'][number]>[]}
+                                printable
+                            />
+                        )}
                     </div>
 
                     <div className="flex flex-col gap-6 lg:col-span-4">

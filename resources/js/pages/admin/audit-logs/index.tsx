@@ -1,12 +1,13 @@
 import { Head } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type LaravelPaginationMeta } from '@/components/ui/data-table';
 import { formatDateTimeManila } from '@/lib/format';
 
 export default function AuditLogsIndex({
     logs,
 }: {
-    logs: { data: Array<{ id: number; event_uuid: string; action: string; resource_type: string; resource_id: string | null; outcome: string; ip_address: string | null; created_at: string; actor?: { name: string; email: string } | null }> };
+    logs: { data: Array<{ id: number; event_uuid: string; action: string; resource_type: string; resource_id: string | null; outcome: string; ip_address: string | null; created_at: string; actor?: { name: string; email: string } | null }> } & LaravelPaginationMeta;
 }) {
     return (
         <>
@@ -15,22 +16,33 @@ export default function AuditLogsIndex({
                 <Card>
                     <CardHeader><CardTitle>Immutable Audit Trail</CardTitle></CardHeader>
                     <CardContent>
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead><tr className="border-b text-muted-foreground"><th className="py-2">Timestamp</th><th>Actor</th><th>Action</th><th>Resource</th><th>Outcome</th></tr></thead>
-                                <tbody>
-                                    {logs.data.map((l) => (
-                                        <tr key={l.id} className="border-b last:border-0">
-                                            <td className="py-2 text-xs text-muted-foreground">{formatDateTimeManila(l.created_at)}</td>
-                                            <td>{l.actor?.email ?? 'System'}</td>
-                                            <td className="font-mono text-xs">{l.action}</td>
-                                            <td className="text-xs">{l.resource_type} #{l.resource_id ?? '—'}</td>
-                                            <td><Badge variant="outline">{l.outcome}</Badge></td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <DataTable
+                            title="Immutable Audit Trail"
+                            data={logs.data}
+                            rowKey={(l) => l.id}
+                            pagination={logs}
+                            searchPlaceholder="Search audit logs..."
+                            searchValue={(l) => `${l.action} ${l.actor?.email ?? ''} ${l.resource_type} ${l.outcome}`}
+                            filters={[
+                                {
+                                    key: 'outcome',
+                                    label: 'Outcomes',
+                                    options: [
+                                        { value: 'success', label: 'Success' },
+                                        { value: 'failure', label: 'Failure' },
+                                        { value: 'denied', label: 'Denied' },
+                                    ],
+                                    match: (l, v) => l.outcome === v,
+                                },
+                            ]}
+                            columns={[
+                                { key: 'created_at', header: 'Timestamp', sortable: true, sortValue: (l) => l.created_at, render: (l) => <span className="text-xs text-muted-foreground">{formatDateTimeManila(l.created_at)}</span> },
+                                { key: 'actor', header: 'Actor', sortable: true, sortValue: (l) => l.actor?.email ?? 'System', render: (l) => l.actor?.email ?? 'System' },
+                                { key: 'action', header: 'Action', sortable: true, sortValue: (l) => l.action, render: (l) => <span className="font-mono text-xs">{l.action}</span> },
+                                { key: 'resource', header: 'Resource', render: (l) => <span className="text-xs">{l.resource_type} #{l.resource_id ?? '—'}</span> },
+                                { key: 'outcome', header: 'Outcome', render: (l) => <Badge variant="outline">{l.outcome}</Badge> },
+                            ]}
+                        />
                     </CardContent>
                 </Card>
             </div>
