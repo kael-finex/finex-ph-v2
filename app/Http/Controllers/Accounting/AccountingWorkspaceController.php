@@ -148,6 +148,32 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Draft customer invoice updated.');
     }
 
+    public function cancelInvoice(Request $request, CustomerInvoice $invoice): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->operations->cancelCustomerInvoice($invoice, $validated['reason'], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Customer invoice cancelled with an audited reversal.');
+    }
+
+    public function createCreditNote(Request $request, CustomerInvoice $invoice): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['note_date' => ['required', 'date'], 'amount' => ['required', 'numeric', 'min:0.01'], 'reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->operations->createCreditNote($invoice, $validated, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Credit note posted and allocated to the invoice.');
+    }
+
     public function payables(Request $request): Response
     {
         abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
@@ -240,6 +266,32 @@ class AccountingWorkspaceController extends Controller
         }
 
         return back()->with('status', 'Draft supplier bill updated.');
+    }
+
+    public function cancelBill(Request $request, SupplierBill $bill): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->operations->cancelSupplierBill($bill, $validated['reason'], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['bill' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Supplier bill cancelled with an audited reversal.');
+    }
+
+    public function createDebitNote(Request $request, SupplierBill $bill): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['note_date' => ['required', 'date'], 'amount' => ['required', 'numeric', 'min:0.01'], 'reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->operations->createDebitNote($bill, $validated, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['bill' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Debit note posted and allocated to the supplier bill.');
     }
 
     public function treasury(Request $request): Response

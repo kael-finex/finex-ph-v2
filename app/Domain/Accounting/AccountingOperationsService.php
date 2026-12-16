@@ -8,8 +8,10 @@ use App\Models\Accounting\AccountingPeriod;
 use App\Models\Accounting\BankAccount;
 use App\Models\Accounting\BankTransaction;
 use App\Models\Accounting\CashAccount;
+use App\Models\Accounting\CreditNote;
 use App\Models\Accounting\CustomerInvoice;
 use App\Models\Accounting\CustomerInvoiceLine;
+use App\Models\Accounting\DebitNote;
 use App\Models\Accounting\DepreciationSchedule;
 use App\Models\Accounting\FixedAsset;
 use App\Models\Accounting\InternalTransfer;
@@ -183,6 +185,50 @@ class AccountingOperationsService
         });
     }
 
+    public function cancelCustomerInvoice(CustomerInvoice $invoice, string $reason, User $actor): CustomerInvoice
+    {
+        if ($invoice->status === 'void') {
+            throw new InvalidArgumentException('Invoice is already cancelled.');
+        }
+        if ((float) $invoice->paid_amount > 0) {
+            throw new InvalidArgumentException('An invoice with payments cannot be cancelled; issue an authorized credit note or reverse the payment.');
+        }
+
+        return DB::transaction(function () use ($invoice, $reason, $actor): CustomerInvoice {
+            $locked = CustomerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if ($locked->journal_entry_id) {
+                $this->engine->reverseJournalEntry(JournalEntry::query()->findOrFail($locked->journal_entry_id), $reason, $actor);
+            }
+            $before = $locked->status;
+            $locked->update(['status' => 'void', 'balance_due' => '0.00']);
+            $this->auditLogger->log('accounting.invoice.cancelled', CustomerInvoice::class, $locked->id, ['status' => $before], ['status' => 'void', 'reason' => $reason], $actor);
+
+            return $locked->fresh('lines', 'customer');
+        });
+    }
+
+    public function createCreditNote(CustomerInvoice $invoice, array $data, User $actor): CreditNote
+    {
+        $amount = Money::fromDecimal($data['amount']);
+
+        return DB::transaction(function () use ($invoice, $data, $amount, $actor): CreditNote {
+            $locked = CustomerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->with('lines')->firstOrFail();
+            $balance = Money::fromDecimal((string) $locked->balance_due);
+            if ($amount->isNegative() || $amount->isZero() || $amount->centavos() > $balance->centavos()) {
+                throw new InvalidArgumentException('Credit note must be positive and cannot exceed the invoice balance.');
+            }
+            $lineAccount = $locked->lines->first()?->chart_of_account_id;
+            $ar = ChartOfAccount::query()->where('account_code', '1130')->firstOrFail();
+            $je = $this->engine->createJournalEntry(['entry_date' => $data['note_date'], 'journal_type' => 'sales', 'reference_number' => 'CN-'.$locked->invoice_number, 'source_module' => 'receivables', 'source_type' => CreditNote::class, 'description' => 'Credit note for '.$locked->invoice_number, 'idempotency_key' => 'credit-note-'.$locked->id.'-'.sha1($amount->toDecimal().$data['reason'])], [['chart_of_account_id' => $lineAccount, 'debit_amount' => $amount->toDecimal(), 'credit_amount' => 0], ['chart_of_account_id' => $ar->id, 'debit_amount' => 0, 'credit_amount' => $amount->toDecimal()]], $actor);
+            $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
+            $note = CreditNote::query()->create(['credit_note_number' => 'CN-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)), 'customer_invoice_id' => $locked->id, 'accounting_customer_id' => $locked->accounting_customer_id, 'note_date' => $data['note_date'], 'amount' => $amount->toDecimal(), 'reason' => $data['reason'], 'status' => 'posted', 'journal_entry_id' => $je->id, 'created_by' => $actor->id]);
+            $locked->update(['balance_due' => $balance->subtract($amount)->toDecimal(), 'status' => $balance->centavos() === $amount->centavos() ? 'paid' : 'partially_paid']);
+            $this->auditLogger->log('accounting.credit_note.posted', CreditNote::class, $note->id, null, ['amount' => $note->amount, 'invoice_id' => $locked->id], $actor);
+
+            return $note;
+        });
+    }
+
     public function createSupplierBill(array $data, array $lines, User $actor): SupplierBill
     {
         if (count($lines) === 0) {
@@ -350,6 +396,47 @@ class AccountingOperationsService
             $this->auditLogger->log('accounting.bill.updated', SupplierBill::class, $locked->id, $before, $locked->only(array_keys($before)), $actor);
 
             return $locked->fresh('lines', 'supplier');
+        });
+    }
+
+    public function cancelSupplierBill(SupplierBill $bill, string $reason, User $actor): SupplierBill
+    {
+        if ($bill->status === 'cancelled' || (float) $bill->paid_amount > 0) {
+            throw new InvalidArgumentException('This bill cannot be cancelled after payment or prior cancellation.');
+        }
+
+        return DB::transaction(function () use ($bill, $reason, $actor): SupplierBill {
+            $locked = SupplierBill::query()->whereKey($bill->id)->lockForUpdate()->firstOrFail();
+            if ($locked->journal_entry_id) {
+                $this->engine->reverseJournalEntry(JournalEntry::query()->findOrFail($locked->journal_entry_id), $reason, $actor);
+            }
+            $before = $locked->status;
+            $locked->update(['status' => 'cancelled', 'balance_due' => '0.00']);
+            $this->auditLogger->log('accounting.bill.cancelled', SupplierBill::class, $locked->id, ['status' => $before], ['status' => 'cancelled', 'reason' => $reason], $actor);
+
+            return $locked->fresh('lines', 'supplier');
+        });
+    }
+
+    public function createDebitNote(SupplierBill $bill, array $data, User $actor): DebitNote
+    {
+        $amount = Money::fromDecimal($data['amount']);
+
+        return DB::transaction(function () use ($bill, $data, $amount, $actor): DebitNote {
+            $locked = SupplierBill::query()->whereKey($bill->id)->lockForUpdate()->with('lines')->firstOrFail();
+            $balance = Money::fromDecimal((string) $locked->balance_due);
+            if ($amount->isNegative() || $amount->isZero() || $amount->centavos() > $balance->centavos()) {
+                throw new InvalidArgumentException('Debit note must be positive and cannot exceed the bill balance.');
+            }
+            $expense = $locked->lines->first()?->chart_of_account_id;
+            $ap = ChartOfAccount::query()->where('account_code', '2010')->firstOrFail();
+            $je = $this->engine->createJournalEntry(['entry_date' => $data['note_date'], 'journal_type' => 'purchase', 'reference_number' => 'DN-'.$locked->bill_number, 'source_module' => 'payables', 'source_type' => DebitNote::class, 'description' => 'Debit note for '.$locked->bill_number, 'idempotency_key' => 'debit-note-'.$locked->id.'-'.sha1($amount->toDecimal().$data['reason'])], [['chart_of_account_id' => $ap->id, 'debit_amount' => $amount->toDecimal(), 'credit_amount' => 0], ['chart_of_account_id' => $expense, 'debit_amount' => 0, 'credit_amount' => $amount->toDecimal()]], $actor);
+            $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
+            $note = DebitNote::query()->create(['debit_note_number' => 'DN-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)), 'supplier_bill_id' => $locked->id, 'accounting_supplier_id' => $locked->accounting_supplier_id, 'note_date' => $data['note_date'], 'amount' => $amount->toDecimal(), 'reason' => $data['reason'], 'status' => 'posted', 'journal_entry_id' => $je->id, 'created_by' => $actor->id]);
+            $locked->update(['balance_due' => $balance->subtract($amount)->toDecimal(), 'status' => $balance->centavos() === $amount->centavos() ? 'paid' : 'partially_paid']);
+            $this->auditLogger->log('accounting.debit_note.posted', DebitNote::class, $note->id, null, ['amount' => $note->amount, 'bill_id' => $locked->id], $actor);
+
+            return $note;
         });
     }
 
