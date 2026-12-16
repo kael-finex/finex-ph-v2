@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Domain\Communications\EmailConnectionTester;
+use App\Domain\Communications\MicrosoftMailOAuth;
 use App\Models\IntegrationSetting;
 use Tests\TestCase;
 
@@ -83,6 +84,38 @@ class EmailConnectionTesterTest extends TestCase
             $result = $tester->test($this->setting([], ['imap_username' => "synthetic\r\nF99 LOGOUT"]), 'imap');
             $this->assertFalse($result['success']);
             $this->assertSame('', stream_get_contents($peer));
+        } finally {
+            fclose($peer);
+        }
+    }
+
+    public function test_microsoft_imap_uses_xoauth2_and_read_only_folder_access(): void
+    {
+        $this->mock(MicrosoftMailOAuth::class)->shouldReceive('accessToken')->once()->andReturn('synthetic-oauth-token');
+        [$tester, $peer] = $this->protocolReplies("* OK Synthetic IMAP\r\nF02 OK Authenticated\r\nF03 OK [READ-ONLY] Selected\r\n");
+        try {
+            $result = $tester->test($this->setting(['authentication_method' => 'microsoft']), 'imap');
+            $this->assertTrue($result['success']);
+            $commands = stream_get_contents($peer);
+            $payload = base64_encode("user=synthetic@example.test\x01auth=Bearer synthetic-oauth-token\x01\x01");
+            $this->assertStringContainsString('AUTHENTICATE XOAUTH2 '.$payload, $commands);
+            $this->assertStringContainsString('EXAMINE "INBOX"', $commands);
+            $this->assertStringNotContainsString('LOGIN ', $commands);
+        } finally {
+            fclose($peer);
+        }
+    }
+
+    public function test_oauth_error_challenge_is_cancelled_without_exposing_server_payload(): void
+    {
+        $this->mock(MicrosoftMailOAuth::class)->shouldReceive('accessToken')->once()->andReturn('synthetic-oauth-token');
+        [$tester, $peer] = $this->protocolReplies("* OK Synthetic IMAP\r\n+ c3ludGhldGljLXByaXZhdGUtc2VydmVyLWVycm9y\r\n");
+        try {
+            $result = $tester->test($this->setting(['authentication_method' => 'microsoft']), 'imap');
+            $this->assertFalse($result['success']);
+            $this->assertStringContainsString("*\r\n", stream_get_contents($peer));
+            $this->assertStringNotContainsString('c3ludGhldGlj', $result['message']);
+            $this->assertStringNotContainsString('synthetic-oauth-token', $result['message']);
         } finally {
             fclose($peer);
         }

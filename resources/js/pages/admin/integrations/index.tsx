@@ -40,7 +40,7 @@ export default function IntegrationsAdminPage({
     emailTestResult?: EmailTestResult | null;
     pairingPayload?: { server_url: string; pairing_code: string; device_name: string; company_number: string; expires_at: string } | null;
 }) {
-    const [activeTab, setActiveTab] = useState<'overview' | 'mobile' | 'email' | 'telephony' | 'other'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'mobile' | 'email' | 'telephony' | 'other'>(emailNotice || emailTestResult ? 'email' : 'overview');
 
     const pairingForm = useForm({
         device_name: '',

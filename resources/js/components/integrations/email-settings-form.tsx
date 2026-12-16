@@ -11,6 +11,9 @@ export type EmailAccount = {
     imap_username?: string;
     smtp_password_saved?: boolean;
     imap_password_saved?: boolean;
+    microsoft_client_secret_saved?: boolean;
+    microsoft_authorized?: boolean;
+    microsoft_redirect_uri?: string;
 };
 
 export type EmailTestResult = { protocol: 'smtp' | 'imap'; success: boolean; message: string };
@@ -24,6 +27,10 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
     const metadata = provider?.public_metadata;
     const form = useForm({
         account_name: String(metadata?.account_name ?? 'FINEX Mail'),
+        authentication_method: String(metadata?.authentication_method ?? 'password'),
+        microsoft_client_id: String(metadata?.microsoft_client_id ?? ''),
+        microsoft_tenant: String(metadata?.microsoft_tenant ?? 'consumers'),
+        microsoft_client_secret: '',
         is_enabled: Boolean(provider?.is_enabled),
         smtp_host: String(metadata?.smtp_host ?? ''),
         smtp_port: String(metadata?.smtp_port ?? 587),
@@ -38,11 +45,12 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
         imap_password: '',
         imap_folder: String(metadata?.imap_folder ?? 'INBOX'),
     });
-    const [testing, setTesting] = useState<'smtp' | 'imap' | null>(null);
+    const [testing, setTesting] = useState<'smtp' | 'imap' | 'microsoft' | null>(null);
     const [testError, setTestError] = useState<string | null>(null);
     const [showResult, setShowResult] = useState(true);
     const checks = metadata?.connection_checks as Partial<Record<'smtp' | 'imap', { success: boolean; message: string }>> | undefined;
     const busy = form.processing || testing !== null;
+    const microsoft = form.data.authentication_method === 'microsoft';
     const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
     const test = (protocol: 'smtp' | 'imap') => {
@@ -66,8 +74,8 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                 form.post('/admin/integrations/email', {
                     preserveScroll: true,
                     onSuccess: () => {
-                        form.setDefaults({ ...form.data, smtp_password: '', imap_password: '' });
-                        form.reset('smtp_password', 'imap_password');
+                        form.setDefaults({ ...form.data, smtp_password: '', imap_password: '', microsoft_client_secret: '' });
+                        form.reset('smtp_password', 'imap_password', 'microsoft_client_secret');
                     },
                 });
             }}
@@ -77,6 +85,70 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                 <h2 className="text-sm font-semibold">Company Email (SMTP / IMAP)</h2>
                 <p className="mt-1 text-xs text-muted-foreground">Usernames remain visible. Passwords are encrypted and never returned to this page; leave them blank to keep the saved values.</p>
             </div>
+            <div className="space-y-2">
+                <Label htmlFor="email-authentication">Authentication</Label>
+                <select id="email-authentication" disabled={busy} value={form.data.authentication_method} className={selectClass} onChange={(e) => {
+                    const method = e.target.value;
+                    form.setData((data) => ({ ...data, authentication_method: method, ...(method === 'microsoft' ? {
+                        smtp_host: data.microsoft_tenant === 'organizations' ? 'smtp.office365.com' : 'smtp-mail.outlook.com', smtp_port: '587', smtp_encryption: 'tls',
+                        imap_host: 'outlook.office365.com', imap_port: '993', imap_encryption: 'ssl', imap_username: data.imap_username || data.smtp_username,
+                    } : {}) }));
+                }}>
+                    <option value="password">Username and password</option>
+                    <option value="microsoft">Microsoft OAuth2 — Outlook / Microsoft 365</option>
+                </select>
+                <InputError message={form.errors.authentication_method} />
+            </div>
+            {microsoft && (
+                <fieldset disabled={busy} className="space-y-3 rounded-md border border-border p-3">
+                    <legend className="px-1 text-sm font-semibold">Microsoft sign-in setup</legend>
+                    <p className="text-xs text-muted-foreground">{account.microsoft_authorized ? 'Microsoft authorization is saved. Use the SMTP and IMAP tests below to verify access.' : 'Enter the details of your FINEX app registration in Microsoft Entra, save, then connect your Microsoft mailbox.'}</p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="microsoft-client-id">Application (client) ID</Label>
+                            <Input id="microsoft-client-id" value={form.data.microsoft_client_id} onChange={(e) => form.setData('microsoft_client_id', e.target.value)} />
+                            <InputError message={form.errors.microsoft_client_id} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="microsoft-tenant">Account type or directory (tenant) ID</Label>
+                            <Input id="microsoft-tenant" list="microsoft-account-types" value={form.data.microsoft_tenant} onChange={(e) => form.setData('microsoft_tenant', e.target.value)} />
+                            <datalist id="microsoft-account-types">
+                                <option value="consumers">Personal Outlook.com / Hotmail</option>
+                                <option value="organizations">Work or school accounts</option>
+                                <option value="common">Personal and work/school accounts</option>
+                            </datalist>
+                            <p className="text-xs text-muted-foreground">Use consumers for Outlook.com, or your directory tenant ID for a single-tenant work/school app.</p>
+                            <InputError message={form.errors.microsoft_tenant} />
+                        </div>
+                        <div className="space-y-1 sm:col-span-2">
+                            <Label htmlFor="microsoft-secret">Application client secret value</Label>
+                            <Input id="microsoft-secret" type="password" autoComplete="new-password" value={form.data.microsoft_client_secret} onChange={(e) => form.setData('microsoft_client_secret', e.target.value)} placeholder={account.microsoft_client_secret_saved ? 'Saved — leave blank to keep' : 'Enter the secret value, not its secret ID'} />
+                            <InputError message={form.errors.microsoft_client_secret} />
+                        </div>
+                        <div className="space-y-1 sm:col-span-2">
+                            <Label htmlFor="microsoft-redirect">Web redirect URI — copy exactly into the app registration</Label>
+                            <Input id="microsoft-redirect" readOnly value={account.microsoft_redirect_uri ?? ''} />
+                        </div>
+                    </div>
+                    <details className="text-xs text-muted-foreground">
+                        <summary className="cursor-pointer font-medium">App registration instructions</summary>
+                        <ol className="mt-2 list-decimal space-y-1 pl-5">
+                            <li>Open Microsoft Entra → App registrations → New registration. For Outlook.com, allow personal Microsoft accounts.</li>
+                            <li>Add the displayed redirect URI under the Web platform.</li>
+                            <li>Add Office 365 Exchange Online delegated permissions IMAP.AccessAsUser.All and SMTP.Send.</li>
+                            <li>Create a client secret and enter its value here. Save these settings, then choose Connect Microsoft and approve mailbox access in Microsoft.</li>
+                            <li>In Outlook.com settings → Mail → Forwarding and IMAP, enable IMAP access.</li>
+                        </ol>
+                    </details>
+                    <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" disabled={busy || form.isDirty} onClick={() => {
+                            setTesting('microsoft');
+                            router.post('/admin/integrations/email/microsoft/connect', {}, { onFinish: () => setTesting(null) });
+                        }}>Connect Microsoft</Button>
+                        {account.microsoft_authorized && <Button type="button" size="sm" variant="outline" disabled={busy || form.isDirty} onClick={() => router.post('/admin/integrations/email/microsoft/disconnect')}>Disconnect Microsoft</Button>}
+                    </div>
+                </fieldset>
+            )}
             {notice && <p role="status" className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm">{notice}</p>}
             {showResult && testResult && (
                 <p role={testResult.success ? 'status' : 'alert'} className={`rounded-md border p-3 text-sm ${testResult.success ? 'border-primary/30 bg-primary/10' : 'border-destructive/40 bg-destructive/10'}`}>
@@ -122,12 +194,12 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                         <Input id="smtp-username" autoComplete="off" value={form.data.smtp_username} onChange={(e) => form.setData('smtp_username', e.target.value)} required />
                         <InputError message={form.errors.smtp_username} />
                     </div>
-                    <div className="space-y-1">
+                    {!microsoft && <div className="space-y-1">
                         <Label htmlFor="smtp-password">SMTP password</Label>
                         <Input id="smtp-password" type="password" autoComplete="new-password" value={form.data.smtp_password} onChange={(e) => form.setData('smtp_password', e.target.value)} placeholder={account.smtp_password_saved ? 'Saved — leave blank to keep' : 'Enter password'} />
                         <p className="text-xs text-muted-foreground">{account.smtp_password_saved ? 'A password is saved securely.' : 'No SMTP password saved.'}</p>
                         <InputError message={form.errors.smtp_password} />
-                    </div>
+                    </div>}
                     <div className="space-y-1">
                         <Label htmlFor="mail-from">From address</Label>
                         <Input id="mail-from" type="email" value={form.data.from_address} onChange={(e) => form.setData('from_address', e.target.value)} required />
@@ -162,12 +234,12 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                         <Input id="imap-username" autoComplete="off" value={form.data.imap_username} onChange={(e) => form.setData('imap_username', e.target.value)} />
                         <InputError message={form.errors.imap_username} />
                     </div>
-                    <div className="space-y-1">
+                    {!microsoft && <div className="space-y-1">
                         <Label htmlFor="imap-password">IMAP password</Label>
                         <Input id="imap-password" type="password" autoComplete="new-password" value={form.data.imap_password} onChange={(e) => form.setData('imap_password', e.target.value)} placeholder={account.imap_password_saved ? 'Saved — leave blank to keep' : 'Enter IMAP password'} />
                         <p className="text-xs text-muted-foreground">{account.imap_password_saved ? 'A password is saved securely.' : 'No IMAP password saved.'}</p>
                         <InputError message={form.errors.imap_password} />
-                    </div>
+                    </div>}
                     <div className="space-y-1">
                         <Label htmlFor="imap-folder">IMAP mailbox / folder</Label>
                         <Input id="imap-folder" value={form.data.imap_folder} onChange={(e) => form.setData('imap_folder', e.target.value)} placeholder="INBOX" />
@@ -176,7 +248,7 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                 </div>
             </fieldset>
             <div className="space-y-1 rounded-md bg-muted p-3 text-xs text-muted-foreground">
-                <p>Outlook.com requires Microsoft OAuth2 sign-in, which is not connected here. Saving a password alone does not establish that connection.</p>
+                <p>Outlook.com requires Microsoft OAuth2. Select that authentication method and connect Microsoft; a mailbox password alone is insufficient.</p>
                 <p>IMAP testing checks login and read-only folder access. Automatic incoming-mail synchronization is not active.</p>
             </div>
             <p className="text-xs text-muted-foreground">Save changes before testing. Tests use the saved settings and never send an email.</p>

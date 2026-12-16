@@ -25,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
-        $middleware->trimStrings(except: ['smtp_password', 'imap_password']);
+        $middleware->trimStrings(except: ['smtp_password', 'imap_password', 'microsoft_client_secret']);
 
         $middleware->web(append: [
             SecurityHeadersMiddleware::class,
@@ -47,6 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['smtp_password', 'imap_password', 'microsoft_client_secret']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

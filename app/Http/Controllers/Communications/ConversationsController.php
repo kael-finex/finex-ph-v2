@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Communications;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Communications\EmailTransportFactory;
+use App\Domain\Communications\MicrosoftMailException;
 use App\Events\WorkflowSynchronized;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
@@ -18,7 +20,6 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
@@ -190,18 +191,10 @@ class ConversationsController extends Controller
             if ($emailSetting && $emailSetting->is_enabled && ! empty($conversation->contact_email)) {
                 try {
                     $meta = $emailSetting->public_metadata ?? [];
-                    $enc = $emailSetting->encrypted_config ?? [];
-                    Config::set('mail.mailers.finex_smtp', [
-                        'transport' => 'smtp',
-                        'host' => $meta['smtp_host'] ?? '',
-                        'port' => (int) ($meta['smtp_port'] ?? 587),
-                        'scheme' => ($meta['smtp_encryption'] ?? 'tls') === 'ssl' ? 'smtps' : 'smtp',
-                        'require_tls' => true,
-                        'timeout' => 5,
-                        'username' => $enc['smtp_username'] ?? '',
-                        'password' => $enc['smtp_password'] ?? '',
-                    ]);
-                    Mail::mailer('finex_smtp')->raw($validated['body'], function ($m) use ($conversation, $validated, $meta) {
+                    $transport = app(EmailTransportFactory::class)->smtp($emailSetting);
+                    $mailer = Mail::build(['transport' => 'smtp', 'host' => $meta['smtp_host'], 'port' => (int) $meta['smtp_port']]);
+                    $mailer->setSymfonyTransport($transport);
+                    $mailer->raw($validated['body'], function ($m) use ($conversation, $validated, $meta) {
                         $m->from($meta['from_address'] ?? config('mail.from.address'), $meta['account_name'] ?? 'FINEX.PH')
                             ->to($conversation->contact_email)
                             ->subject($validated['subject'] ?: 'FINEX.PH Update');
@@ -209,7 +202,7 @@ class ConversationsController extends Controller
                     $status = 'sent';
                 } catch (\Throwable $e) {
                     $status = 'failed';
-                    $failureReason = mb_substr($e->getMessage(), 0, 450);
+                    $failureReason = $e instanceof MicrosoftMailException ? $e->getMessage() : 'Email delivery failed. Check the saved SMTP connection test in Integrations.';
                 }
             } else {
                 $status = 'failed';

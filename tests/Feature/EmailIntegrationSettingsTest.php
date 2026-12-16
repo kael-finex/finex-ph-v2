@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Communications\EmailConnectionTester;
+use App\Domain\Communications\MicrosoftMailOAuth;
 use App\Models\Client;
 use App\Models\IntegrationSetting;
 use App\Models\User;
@@ -141,5 +142,50 @@ class EmailIntegrationSettingsTest extends TestCase
         $this->actingAs($actor)->post('/conversations/send', ['client_id' => $client->id, 'channel' => 'email', 'body' => 'Synthetic configuration regression', 'subject' => 'Synthetic test'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('communication_messages', ['channel' => 'email', 'status' => 'failed', 'failure_reason' => 'Email integration is disabled or not configured.']);
         Mail::assertNothingSent();
+    }
+
+    public function test_microsoft_settings_can_save_without_mailbox_passwords_and_app_secret_is_never_returned(): void
+    {
+        $data = array_replace($this->settings(), ['authentication_method' => 'microsoft',
+            'smtp_host' => 'smtp-mail.outlook.com', 'imap_host' => 'outlook.office365.com',
+            'smtp_username' => 'synthetic@outlook.com', 'imap_username' => 'synthetic@outlook.com',
+            'smtp_password' => '', 'imap_password' => '', 'microsoft_client_id' => '11111111-1111-4111-8111-111111111111',
+            'microsoft_tenant' => 'consumers', 'microsoft_client_secret' => ' synthetic-app-secret ']);
+        $this->actingAs($this->actor())->post('/admin/integrations/email', $data)->assertSessionHasNoErrors();
+        $setting = IntegrationSetting::query()->firstOrFail();
+        $this->assertSame('microsoft', $setting->public_metadata['authentication_method']);
+        $this->assertSame(' synthetic-app-secret ', $setting->encrypted_config['microsoft_client_secret']);
+        $this->get('/admin/integrations')->assertInertia(fn (Assert $page) => $page
+            ->where('emailAccount.microsoft_client_secret_saved', true)->where('emailAccount.microsoft_authorized', false)
+            ->where('emailAccount.microsoft_redirect_uri', app(MicrosoftMailOAuth::class)->redirectUri())
+            ->missing('emailAccount.microsoft_client_secret'))->assertDontSee('synthetic-app-secret', false);
+    }
+
+    public function test_saving_changed_microsoft_identity_invalidates_tokens_and_pending_authorization(): void
+    {
+        $data = array_replace($this->settings(), ['authentication_method' => 'microsoft',
+            'smtp_host' => 'smtp-mail.outlook.com', 'imap_host' => 'outlook.office365.com',
+            'smtp_username' => 'synthetic@outlook.com', 'imap_username' => 'synthetic@outlook.com',
+            'microsoft_client_id' => '11111111-1111-4111-8111-111111111111', 'microsoft_client_secret' => 'synthetic-secret']);
+        $this->actingAs($this->actor())->post('/admin/integrations/email', $data)->assertSessionHasNoErrors();
+        $setting = IntegrationSetting::query()->firstOrFail();
+        $credentials = $setting->encrypted_config;
+        $credentials['microsoft_refresh_token'] = 'synthetic-refresh';
+        $credentials['microsoft_access_token'] = 'synthetic-access';
+        $credentials['microsoft_binding'] = app(MicrosoftMailOAuth::class)->binding($setting);
+        $setting->update(['encrypted_config' => $credentials]);
+        $this->withSession(['microsoft_mail_pending' => ['state' => 'synthetic']])->post('/admin/integrations/email', array_replace($data, [
+            'smtp_username' => 'different@outlook.com', 'imap_username' => 'different@outlook.com', 'microsoft_client_secret' => '',
+        ]))->assertSessionHasNoErrors()->assertSessionMissing('microsoft_mail_pending');
+        $this->assertArrayNotHasKey('microsoft_refresh_token', $setting->fresh()->encrypted_config);
+        $this->assertSame('synthetic-secret', $setting->fresh()->encrypted_config['microsoft_client_secret']);
+    }
+
+    public function test_validation_failure_never_flashes_mail_passwords_or_app_secret_into_the_session(): void
+    {
+        $this->actingAs($this->actor())->post('/admin/integrations/email', array_replace($this->settings(), [
+            'imap_port' => 70000, 'microsoft_client_secret' => 'synthetic-app-secret',
+        ]))->assertSessionHasErrors('imap_port')
+            ->assertSessionMissing('_old_input.smtp_password')->assertSessionMissing('_old_input.imap_password')->assertSessionMissing('_old_input.microsoft_client_secret');
     }
 }

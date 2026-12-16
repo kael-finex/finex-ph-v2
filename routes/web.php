@@ -1,28 +1,29 @@
 <?php
 
-use App\Domain\Auth\EnterpriseAuthorizationService;
-use App\Http\Controllers\Admin\AccessDiagnosticsController;
 use App\Http\Controllers\Accounting\AccountingDashboardController;
 use App\Http\Controllers\Accounting\AccountingWorkspaceController;
+use App\Http\Controllers\Admin\AccessDiagnosticsController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AppSettingController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DepartmentContextController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\IntegrationsAdminController;
+use App\Http\Controllers\Admin\MicrosoftMailConnectionController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\PositionController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
+use App\Http\Controllers\Api\MobileGatewayApiController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\DevQuickLoginController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
-use App\Http\Controllers\Api\MobileGatewayApiController;
 use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\Communications\ConversationsController;
 use App\Http\Controllers\CRM\CrmLeadController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Documents\FileExplorerController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
 use App\Http\Controllers\Governance\OperationsController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\Workflow\SlaController;
 use App\Http\Controllers\Workflow\TaskController;
 use App\Http\Controllers\Workflow\WorkflowDefinitionController;
 use App\Http\Controllers\Workflow\WorkflowInstanceController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -66,7 +68,7 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 });
 
 Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled'])->group(function () {
-    Route::get('dashboard', \App\Http\Controllers\DashboardController::class)->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::post('context/department', DepartmentContextController::class)->name('context.department');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -122,6 +124,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
             Route::post('devices/{device}/toggle', [IntegrationsAdminController::class, 'toggleDevice'])->name('devices.toggle');
             Route::post('devices/{device}/revoke', [IntegrationsAdminController::class, 'revokeDevice'])->name('devices.revoke');
             Route::post('email', [IntegrationsAdminController::class, 'saveEmailConfig'])->name('email.save');
+            Route::post('email/microsoft/connect', [MicrosoftMailConnectionController::class, 'connect'])->middleware('throttle:10,1')->name('email.microsoft.connect');
+            Route::get('email/microsoft/callback', [MicrosoftMailConnectionController::class, 'callback'])->middleware('throttle:10,1')->name('email.microsoft.callback');
+            Route::post('email/microsoft/disconnect', [MicrosoftMailConnectionController::class, 'disconnect'])->name('email.microsoft.disconnect');
             Route::post('email/test/{protocol}', [IntegrationsAdminController::class, 'testEmailConnection'])
                 ->whereIn('protocol', ['smtp', 'imap'])
                 ->name('email.test');
@@ -380,7 +385,7 @@ require __DIR__.'/settings.php';
 
 // Contact Hub Mobile Gateway API (Token-scoped, rate-limited, no session CSRF)
 Route::prefix('api/v1/mobile')
-    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->withoutMiddleware([ValidateCsrfToken::class])
     ->group(function () {
         Route::post('pair', [MobileGatewayApiController::class, 'pair'])->middleware('throttle:10,1');
         Route::post('heartbeat', [MobileGatewayApiController::class, 'heartbeat']);

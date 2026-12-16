@@ -4,7 +4,6 @@ namespace App\Domain\Communications;
 
 use App\Models\IntegrationSetting;
 use LogicException;
-use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
 use Throwable;
 
 class EmailConnectionTester
@@ -19,7 +18,8 @@ class EmailConnectionTester
         $username = $credentials[$protocol.'_username'] ?? '';
         $password = $credentials[$protocol.'_password'] ?? '';
 
-        if ($host === '' || $username === '' || $password === '') {
+        $oauth = ($metadata['authentication_method'] ?? 'password') === 'microsoft';
+        if ($host === '' || $username === '' || (! $oauth && $password === '')) {
             return ['success' => false, 'message' => strtoupper($protocol).' host, username and password must be saved before testing.'];
         }
         if (! in_array($encryption, ['ssl', 'tls'], true)) {
@@ -28,30 +28,34 @@ class EmailConnectionTester
 
         try {
             if ($protocol === 'smtp') {
-                $transport = new EsmtpTransport($host, $port, $encryption === 'ssl');
-                $transport->getStream()->setTimeout(5);
-                $transport->setRequireTls(true);
-                $transport->setUsername($username);
-                $transport->setPassword($password);
+                $transport = app(EmailTransportFactory::class)->smtp($setting);
                 try {
                     $transport->start();
                 } finally {
                     $transport->stop();
                 }
             } else {
-                $this->testImap($host, $port, $encryption, $username, $password, $metadata['imap_folder'] ?? 'INBOX');
+                $auth = app(EmailTransportFactory::class)->credentials($setting, 'imap');
+                $this->testImap($host, $port, $encryption, $username, $auth['secret'], $metadata['imap_folder'] ?? 'INBOX', $auth['oauth']);
             }
 
             return ['success' => true, 'message' => $protocol === 'smtp'
                 ? 'SMTP encrypted connection and login succeeded. No email was sent.'
                 : 'IMAP encrypted connection, login and read-only mailbox check succeeded. No messages were downloaded or changed.'];
+        } catch (MicrosoftMailException $error) {
+            return ['success' => false, 'message' => $error->getMessage()];
         } catch (Throwable $error) {
             // Never return transport debug transcripts, usernames or passwords to the browser/logs.
             $authenticationFailure = preg_match('/535|authenticate|authentication|login|credentials/i', $error->getMessage());
 
-            return ['success' => false, 'message' => $authenticationFailure
-                ? strtoupper($protocol).' login was rejected. Check the saved credentials and provider access policy. Outlook.com requires Microsoft OAuth2 sign-in, which is not connected here.'
-                : strtoupper($protocol).' could not complete the connection or mailbox check. Check the host, port, encryption, certificate trust and mailbox name.'];
+            $message = match (true) {
+                (bool) preg_match('/timed out|timeout/i', $error->getMessage()) => strtoupper($protocol).' timed out while waiting for the server. Check internet/firewall access and retry; the SMTP response timeout is 15 seconds.',
+                (bool) preg_match('/certificate|SSL|TLS|crypto/i', $error->getMessage()) => strtoupper($protocol).' could not establish verified TLS. Check the encryption/port and the PHP certificate trust configuration.',
+                (bool) $authenticationFailure => strtoupper($protocol).' login was rejected. For Outlook.com, select Microsoft OAuth2 and connect the Microsoft account; for password-based providers, check the saved credentials and access policy.',
+                default => strtoupper($protocol).' could not complete the connection or mailbox check. Check the host, port, encryption, certificate trust and mailbox name.',
+            };
+
+            return ['success' => false, 'message' => $message];
         }
     }
 
@@ -67,7 +71,7 @@ class EmailConnectionTester
         return $socket;
     }
 
-    private function testImap(string $host, int $port, string $encryption, string $username, string $password, string $folder): void
+    private function testImap(string $host, int $port, string $encryption, string $username, string $password, string $folder, bool $oauth = false): void
     {
         $socket = $this->connect($host, $port, $encryption);
         $deadline = microtime(true) + 15;
@@ -82,7 +86,15 @@ class EmailConnectionTester
                     throw new LogicException('IMAP TLS negotiation failed.');
                 }
             }
-            $this->command($socket, 'F02', 'LOGIN '.$this->quoted($username).' '.$this->quoted($password), $deadline, true);
+            if ($oauth) {
+                if (preg_match('/[\r\n\x00\x01]/', $username.$password)) {
+                    throw new LogicException('Invalid IMAP authentication value.');
+                }
+                $payload = base64_encode('user='.$username."\x01auth=Bearer ".$password."\x01\x01");
+                $this->command($socket, 'F02', 'AUTHENTICATE XOAUTH2 '.$payload, $deadline, true);
+            } else {
+                $this->command($socket, 'F02', 'LOGIN '.$this->quoted($username).' '.$this->quoted($password), $deadline, true);
+            }
             $this->command($socket, 'F03', 'EXAMINE '.$this->quoted($folder), $deadline);
             // Closing the connection ends the session without a message mutation.
         } finally {
@@ -99,6 +111,11 @@ class EmailConnectionTester
         $bytes = 0;
         while (microtime(true) < $deadline && ($line = fgets($socket, 2048)) !== false) {
             $bytes += strlen($line);
+            if ($login && str_starts_with($line, '+')) {
+                // OAuth servers can return an error challenge; cancel it without exposing its content.
+                fwrite($socket, "*\r\n");
+                throw new LogicException('IMAP authentication rejected.');
+            }
             if ($bytes > 65536 || str_starts_with($line, '* BYE')) {
                 break;
             }

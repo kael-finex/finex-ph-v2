@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Communications\EmailConnectionTester;
+use App\Domain\Communications\MicrosoftMailOAuth;
 use App\Http\Controllers\Controller;
 use App\Models\CommunicationMessage;
 use App\Models\CommunicationTemplate;
@@ -70,6 +71,9 @@ class IntegrationsAdminController extends Controller
                 'imap_username' => $emailCredentials['imap_username'] ?? '',
                 'smtp_password_saved' => ! empty($emailCredentials['smtp_password']),
                 'imap_password_saved' => ! empty($emailCredentials['imap_password']),
+                'microsoft_client_secret_saved' => ! empty($emailCredentials['microsoft_client_secret']),
+                'microsoft_authorized' => ! empty($emailCredentials['microsoft_refresh_token']) && hash_equals(app(MicrosoftMailOAuth::class)->binding($emailSetting), $emailCredentials['microsoft_binding'] ?? ''),
+                'microsoft_redirect_uri' => app(MicrosoftMailOAuth::class)->redirectUri(),
             ],
             'emailNotice' => session('email_notice'),
             'emailTestResult' => session('email_test_result'),
@@ -168,6 +172,10 @@ class IntegrationsAdminController extends Controller
 
         $validated = $request->validate([
             'account_name' => ['nullable', 'string', 'max:120'],
+            'authentication_method' => ['nullable', 'in:password,microsoft'],
+            'microsoft_client_id' => ['nullable', 'uuid'],
+            'microsoft_tenant' => ['nullable', 'string', 'regex:/\A(?:consumers|common|organizations|[a-fA-F0-9-]{36})\z/'],
+            'microsoft_client_secret' => ['nullable', 'string', 'max:2048', 'not_regex:/[\r\n\x00]/'],
             'smtp_host' => ['required', 'string', 'max:255', 'regex:/\A[a-zA-Z0-9.\-:]+\z/'],
             'smtp_port' => ['required', 'integer', 'min:1', 'max:65535'],
             'smtp_encryption' => ['nullable', 'in:tls,ssl'],
@@ -185,7 +193,8 @@ class IntegrationsAdminController extends Controller
 
         $existing = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
         $secretConfig = $existing?->encrypted_config ?? [];
-        foreach (['smtp_username', 'smtp_password', 'imap_username', 'imap_password'] as $key) {
+        $method = $validated['authentication_method'] ?? $existing?->public_metadata['authentication_method'] ?? 'password';
+        foreach (['smtp_username', 'smtp_password', 'imap_username', 'imap_password', 'microsoft_client_secret'] as $key) {
             if (isset($validated[$key]) && $validated[$key] !== '') {
                 $secretConfig[$key] = $validated[$key];
             }
@@ -197,18 +206,21 @@ class IntegrationsAdminController extends Controller
             $old = $existing?->encrypted_config ?? [];
             $changedServer = ! empty($validated[$protocol.'_host']) && ($existing?->public_metadata[$protocol.'_host'] ?? '') !== $validated[$protocol.'_host'];
             $changedUsername = ($old[$protocol.'_username'] ?? '') !== ($secretConfig[$protocol.'_username'] ?? '');
-            if (! empty($old[$protocol.'_password']) && ($changedServer || $changedUsername) && empty($validated[$protocol.'_password'])) {
+            if ($method === 'password' && ! empty($old[$protocol.'_password']) && ($changedServer || $changedUsername) && empty($validated[$protocol.'_password'])) {
                 throw ValidationException::withMessages([$protocol.'_password' => 'Enter the password again when changing the server or username.']);
             }
         }
         $enabled = (bool) ($validated['is_enabled'] ?? $existing?->is_enabled ?? false);
         if ($enabled) {
             $errors = [];
-            if (empty($secretConfig['smtp_password'])) {
+            if ($method === 'password' && empty($secretConfig['smtp_password'])) {
                 $errors['smtp_password'] = 'Save an SMTP password before enabling email.';
             }
             if (! empty($validated['imap_host'])) {
                 foreach (['imap_username', 'imap_password'] as $key) {
+                    if ($method === 'microsoft' && $key === 'imap_password') {
+                        continue;
+                    }
                     if (empty($secretConfig[$key])) {
                         $errors[$key] = 'Enter the IMAP '.($key === 'imap_username' ? 'username' : 'password').' or leave email disabled while configuring it.';
                     }
@@ -219,6 +231,30 @@ class IntegrationsAdminController extends Controller
             }
         }
 
+        $metadata = [
+            'account_name' => $validated['account_name'] ?? 'FINEX Mail',
+            'authentication_method' => $method,
+            'microsoft_client_id' => $validated['microsoft_client_id'] ?? $existing?->public_metadata['microsoft_client_id'] ?? '',
+            'microsoft_tenant' => $validated['microsoft_tenant'] ?? $existing?->public_metadata['microsoft_tenant'] ?? 'consumers',
+            'smtp_host' => $validated['smtp_host'], 'smtp_port' => $validated['smtp_port'],
+            'smtp_encryption' => $validated['smtp_encryption'] ?? 'tls', 'from_address' => $validated['from_address'],
+            'imap_host' => $validated['imap_host'] ?? null, 'imap_port' => $validated['imap_port'] ?? 993,
+            'imap_encryption' => $validated['imap_encryption'] ?? 'ssl', 'imap_folder' => $validated['imap_folder'] ?? 'INBOX',
+        ];
+        if (! empty($existing?->public_metadata['microsoft_client_id'])
+            && $metadata['microsoft_client_id'] !== $existing->public_metadata['microsoft_client_id']
+            && empty($validated['microsoft_client_secret'])) {
+            throw ValidationException::withMessages(['microsoft_client_secret' => 'Enter the new app registration client secret when changing its client ID.']);
+        }
+        $candidate = new IntegrationSetting(['public_metadata' => $metadata, 'encrypted_config' => $secretConfig]);
+        $oauth = app(MicrosoftMailOAuth::class);
+        if ($existing && ($method !== ($existing->public_metadata['authentication_method'] ?? 'password') || ! hash_equals($oauth->binding($existing), $oauth->binding($candidate)))) {
+            foreach (MicrosoftMailOAuth::TOKEN_KEYS as $key) {
+                unset($secretConfig[$key]);
+            }
+        }
+        $request->session()->forget('microsoft_mail_pending');
+
         IntegrationSetting::query()->updateOrCreate(
             ['provider_key' => 'email_smtp_imap'],
             [
@@ -226,17 +262,7 @@ class IntegrationsAdminController extends Controller
                 'is_enabled' => $enabled,
                 'health_status' => $enabled ? 'configured' : 'not_configured',
                 'encrypted_config' => $secretConfig,
-                'public_metadata' => [
-                    'account_name' => $validated['account_name'] ?? 'FINEX Mail',
-                    'smtp_host' => $validated['smtp_host'],
-                    'smtp_port' => $validated['smtp_port'],
-                    'smtp_encryption' => $validated['smtp_encryption'] ?? 'tls',
-                    'from_address' => $validated['from_address'],
-                    'imap_host' => $validated['imap_host'] ?? null,
-                    'imap_port' => $validated['imap_port'] ?? 993,
-                    'imap_encryption' => $validated['imap_encryption'] ?? 'ssl',
-                    'imap_folder' => $validated['imap_folder'] ?? 'INBOX',
-                ],
+                'public_metadata' => $metadata,
                 'updated_by' => $user->id,
             ],
         );
