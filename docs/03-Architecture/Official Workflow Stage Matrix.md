@@ -22,3 +22,8 @@
 | 6 | `awaiting_insurance` | Processing Insurance | CAD, HR |
 | 7 | `for_disbursement` | Disbursement | CAD (prepares completed records for Accounting) |
 | 8 | `lost` | Lost | Authorized stage owner |
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+Current labels and stable keys are retained. New records must begin new; converted only through transactional conversion. Qualified → Collect Requirements allows zero documents, but exit/conversion requires applicable clean evidence. No new stage/pipeline or authority policy was invented. See [[Phase 8.3.2 Workflow Integrity Report]].

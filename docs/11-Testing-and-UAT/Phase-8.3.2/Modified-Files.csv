@@ -1,0 +1,149 @@
+﻿Change,File,Scope
+M,AGENTS.md,documentation/evidence
+A,app/Domain/Auth/TechnicalAccess.php,application/test/dependency
+A,app/Domain/Collaboration/RecordSync.php,application/test/dependency
+M,app/Domain/Documents/DocumentAuthorizationService.php,application/test/dependency
+M,app/Domain/Documents/PrivateDocumentService.php,application/test/dependency
+M,app/Domain/Lending/CreditAssessmentDomainService.php,application/test/dependency
+A,app/Domain/Lending/DisbursementReadiness.php,application/test/dependency
+M,app/Domain/Lending/DocumentProgressService.php,application/test/dependency
+M,app/Domain/Lending/IndustryChecklistService.php,application/test/dependency
+M,app/Domain/Lending/InvestigationSchedulingService.php,application/test/dependency
+A,app/Domain/Lending/OpportunityAccess.php,application/test/dependency
+M,app/Domain/LoanServicing/LoanServicingService.php,application/test/dependency
+M,app/Domain/Pipeline/PipelineTransitionService.php,application/test/dependency
+M,app/Domain/Workflow/WorkflowTransitionService.php,application/test/dependency
+M,app/Http/Controllers/Admin/RoleController.php,application/test/dependency
+M,app/Http/Controllers/Admin/UserManagementController.php,application/test/dependency
+M,app/Http/Controllers/CRM/CrmLeadController.php,application/test/dependency
+M,app/Http/Controllers/Lending/CreditAssessmentController.php,application/test/dependency
+M,app/Http/Controllers/Lending/OpportunityController.php,application/test/dependency
+M,app/Http/Controllers/Workflow/CollaborationController.php,application/test/dependency
+M,app/Http/Middleware/HandleInertiaRequests.php,application/test/dependency
+M,app/Models/ApplicationChecklistItem.php,application/test/dependency
+M,app/Models/LeadChecklistItem.php,application/test/dependency
+M,app/Policies/DepartmentPolicy.php,application/test/dependency
+M,app/Policies/LoanApplicationPolicy.php,application/test/dependency
+M,app/Policies/RolePolicy.php,application/test/dependency
+M,app/Providers/AppServiceProvider.php,application/test/dependency
+M,config/reverb.php,application/test/dependency
+A,database/migrations/2026_12_16_120000_preserve_checklist_applicability.php,application/test/dependency
+A,docs/00-Project-Overview/Phase 8.3.2 Status.md,documentation/evidence
+M,docs/01-Business-Requirements/Master Open Questions Register.md,documentation/evidence
+M,docs/02-Security/Document Access Control Matrix.md,documentation/evidence
+M,docs/02-Security/Role-Based Access Matrix.md,documentation/evidence
+M,docs/03-Architecture/Investigation Calendar Specification.md,documentation/evidence
+M,docs/03-Architecture/Official Workflow Stage Matrix.md,documentation/evidence
+M,docs/04-Security/Multi-Layer Security Architecture.md,documentation/evidence
+M,docs/06-Workflows/Investigation Calendar Specification.md,documentation/evidence
+M,docs/08-UI-UX/Document Preview and Gallery Specification.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Evidence-SHA256.csv,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Finding-Closure-Matrix.csv,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Functional-Acceptance-Matrix.csv,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Modified-Files.csv,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Browser Verification Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Calendar Authorization and Timezone Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Completion Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Developer Authorization Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Document Security Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Finding Closure Matrix.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Functional Acceptance Matrix.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Independent Retest Handoff.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 MariaDB Concurrency Verification.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 MinIO and Malware Scanning Verification.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Multiuser Synchronization Verification.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Regression Test Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Remediation Plan.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Security Remediation Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Stakeholder Decision Register.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/Phase 8.3.2 Workflow Integrity Report.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/README.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/README.md,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/baseline.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/baseline.xml,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/browser.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-day-dark.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-drag-0.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-drag-1.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-drag-2.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-month-light.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-overlap-restored.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-overlap.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-resize-0.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-resize-1.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-resize-2.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-runtime.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/calendar-week.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/composer-audit.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-adjacent.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-after.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-before.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-cancel-reschedule.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-nonoverlap.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-reassignment.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-reschedule.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/concurrency-rollback.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/final-stable.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/final-stable.xml,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/graphify-summary.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-cross-column.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-1024-768.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-1280-800.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-1440-900.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-1920-1080.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-390-844.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-drag-768-1024.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-edge-autoscroll.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lead-touch-drag.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/lifecycle.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/minio.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/new-lead-proof-before.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/npm-audit.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-cross-column.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-1024-768.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-1280-800.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-1440-900.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-1920-1080.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-390-844.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/opportunity-drag-768-1024.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/php-lint.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/proof-before.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/sanitized-document.png,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/typescript.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/verification-summary.json,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/evidence/vite-final.txt,documentation/evidence
+A,docs/11-Testing-and-UAT/Phase-8.3.2/implementation-revision.txt,documentation/evidence
+M,docs/14-Traceability/Master Requirements Traceability Matrix.md,documentation/evidence
+M,package-lock.json,application/test/dependency
+M,package.json,application/test/dependency
+M,resources/js/app.tsx,application/test/dependency
+M,resources/js/components/documents/DocumentPreviewModal.tsx,application/test/dependency
+M,resources/js/components/kanban/KanbanBoard.tsx,application/test/dependency
+A,resources/js/lib/manila-time.ts,application/test/dependency
+A,resources/js/lib/preview-security.ts,application/test/dependency
+M,resources/js/pages/workflows/activities/index.tsx,application/test/dependency
+A,scripts/qa/browser.mjs,isolated QA harness
+A,scripts/qa/calendar-browser.mjs,isolated QA harness
+A,scripts/qa/calendar-overlap.mjs,isolated QA harness
+A,scripts/qa/concurrency.php,isolated QA harness
+A,scripts/qa/lifecycle.php,isolated QA harness
+A,scripts/qa/prepare-board.php,isolated QA harness
+A,scripts/qa/read-calendar.php,isolated QA harness
+A,scripts/qa/seed-runtime.php,isolated QA harness
+A,scripts/qa/storage-probe.php,isolated QA harness
+A,scripts/qa/update-knowledge-graph.py,isolated QA harness
+M,tests/Feature/Auth/OfficialRolesSimplificationTest.php,application/test/dependency
+M,tests/Feature/Collections/CollectionsAndExtensionsTest.php,application/test/dependency
+M,tests/Feature/DocumentPreviewModalEndpointTest.php,application/test/dependency
+M,tests/Feature/DocumentProgressServiceTest.php,application/test/dependency
+M,tests/Feature/E2E/Phase6ScenariosTest.php,application/test/dependency
+M,tests/Feature/E2E/Phase7UnifiedLifecycleTest.php,application/test/dependency
+M,tests/Feature/LeadTransitionRegressionTest.php,application/test/dependency
+M,tests/Feature/Lending/CreditAssessmentTest.php,application/test/dependency
+M,tests/Feature/Lending/IndustryChecklist75Test.php,application/test/dependency
+M,tests/Feature/Lending/LoanComputationAndServicingTest.php,application/test/dependency
+M,tests/Feature/Lending/Phase83MinioAndCalendarTest.php,application/test/dependency
+A,tests/Feature/Phase832AuthorizationTest.php,application/test/dependency
+M,tests/Feature/Workflow/ApprovalsDocumentsCollaborationSlaTest.php,application/test/dependency
+M,tests/Feature/Workflow/EndToEndWorkflowDemoTest.php,application/test/dependency
+A,tests/Support/EvidenceFixtures.php,application/test/dependency

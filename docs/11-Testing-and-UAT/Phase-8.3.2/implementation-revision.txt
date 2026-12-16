@@ -1,0 +1,7 @@
+Application implementation: d79d61dd78fe219fc7be39f925ea9563b739a663
+Starting baseline: 0d3dcc44c8c6b9af0f283f6cbd791ff2c66d28f4
+Original audit: 5948bdcad5da4cb53e376817bb347fcdf47514f0
+Prior independent retest: a6dce5610cb3b9066e1139de3f8b2ee1486b6d01
+Final report/runtime revision: delivered Git HEAD (local only).
+Runtime harness: f96a03fe1b9d1d2be22fa58a85bc144ebd970cab
+Later shared checkout observed (excluded): f7233f0e6075f7de9fb6a89487762ed1c9fd6f2f

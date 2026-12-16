@@ -1,0 +1,145 @@
+
+> build
+> vp build
+
+[plugin @laravel/vite-plugin-wayfinder] Types generated for actions, routes, form variants
+[plugin laravel:fonts] Optimized font fallbacks require the optional "fontaine" package. Install it, or set "optimizedFallbacks: false" on your fonts to disable the feature.
+transforming...
+✓ 2747 modules transformed.
+rendering chunks...
+computing gzip size...
+public/build/assets/poppins-500-normal-C8OXljZJ.woff2           7.74 kB
+public/build/assets/poppins-700-normal-Qrb0O0WB.woff2           7.81 kB
+public/build/assets/poppins-400-normal-cpxAROuN.woff2           7.88 kB
+public/build/assets/poppins-600-normal-zEkxB9Mr.woff2           8.00 kB
+public/build/assets/poppins-500-normal-DGXqpDMm.woff           10.37 kB
+public/build/assets/poppins-700-normal-BVuQR_eA.woff           10.43 kB
+public/build/assets/poppins-400-normal-BOb3E3N0.woff           10.53 kB
+public/build/assets/poppins-600-normal-BJdTmd5m.woff           10.60 kB
+public/build/fonts-manifest.json                               12.52 kB │ gzip:   0.99 kB
+public/build/assets/montserrat-600-normal-UVxSCcoG.woff2       18.68 kB
+public/build/assets/montserrat-500-normal-DRFEGfly.woff2       18.74 kB
+public/build/assets/montserrat-700-normal-BdjcYUrC.woff2       18.82 kB
+public/build/assets/montserrat-600-normal-CdhFl4lI.woff        20.54 kB
+public/build/assets/montserrat-500-normal-Dok2oTci.woff        20.60 kB
+public/build/assets/montserrat-700-normal-BWkrl476.woff        20.67 kB
+public/build/manifest.json                                     40.41 kB │ gzip:   4.26 kB
+public/build/assets/pdf.worker.min-CIqJB0yW.mjs             1,271.91 kB
+public/build/assets/fonts-D5vPSyWO.css                          5.19 kB │ gzip:   0.52 kB
+public/build/assets/activities-CzUTjN0x.css                    21.43 kB │ gzip:   4.51 kB
+public/build/assets/app-p2Vz4yp9.css                          103.84 kB │ gzip:  16.86 kB
+public/build/assets/check-BjkCKviD.js                           0.12 kB │ gzip:   0.14 kB
+public/build/assets/chevron-left-BH0pn7s8.js                    0.12 kB │ gzip:   0.14 kB
+public/build/assets/loader-circle-4OV-9w5z.js                   0.14 kB │ gzip:   0.15 kB
+public/build/assets/circle-check-DnS7rnpj.js                    0.17 kB │ gzip:   0.16 kB
+public/build/assets/user-2rA-FeSh.js                            0.19 kB │ gzip:   0.18 kB
+public/build/assets/info-DPQBwCKI.js                            0.20 kB │ gzip:   0.17 kB
+public/build/assets/circle-alert-CpaXFMgW.js                    0.24 kB │ gzip:   0.18 kB
+public/build/assets/download-CXfH6Ubq.js                        0.26 kB │ gzip:   0.21 kB
+public/build/assets/printer-GkAbYiaH.js                         0.31 kB │ gzip:   0.23 kB
+public/build/assets/trash-2-DjKNRSiq.js                         0.35 kB │ gzip:   0.24 kB
+public/build/assets/confirm-Culw9Q-x.js                         0.36 kB │ gzip:   0.22 kB
+public/build/assets/input-error-D_QmNWTJ.js                     0.41 kB │ gzip:   0.30 kB
+public/build/assets/spinner-VyVz33zz.js                         0.43 kB │ gzip:   0.32 kB
+public/build/assets/page-container-DTxonWOq.js                  0.47 kB │ gzip:   0.32 kB
+public/build/assets/format-D4J0tLYh.js                          0.49 kB │ gzip:   0.31 kB
+public/build/assets/text-link-C6G8dSFp.js                       0.57 kB │ gzip:   0.38 kB
+public/build/assets/verify-email-NXm70FOx.js                    0.68 kB │ gzip:   0.42 kB
+public/build/assets/dist-C0T6vqk2.js                            0.70 kB │ gzip:   0.48 kB
+public/build/assets/wayfinder-Dp7PqxvV.js                       0.89 kB │ gzip:   0.53 kB
+public/build/assets/label-B3184tYa.js                           0.94 kB │ gzip:   0.59 kB
+public/build/assets/createLucideIcon-C7Nacs4a.js                0.94 kB │ gzip:   0.56 kB
+public/build/assets/rolldown-runtime-BCiCTKAo.js                1.30 kB │ gzip:   0.71 kB
+public/build/assets/register-B1wHxX53.js                        1.41 kB │ gzip:   0.72 kB
+public/build/assets/permissions-CIn5j9mk.js                     1.49 kB │ gzip:   0.67 kB
+public/build/assets/view-switcher-CRCr3KKn.js                   1.49 kB │ gzip:   0.86 kB
+public/build/assets/card-Bm-CQjmL.js                            1.67 kB │ gzip:   0.44 kB
+public/build/assets/servicing-os_8ANKM.js                       1.69 kB │ gzip:   0.87 kB
+public/build/assets/notifications-s9NJI32K.js                   1.83 kB │ gzip:   0.89 kB
+public/build/assets/password-input-B9CBw8R2.js                  1.90 kB │ gzip:   1.05 kB
+public/build/assets/forgot-password-BGydAtrw.js                 1.94 kB │ gzip:   0.90 kB
+public/build/assets/audit-logs-mUc5qHcG.js                      2.12 kB │ gzip:   0.92 kB
+public/build/assets/appearance-DVnTr_VG.js                      2.12 kB │ gzip:   1.09 kB
+public/build/assets/roles-r0hBC6yi.js                           2.15 kB │ gzip:   1.04 kB
+public/build/assets/welcome-CRhNyZoO.js                         2.16 kB │ gzip:   0.98 kB
+public/build/assets/reset-password-B1oxntQ1.js                  2.30 kB │ gzip:   0.94 kB
+public/build/assets/activate-account-5kxDIG79.js                2.37 kB │ gzip:   1.13 kB
+public/build/assets/confirm-password-CvlpYBxf.js                2.37 kB │ gzip:   1.02 kB
+public/build/assets/security-events-DAR5Uqti.js                 2.44 kB │ gzip:   1.11 kB
+public/build/assets/two-factor-challenge-DjiNcsPo.js            2.78 kB │ gzip:   1.28 kB
+public/build/assets/page-header-Btc5ayHL.js                     2.80 kB │ gzip:   1.18 kB
+public/build/assets/force-password-change-B_nEBQIY.js           2.92 kB │ gzip:   1.24 kB
+public/build/assets/approvals-aZ4MPrNR.js                       2.95 kB │ gzip:   1.29 kB
+public/build/assets/definitions-CawCG2Ia.js                     2.97 kB │ gzip:   1.31 kB
+public/build/assets/passkey-verify-Bx8B3Zq5.js                  3.00 kB │ gzip:   1.55 kB
+public/build/assets/edit-CVAfifND.js                            3.00 kB │ gzip:   1.43 kB
+public/build/assets/tasks-D9jLrV5B.js                           3.11 kB │ gzip:   1.40 kB
+public/build/assets/departments-B1h4ZjrI.js                     3.19 kB │ gzip:   1.30 kB
+public/build/assets/positions-BnokVrL2.js                       3.28 kB │ gzip:   1.42 kB
+public/build/assets/sla-CqnShDyH.js                             3.33 kB │ gzip:   1.51 kB
+public/build/assets/settings-GmGgMctv.js                        3.40 kB │ gzip:   1.50 kB
+public/build/assets/saved-views-B6IErAIK.js                     3.62 kB │ gzip:   1.61 kB
+public/build/assets/password-846jQshM.js                        3.65 kB │ gzip:   0.87 kB
+public/build/assets/checklists-BnqKu33f.js                      3.66 kB │ gzip:   1.55 kB
+public/build/assets/documents-COpwuRvq.js                       3.86 kB │ gzip:   1.64 kB
+public/build/assets/dialog-SfOE6SG4.js                          4.00 kB │ gzip:   1.20 kB
+public/build/assets/dist-Cz3g90qM.js                            4.02 kB │ gzip:   1.77 kB
+public/build/assets/show-Dmi6B9_z.js                            4.07 kB │ gzip:   1.80 kB
+public/build/assets/legal-BTWhC5Rx.js                           4.20 kB │ gzip:   1.77 kB
+public/build/assets/show-BzOZfFjc.js                            4.33 kB │ gzip:   1.86 kB
+public/build/assets/workspace-hptNrqN_.js                       4.35 kB │ gzip:   1.93 kB
+public/build/assets/SearchableIndustryCombobox-B71RpEo_.js      4.59 kB │ gzip:   1.98 kB
+public/build/assets/login-UxU6FGAE.js                           4.87 kB │ gzip:   2.16 kB
+public/build/assets/users-I3AZsSJB.js                           5.01 kB │ gzip:   2.05 kB
+public/build/assets/operational-dashboard-Bva__cDQ.js           5.11 kB │ gzip:   2.01 kB
+public/build/assets/checkbox-1G_-Qwu2.js                        5.13 kB │ gzip:   2.20 kB
+public/build/assets/dashboard-pEpKfWF9.js                       5.24 kB │ gzip:   1.92 kB
+public/build/assets/clients-CIX2nbCg.js                         5.34 kB │ gzip:   2.00 kB
+public/build/assets/show-W9VTfMVw.js                            5.46 kB │ gzip:   2.18 kB
+public/build/assets/operations-TjjwFdYH.js                      5.64 kB │ gzip:   2.26 kB
+public/build/assets/show-5BlU53Mk.js                            5.68 kB │ gzip:   2.01 kB
+public/build/assets/compliance-FMfqDiYc.js                      6.20 kB │ gzip:   2.06 kB
+public/build/assets/collections-DgWwIBcI.js                     6.25 kB │ gzip:   2.06 kB
+public/build/assets/profile-DV5uucR3.js                         6.45 kB │ gzip:   2.18 kB
+public/build/assets/access-diagnostics-CbK_HYBy.js              6.51 kB │ gzip:   2.27 kB
+public/build/assets/create-DdjntEaZ.js                          6.90 kB │ gzip:   2.84 kB
+public/build/assets/dist-B0mPOyH_.js                            7.13 kB │ gzip:   2.75 kB
+public/build/assets/applications-BjQcmUri.js                    7.87 kB │ gzip:   2.96 kB
+public/build/assets/instances-BJ-bJdpK.js                       8.23 kB │ gzip:   3.26 kB
+public/build/assets/accounting-C2b2Znaf.js                      9.04 kB │ gzip:   2.92 kB
+public/build/assets/data-table-CDuk07Wm.js                      9.05 kB │ gzip:   3.71 kB
+public/build/assets/dashboard-Cs5-j0KM.js                       9.31 kB │ gzip:   3.19 kB
+public/build/assets/dashboard-CBxiLNZb.js                       9.47 kB │ gzip:   3.03 kB
+public/build/assets/opportunities-DdzYUO1k.js                  10.80 kB │ gzip:   4.41 kB
+public/build/assets/show-BjeSfhTu.js                           10.99 kB │ gzip:   3.91 kB
+public/build/assets/industries-DNuDevL-.js                     13.43 kB │ gzip:   4.76 kB
+public/build/assets/react-ZFh1cuuC.js                          13.55 kB │ gzip:   4.40 kB
+public/build/assets/chart-DF3kH784.js                          14.19 kB │ gzip:   4.54 kB
+public/build/assets/forms-wQkyHIV4.js                          15.71 kB │ gzip:   5.24 kB
+public/build/assets/use-two-factor-auth-DwC_5W5u.js            17.10 kB │ gzip:   6.19 kB
+public/build/assets/reports-DzQr_a72.js                        18.27 kB │ gzip:   6.17 kB
+public/build/assets/show-YiJg6BIC.js                           23.83 kB │ gzip:   6.36 kB
+public/build/assets/leads-H6uXsded.js                          27.03 kB │ gzip:   8.89 kB
+public/build/assets/security-3OXVqPpx.js                       29.47 kB │ gzip:   9.55 kB
+public/build/assets/show-B3-3YyAZ.js                           31.31 kB │ gzip:   9.89 kB
+public/build/assets/show-Xj6KXGzQ.js                           39.58 kB │ gzip:  10.18 kB
+public/build/assets/KanbanBoard-anuvdDI7.js                    55.18 kB │ gzip:  18.41 kB
+public/build/assets/app-C14vYLXb.js                           288.66 kB │ gzip:  87.17 kB
+public/build/assets/activities-CfqC_2Du.js                    337.03 kB │ gzip:  94.42 kB
+public/build/assets/utils-DysppyR6.js                         389.76 kB │ gzip: 121.19 kB
+public/build/assets/DocumentPreviewModal-BA3DgDgc.js          863.54 kB │ gzip: 265.10 kB
+
+[plugin builtin:vite-reporter]
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 17.83s
+[PLUGIN_TIMINGS] JavaScript callbacks ran for 7.9s of this 17.8s build (45%).
+The slowest callbacks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - plugin @laravel/vite-plugin-wayfinder buildStart (32%, 5.6s, 1 call)
+  - plugin @tailwindcss/vite:generate:build transform (7%, 1.2s, 5 calls)
+Additional callback time came from the callbacks below and from callbacks under 1s.
+1 callback is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - plugin vite:react-compiler transform (142 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.

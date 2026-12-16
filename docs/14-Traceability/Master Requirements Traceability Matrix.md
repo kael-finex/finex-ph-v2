@@ -54,3 +54,8 @@ status: verified
 | REQ-P83-02 | Safe local-to-S3 document migration (`--dry-run` + checksum verification) | `MigrateDocumentsToS3Command` | `Phase83MinioAndCalendarTest` |
 | REQ-P83-03 | `TARGET.docx` Lead & Opportunity stage labels + stage-aware Kanban & Opportunity guidance | `PipelineStageSeeder`, `opportunities/index.tsx`, `opportunities/show.tsx`, `crm/leads/show.tsx` | Browser verified |
 | REQ-P83-04 | Investigation Scheduling (`CAD`/`CI`, overlap/duplicate guard, auto `Scheduled`) & `Asia/Manila` Calendar | `InvestigationSchedulingService`, `CreditAssessmentController`, `CollaborationController`, `workflows/activities/index.tsx` | `Phase83MinioAndCalendarTest`, Browser verified |
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+QA-001–016 and RT-001–006 map to [[Phase 8.3.2 Finding Closure Matrix]] and its CSV. All original acceptance criteria remain in [[Phase 8.3.2 Functional Acceptance Matrix]]. Source TARGET.docx and original industry DOCX are unavailable; existing extracted Markdown does not establish exact source reconciliation.

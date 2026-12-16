@@ -1,0 +1,11 @@
+{
+    "scenario": "cancel-reschedule",
+    "engine": "11.8.10-MariaDB",
+    "isolation": "REPEATABLE-READ",
+    "independent_waiting_connections": 2,
+    "committed_overlapping_appointments": 0,
+    "worker_results": [
+        "committed",
+        "LogicException: Only active scheduled appointments can be rescheduled."
+    ]
+}

@@ -20,3 +20,8 @@
 - Every preview, download, and metadata request enforces `DocumentAuthorizationService::authorizeDocument()` and `PrivateDocumentService::assertScanAllowsOperation()`.
 - `quarantined`, `scan_failed`, and `pending` files are always blocked (`403`); `scanner_unavailable` fails closed when `DOCUMENTS_ALLOW_UNSCANNED_DEV=false` or `APP_ENV=production`.
 - Blob URLs are revoked on file switch and modal close; in-flight fetches abort via `AbortController`.
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+Mammoth output is sanitized using DOMPurify formatting-only policy. DOCX images, external resources, links/styles/URI attributes and active markup are stripped. File/HTML/ZIP/PDF/workbook/CSV bounds apply with cancellation. Historical content must use matching authorized versions and clean scan state. Full-format browser feature preservation is not yet independently accepted. See [[Phase 8.3.2 Document Security Report]].

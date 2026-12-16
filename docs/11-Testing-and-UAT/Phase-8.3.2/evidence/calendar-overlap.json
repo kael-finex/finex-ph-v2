@@ -1,0 +1,24 @@
+{
+  "records": {
+    "leads": {
+      "new": 1,
+      "contacted": 2,
+      "qualified": 8,
+      "requirements_collected": 4
+    },
+    "opportunity": 25
+  },
+  "checks": [
+    "Rejected overlapping pointer resize restores original event and persisted values"
+  ],
+  "failures": [],
+  "frames": [],
+  "persisted": {
+    "id": 69,
+    "scheduled_date": "2026-12-27",
+    "start_time": "08:10",
+    "end_time": "09:40",
+    "appointment_status": "scheduled",
+    "location": "Synthetic timezone America/New_York 1797400988909"
+  }
+}

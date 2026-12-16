@@ -1,0 +1,9 @@
+{
+    "bucket": "finex-qa-832",
+    "private_anonymous_denied": true,
+    "restricted_identity_denies_other_bucket": true,
+    "native_version_ids_distinct": true,
+    "historical_checksum_matches": true,
+    "versioning": "Enabled",
+    "scanner": "ENVIRONMENT BLOCKED: no scanner provisioned; no live files marked clean"
+}

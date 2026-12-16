@@ -30,3 +30,8 @@ version: 1.0
 - [[Security Readiness Report]]
 - [[Authorization Architecture]]
 - [[Threat Model]]
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+Universal Developer authorization removed. Technical negative rules supplement effective RBAC; canonical Opportunity/document scope and HR/CI projections apply server-side. Clean-only evidence gates and shared readiness are domain invariants. Minimal sync occurs after commit; rollback emits nothing. See [[Phase 8.3.2 Security Remediation Report]].

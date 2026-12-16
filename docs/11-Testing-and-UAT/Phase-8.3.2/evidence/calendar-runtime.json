@@ -1,0 +1,131 @@
+{
+  "records": {
+    "leads": {
+      "new": 1,
+      "contacted": 2,
+      "qualified": 8,
+      "requirements_collected": 4
+    },
+    "opportunity": 25
+  },
+  "checks": [
+    "Actual calendar creation persists Manila wall time: Asia/Manila",
+    "Actual calendar date drag persists Manila wall time: Asia/Manila",
+    "Actual calendar duration resize persists Manila values: Asia/Manila",
+    "Actual calendar creation persists Manila wall time: UTC",
+    "Actual calendar date drag persists Manila wall time: UTC",
+    "Actual calendar duration resize persists Manila values: UTC",
+    "Actual calendar creation persists Manila wall time: America/New_York",
+    "Actual calendar date drag persists Manila wall time: America/New_York",
+    "Actual calendar duration resize persists Manila values: America/New_York"
+  ],
+  "failures": [],
+  "frames": [
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    },
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    },
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    },
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    },
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    },
+    {
+      "role": "Credit Assessment Department",
+      "event": "App\\Events\\WorkflowSynchronized",
+      "uuid": "6538f54a-e978-4fb2-a3e1-792e28d9430d",
+      "stage": "scheduled",
+      "type": "investigation.rescheduled"
+    }
+  ],
+  "persisted": [
+    {
+      "id": 61,
+      "scheduled_date": "2026-12-18",
+      "start_time": "08:10",
+      "end_time": "09:10",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone Asia/Manila 1797400962750"
+    },
+    {
+      "id": 63,
+      "scheduled_date": "2026-12-25",
+      "start_time": "08:10",
+      "end_time": "09:40",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone Asia/Manila 1797400962750"
+    },
+    {
+      "id": 64,
+      "scheduled_date": "2026-12-19",
+      "start_time": "08:10",
+      "end_time": "09:10",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone UTC 1797400976894"
+    },
+    {
+      "id": 66,
+      "scheduled_date": "2026-12-26",
+      "start_time": "08:10",
+      "end_time": "09:40",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone UTC 1797400976894"
+    },
+    {
+      "id": 67,
+      "scheduled_date": "2026-12-20",
+      "start_time": "08:10",
+      "end_time": "09:10",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone America/New_York 1797400988909"
+    },
+    {
+      "id": 69,
+      "scheduled_date": "2026-12-27",
+      "start_time": "08:10",
+      "end_time": "09:40",
+      "appointment_status": "scheduled",
+      "location": "Synthetic timezone America/New_York 1797400988909"
+    }
+  ],
+  "resizeDom": [
+    {
+      "classes": "fc-breezy-uqo fc-breezy-yg7 fc-breezy-bCs fc-breezy-eYX fc-breezy-vwH fc-breezy-d0j fc-breezy-DO7 fc-breezy-GjO fc-breezy-yE8 fc-breezy-x2T fc-breezy-1Wx fc-breezy-A3h fc-breezy-9Iz fc-breezy-ku3 fc-breezy-wko fc-breezy-zZM fc-breezy-zi1 fc-breezy-L2o fc-breezy-vUo fc-Db fc-NK fc-DC fc-Ci fc-ap fc-h4",
+      "html": "<div class=\"fc-breezy-WLU fc-breezy-dl1 fc-breezy-sgX fc-breezy-Nca fc-breezy-Jhn fc-breezy-a3B fc-Db fc-Z1\"><div data-testid=\"investigation-event-62\" class=\"finex-cal-event w-full overflow-hidden leading-tight \" title=\"08:10–09:10 • Synthetic QA Company (business) • Synthetic QA 8 [Scheduled]\"><div class=\"flex items-center justify-between gap-1 truncate text-[11px] font-semibold\"><span class=\"truncate\"><span class=\"font-mono\">08:10</span> Synthetic QA Company</span></div><div class=\"truncate text-[10px] opacity-90\">business • Synthetic QA 8</div></div></div><div class=\"fc-breezy-1EY fc-breezy-pps fc-breezy-vs6 fc-breezy-MaV fc-breezy-uuA fc-breezy-fJL fc-tY fc-VH fc-s9 fc-vc\"></div>"
+    },
+    {
+      "classes": "fc-breezy-uqo fc-breezy-yg7 fc-breezy-bCs fc-breezy-eYX fc-breezy-vwH fc-breezy-d0j fc-breezy-DO7 fc-breezy-GjO fc-breezy-yE8 fc-breezy-x2T fc-breezy-1Wx fc-breezy-A3h fc-breezy-9Iz fc-breezy-ku3 fc-breezy-wko fc-breezy-zZM fc-breezy-zi1 fc-breezy-L2o fc-breezy-vUo fc-Db fc-NK fc-DC fc-Ci fc-ap fc-h4",
+      "html": "<div class=\"fc-breezy-WLU fc-breezy-dl1 fc-breezy-sgX fc-breezy-Nca fc-breezy-Jhn fc-breezy-a3B fc-Db fc-Z1\"><div data-testid=\"investigation-event-65\" class=\"finex-cal-event w-full overflow-hidden leading-tight \" title=\"08:10–09:10 • Synthetic QA Company (business) • Synthetic QA 8 [Scheduled]\"><div class=\"flex items-center justify-between gap-1 truncate text-[11px] font-semibold\"><span class=\"truncate\"><span class=\"font-mono\">08:10</span> Synthetic QA Company</span></div><div class=\"truncate text-[10px] opacity-90\">business • Synthetic QA 8</div></div></div><div class=\"fc-breezy-1EY fc-breezy-pps fc-breezy-vs6 fc-breezy-MaV fc-breezy-uuA fc-breezy-fJL fc-tY fc-VH fc-s9 fc-vc\"></div>"
+    },
+    {
+      "classes": "fc-breezy-uqo fc-breezy-yg7 fc-breezy-bCs fc-breezy-eYX fc-breezy-vwH fc-breezy-d0j fc-breezy-DO7 fc-breezy-GjO fc-breezy-yE8 fc-breezy-x2T fc-breezy-1Wx fc-breezy-A3h fc-breezy-9Iz fc-breezy-ku3 fc-breezy-wko fc-breezy-zZM fc-breezy-zi1 fc-breezy-L2o fc-breezy-vUo fc-Db fc-NK fc-DC fc-Ci fc-ap fc-h4",
+      "html": "<div class=\"fc-breezy-WLU fc-breezy-dl1 fc-breezy-sgX fc-breezy-Nca fc-breezy-Jhn fc-breezy-a3B fc-Db fc-Z1\"><div data-testid=\"investigation-event-68\" class=\"finex-cal-event w-full overflow-hidden leading-tight \" title=\"08:10–09:10 • Synthetic QA Company (business) • Synthetic QA 8 [Scheduled]\"><div class=\"flex items-center justify-between gap-1 truncate text-[11px] font-semibold\"><span class=\"truncate\"><span class=\"font-mono\">08:10</span> Synthetic QA Company</span></div><div class=\"truncate text-[10px] opacity-90\">business • Synthetic QA 8</div></div></div><div class=\"fc-breezy-1EY fc-breezy-pps fc-breezy-vs6 fc-breezy-MaV fc-breezy-uuA fc-breezy-fJL fc-tY fc-VH fc-s9 fc-vc\"></div>"
+    }
+  ]
+}

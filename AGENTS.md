@@ -44,5 +44,10 @@
 
 ## Official Role Architecture (`TARGET.docx` Baseline)
 - **Active Roles (9):** `Developer` (`Dev`), `Chief Executive Officer` (`CEO`), `Chief Operating Officer` (`COO`), `Sales Manager`, `Client Relations Officer` (`CRO`), `User` (restricted to assigned Leads), `Credit Assessment Department` (`CAD`), `Credit Investigator`, and `Human Resources` (`HR`). The previous 22-role structure is archived (`is_active = false`, `archived_at`) for historical audit integrity.
-- **Commercial Pipelines (2):** `Leads` (6 official visible stages: `New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won` + `Lost` outcome) and `Opportunities` (8 stages).
+- **Commercial Pipelines (2):** `Leads` (6 official visible stages: `New`, `Contact Ongoing`, `Qualified`, `Collect Requirements`, `Initial Requirements Completed`, `Converted / Won` + `Lost` outcome) and `Opportunities` (8 stages).
 - **Simplified Navigation:** Sidebar consolidated into 4 permission- and role-aware groups (`Workspace`, `CRM`, `Lending`, `Management`) via `EnterpriseAuthorizationService` and `NavigationRail`.
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+Developer is technical administration, with ordinary effective RBAC and no universal business Gate grant. Never restore the Developer document/decision bypass. New Leads start at new; transitions and conversion enforce assigned CRO/User scope. Only clean immutable document versions count as evidence. Shared readiness covers pipeline, workflow and servicing entry paths. Calendar uses Asia/Manila mutations and locked current overlap reads. Implementation status is distinct from independent acceptance. Current Lead labels: New, Contact Ongoing, Qualified, Collect Requirements, Initial Requirements Completed, Converted / Won; Lost is an outcome. Stable database keys and the two pipelines remain unchanged.

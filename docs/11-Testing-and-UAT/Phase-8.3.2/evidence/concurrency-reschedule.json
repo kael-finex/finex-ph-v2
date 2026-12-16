@@ -1,0 +1,11 @@
+{
+    "scenario": "reschedule",
+    "engine": "11.8.10-MariaDB",
+    "isolation": "REPEATABLE-READ",
+    "independent_waiting_connections": 2,
+    "committed_overlapping_appointments": 1,
+    "worker_results": [
+        "committed",
+        "LogicException: Investigator already has an overlapping scheduled appointment during this time window."
+    ]
+}

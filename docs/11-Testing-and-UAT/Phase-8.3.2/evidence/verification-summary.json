@@ -1,0 +1,38 @@
+{
+  "application_commit": "d79d61dd78fe219fc7be39f925ea9563b739a663",
+  "baseline": {
+    "tool": "phpunit",
+    "result": "passed",
+    "tests": 122,
+    "passed": 111,
+    "assertions": 777,
+    "duration_ms": 215671,
+    "skipped": 11
+  },
+  "final_phpunit": {
+    "tool": "phpunit",
+    "result": "passed",
+    "tests": 136,
+    "passed": 125,
+    "assertions": 874,
+    "duration_ms": 278196,
+    "skipped": 11
+  },
+  "types": "passed",
+  "vite": "passed; existing large chunk/timing warning",
+  "composer_advisories": 0,
+  "npm_advisories": 0,
+  "classification": "implementation verification, not independent acceptance",
+  "browser": {
+    "passed": 24,
+    "failures": []
+  },
+  "calendar": {
+    "passed": 9,
+    "failures": []
+  },
+  "overlap": {
+    "passed": 1,
+    "failures": []
+  }
+}

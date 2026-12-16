@@ -50,3 +50,8 @@ All unresolved business, legal, financial, and compliance questions remain expli
 - **OQ-P83-01 (`Ongoing` Transition):** `TARGET.docx` references an `Ongoing` transition after `Scheduled` without defining a separate stage between `Scheduled` and `Gather Complete Documents`; currently `Scheduled` transitions directly to `Gather Complete Documents` (`ongoing` key). Confirm with stakeholders.
 - **OQ-P83-02 (Official Templates):** Official LTR, Credit Memo, and legally binding Contract templates are pending approved source documents.
 - **OQ-P83-03 (Malware Scanner):** Automated malware scanning (ClamAV) is not installed on Windows EnvKit; `DocumentVersion::scan_status` remains explicitly marked `scanner_unavailable`.
+
+
+## Phase 8.3.2 implementation update (2026-12-16)
+
+Authoritative current unresolved decision register: [[Phase 8.3.2 Stakeholder Decision Register]], D01–D18. No decision is approved by the implementation. Eligibility/conversion, ongoing/lost, executive/joint authority, official LTR/memo/contract, signed/conditional evidence, legacy industry, Accounting/regulatory ownership, financial calculations, retention, malware and role combinations remain explicit.

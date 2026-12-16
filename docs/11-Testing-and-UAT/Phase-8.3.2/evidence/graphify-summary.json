@@ -1,0 +1,12 @@
+{
+  "mode": "Local Graphify AST plus explicit Obsidian links; no external semantic AI",
+  "code_and_harness_revision": "f96a03fe1b9d1d2be22fa58a85bc144ebd970cab",
+  "nodes": 4114,
+  "links": 11572,
+  "document_nodes": 64,
+  "explicit_document_links": 158,
+  "graph_sha256": "66cc40a323f9967fe16dd8cece1b710f0ea4a59927598c0d7f85849c0df45fa0",
+  "graph_location": "graphify-out/graph.json (ignored, isolated worktree only)",
+  "excluded": "Environment files, runtime credentials, vendor, node_modules and private borrower/financial paths verified absent from node sources",
+  "limitation": "57 unresolved/ambiguous existing wiki targets skipped instead of inventing semantic links; no external document extraction"
+}

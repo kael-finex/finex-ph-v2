@@ -1,0 +1,147 @@
+{
+    "mode": "Actual official CRO domain service lifecycle on isolated MariaDB\/MinIO; not browser certification",
+    "steps": [
+        {
+            "step": 1,
+            "status": "EXECUTED",
+            "evidence": "Synthetic contact\/client persisted",
+            "id": 2
+        },
+        {
+            "step": 2,
+            "status": "EXECUTED",
+            "evidence": "CRO-created Lead persisted",
+            "id": 9
+        },
+        {
+            "step": 3,
+            "status": "EXECUTED",
+            "evidence": "IND-01 selected"
+        },
+        {
+            "step": 4,
+            "status": "EXECUTED",
+            "evidence": "Dynamic checklist rows",
+            "count": 53
+        },
+        {
+            "step": 5,
+            "status": "EXECUTED",
+            "persisted_stage": "contacted"
+        },
+        {
+            "step": 6,
+            "status": "EXECUTED",
+            "persisted_stage": "qualified"
+        },
+        {
+            "step": 7,
+            "status": "EXECUTED",
+            "persisted_stage": "requirements_collected"
+        },
+        {
+            "step": 8,
+            "status": "EXECUTED",
+            "document_id": 1,
+            "scan_status": "scanner_unavailable",
+            "checksum_matches": true,
+            "native_version_recorded": true
+        },
+        {
+            "step": 9,
+            "status": "ENVIRONMENT BLOCKED",
+            "reason": "Mandatory initial requirements need valid clean supporting evidence before advancing.",
+            "persisted_stage": "requirements_collected"
+        },
+        {
+            "step": 10,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 11,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 12,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 13,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 14,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 15,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 16,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 17,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 18,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 19,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 20,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 21,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 22,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 23,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 24,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 25,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 26,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        },
+        {
+            "step": 27,
+            "status": "NOT TESTED",
+            "reason": "Upstream clean evidence gate blocked; stakeholder approval\/templates\/financial ownership remain unresolved. No bypass or synthetic clean verdict used."
+        }
+    ]
+}

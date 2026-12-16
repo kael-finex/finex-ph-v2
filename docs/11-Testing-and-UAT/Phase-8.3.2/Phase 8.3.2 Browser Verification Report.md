@@ -1,0 +1,11 @@
+# Phase 8.3.2 Browser Verification Report
+
+Implementation verification, 16 December 2026. Branch `feature/phase-8.3.2-final-qa-remediation`; starting committed baseline `0d3dcc44c8c6b9af0f283f6cbd791ff2c66d28f4`. Original independent baseline `5948bdcad5da4cb53e376817bb347fcdf47514f0`; prior retest target `a6dce5610cb3b9066e1139de3f8b2ee1486b6d01`. This is implementation evidence, **not independent acceptance**. Original reports in `C:/Users/it/Documents/Sites/Finex-QA` are preserved.
+
+Headless Chromium through installed Playwright; real mouse/touch/keyboard input, application authentication and persisted canonical routes. Main browser suite: 24 passed, zero failures in browser.json. Both boards captured mid-drag at 1920×1080, 1440×900, 1280×800, 1024×768, 768×1024 and 390×844. Lead pointer transition with zero documents persists across reload; rejected complete transition restores the source and displays error. Opportunity pointer transition persists across reload. Escape cancels overlays at each viewport. Keyboard activation/cancel, actual CDP touch activation/cancel and mobile horizontal edge auto-scroll pass on the Lead board.
+
+Actual DOMPurify module blocks active URI/attributes/external resources while preserving formatting. Manila helper boundary tests cover three zones. Month light, week and day dark calendar captures preserve styling. Additional calendar-browser script uses real scheduling form/date drag and database reads per timezone; latest result file reports nine passed create/date-drag/duration-resize checks with no failures; calendar-overlap.json adds one successful rejected-overlap restoration check.
+
+Screenshots demonstrate observed rendering, not universal visual certification. Explicit card-click navigation, every empty target, full keyboard/touch coverage on both pipelines, mobile calendar, agenda/summary, full preview-format matrix remain incomplete. Rejected overlapping pointer resize restored original event height and persisted values (calendar-overlap.json). No Move-button substitution was used. Earlier harness failures are preserved externally; failures caused by stale fixture stages or immediate self-refresh timing were corrected, with fresh final evidence.
+
+Related: [[Phase 8.3.2 Finding Closure Matrix]], [[Phase 8.3.2 Independent Retest Handoff]].
