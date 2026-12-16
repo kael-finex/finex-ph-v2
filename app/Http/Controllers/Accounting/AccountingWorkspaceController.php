@@ -500,6 +500,10 @@ class AccountingWorkspaceController extends Controller
             'reference_no' => ['nullable', 'string', 'max:64'],
             'allocatable_type' => ['required_with:allocatable_id', 'nullable', 'in:customer_invoice,supplier_bill'],
             'allocatable_id' => ['required_with:allocatable_type', 'nullable', 'integer'],
+            'allocations' => ['nullable', 'array', 'min:1'],
+            'allocations.*.allocatable_type' => ['required', 'in:customer_invoice,supplier_bill'],
+            'allocations.*.allocatable_id' => ['required', 'integer'],
+            'allocations.*.amount' => ['required', 'numeric', 'min:0.01'],
             'idempotency_key' => ['required', 'string', 'max:128'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);

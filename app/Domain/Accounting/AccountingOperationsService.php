@@ -470,7 +470,7 @@ class AccountingOperationsService
 
         return DB::transaction(function () use ($data, $amount, $actor): AccountingPayment {
             $direction = $data['direction']; // inflow | outflow
-            $allocationType = $data['allocatable_type'] ?? null;
+            $allocationType = $data['allocatable_type'] ?? ($data['allocations'][0]['allocatable_type'] ?? null);
             $eventCode = $allocationType === 'customer_invoice'
                 ? 'customer_invoice_payment'
                 : ($allocationType === 'supplier_bill' ? 'supplier_bill_payment' : (($data['payment_category'] ?? null) === 'unapplied_receipt' ? 'unapplied_receipt' : null));
@@ -557,50 +557,51 @@ class AccountingOperationsService
                 $cash->update(['current_balance' => $next->toDecimal()]);
             }
 
-            // Optional allocation to CustomerInvoice or SupplierBill
-            if (! empty($data['allocatable_type']) && ! empty($data['allocatable_id'])) {
-                if (! in_array($data['allocatable_type'], ['customer_invoice', 'supplier_bill'], true)) {
+            // Allocate to one or more CustomerInvoices or SupplierBills.
+            $allocationRequests = $data['allocations'] ?? [];
+            if ($allocationRequests === [] && ! empty($data['allocatable_type']) && ! empty($data['allocatable_id'])) {
+                $allocationRequests = [[
+                    'allocatable_type' => $data['allocatable_type'],
+                    'allocatable_id' => $data['allocatable_id'],
+                    'amount' => $amount->toDecimal(),
+                ]];
+            }
+            if ($allocationRequests !== []) {
+                $allocationTypes = array_values(array_unique(array_map(static fn (array $item): string => (string) ($item['allocatable_type'] ?? ''), $allocationRequests)));
+                if (count($allocationTypes) !== 1 || ! in_array($allocationTypes[0], ['customer_invoice', 'supplier_bill'], true)) {
                     throw new InvalidArgumentException('Unsupported payment allocation target.');
                 }
-                $target = $data['allocatable_type'] === 'customer_invoice'
-                    ? CustomerInvoice::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail()
-                    : SupplierBill::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
-                if (($data['allocatable_type'] === 'customer_invoice' && $direction !== 'inflow')
-                    || ($data['allocatable_type'] === 'supplier_bill' && $direction !== 'outflow')) {
+                if (($allocationTypes[0] === 'customer_invoice' && $direction !== 'inflow')
+                    || ($allocationTypes[0] === 'supplier_bill' && $direction !== 'outflow')) {
                     throw new InvalidArgumentException('Payment direction does not match the allocation target.');
                 }
-                if (! in_array($target->status, ['approved', 'partially_paid', 'for_payment'], true)) {
-                    throw new InvalidArgumentException('Only approved, outstanding invoices or bills can receive payments.');
+                $allocatedTotal = Money::zero();
+                foreach ($allocationRequests as $requestAllocation) {
+                    $allocatedAmount = Money::fromDecimal((string) ($requestAllocation['amount'] ?? '0'));
+                    if (! $allocatedAmount->isPositive()) {
+                        throw new InvalidArgumentException('Each allocation amount must be positive.');
+                    }
+                    $allocatedTotal = $allocatedTotal->add($allocatedAmount);
                 }
-                $targetBalance = Money::fromDecimal((string) $target->balance_due);
-                if ($amount->centavos() > $targetBalance->centavos()) {
-                    throw new InvalidArgumentException('Payment allocation cannot exceed the target balance.');
+                if (! $allocatedTotal->equals($amount)) {
+                    throw new InvalidArgumentException('Allocation amounts must equal the payment amount.');
                 }
-                PaymentAllocation::query()->create([
-                    'accounting_payment_id' => $payment->id,
-                    'allocatable_type' => $data['allocatable_type'],
-                    'allocatable_id' => (int) $data['allocatable_id'],
-                    'allocated_amount' => $amount->toDecimal(),
-                ]);
-
-                if ($data['allocatable_type'] === 'customer_invoice') {
-                    $inv = $target;
-                    $paid = Money::fromDecimal((string) $inv->paid_amount)->add($amount);
-                    $bal = Money::fromDecimal((string) $inv->balance_due)->subtract($amount);
-                    $inv->update([
-                        'paid_amount' => $paid->toDecimal(),
-                        'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',
-                        'status' => $bal->centavos() <= 0 ? 'paid' : 'partially_paid',
-                    ]);
-                } elseif ($data['allocatable_type'] === 'supplier_bill') {
-                    $bill = $target;
-                    $paid = Money::fromDecimal((string) $bill->paid_amount)->add($amount);
-                    $bal = Money::fromDecimal((string) $bill->balance_due)->subtract($amount);
-                    $bill->update([
-                        'paid_amount' => $paid->toDecimal(),
-                        'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',
-                        'status' => $bal->centavos() <= 0 ? 'paid' : 'partially_paid',
-                    ]);
+                foreach ($allocationRequests as $requestAllocation) {
+                    $allocatedAmount = Money::fromDecimal((string) $requestAllocation['amount']);
+                    $target = $allocationTypes[0] === 'customer_invoice'
+                        ? CustomerInvoice::query()->whereKey($requestAllocation['allocatable_id'])->lockForUpdate()->firstOrFail()
+                        : SupplierBill::query()->whereKey($requestAllocation['allocatable_id'])->lockForUpdate()->firstOrFail();
+                    if (! in_array($target->status, ['approved', 'partially_paid', 'for_payment'], true)) {
+                        throw new InvalidArgumentException('Only approved, outstanding invoices or bills can receive payments.');
+                    }
+                    $targetBalance = Money::fromDecimal((string) $target->balance_due);
+                    if ($allocatedAmount->centavos() > $targetBalance->centavos()) {
+                        throw new InvalidArgumentException('Payment allocation cannot exceed the target balance.');
+                    }
+                    PaymentAllocation::query()->create(['accounting_payment_id' => $payment->id, 'allocatable_type' => $allocationTypes[0], 'allocatable_id' => (int) $requestAllocation['allocatable_id'], 'allocated_amount' => $allocatedAmount->toDecimal()]);
+                    $paid = Money::fromDecimal((string) $target->paid_amount)->add($allocatedAmount);
+                    $balance = $targetBalance->subtract($allocatedAmount);
+                    $target->update(['paid_amount' => $paid->toDecimal(), 'balance_due' => $balance->isZero() ? '0.00' : $balance->toDecimal(), 'status' => $balance->isZero() ? 'paid' : 'partially_paid']);
                 }
             }
 

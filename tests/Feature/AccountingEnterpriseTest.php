@@ -256,6 +256,26 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($originalJournal->reversed_entry_id)->status);
     }
 
+    public function test_payment_can_allocate_across_multiple_invoices_atomically(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $approver = User::factory()->create(['account_status' => 'active']);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-PAY-MULTI', 'name' => 'Multi Customer']);
+        $income = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+        $ops = app(AccountingOperationsService::class);
+        $invoices = [];
+        foreach ([100, 200] as $idx => $total) {
+            $invoice = $ops->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-01', 'due_date' => '2026-05-31'], [['chart_of_account_id' => $income->id, 'description' => "Multi {$idx}", 'quantity' => 1, 'unit_price' => (string) $total]], $maker);
+            $invoices[] = $ops->approveCustomerInvoice($invoice, $approver);
+        }
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-PAY-MULTI', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****1212', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        AccountingPostingRule::query()->where('event_code', 'customer_invoice_payment')->update(['config_status' => 'approved']);
+        $payment = $ops->recordPayment(['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Multi Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '300.00', 'allocations' => [['allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoices[0]->id, 'amount' => '100.00'], ['allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoices[1]->id, 'amount' => '200.00']], 'idempotency_key' => 'payment-multi-1'], $approver);
+        $this->assertCount(2, $payment->allocations);
+        $this->assertSame('0.00', $invoices[0]->fresh()->balance_due);
+        $this->assertSame('0.00', $invoices[1]->fresh()->balance_due);
+    }
+
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);
