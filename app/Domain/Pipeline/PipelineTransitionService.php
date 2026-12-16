@@ -81,7 +81,7 @@ class PipelineTransitionService
                 throw new LogicException('A lost reason is required when marking a lead as Lost.');
             }
 
-            if (in_array($targetStage, ['requirements_collected', 'complete'], true)) {
+            if ($targetStage === 'complete') {
                 $this->assertEndorsementPackCollected($locked);
             }
 

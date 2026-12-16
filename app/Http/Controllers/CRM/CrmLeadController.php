@@ -41,12 +41,6 @@ class CrmLeadController extends Controller
                 'convertedOpportunity:id,application_no,opportunity_stage',
                 'convertedByUser:id,name',
             ])
-            ->withCount([
-                'checklistItems as checklist_total_count' => fn ($q) => $q->where('is_superseded', false),
-                'checklistItems as checklist_collected_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['received', 'verified', 'not_applicable']),
-                'checklistItems as checklist_verified_count' => fn ($q) => $q->where('is_superseded', false)->whereIn('status', ['verified', 'not_applicable']),
-                'checklistItems as checklist_pending_count' => fn ($q) => $q->where('is_superseded', false)->where('status', 'pending'),
-            ])
             ->when($outcomeFilter === 'active', fn ($q) => $q->where('stage', '!=', 'lost'))
             ->when($outcomeFilter === 'converted', fn ($q) => $q->where('stage', 'converted'))
             ->when($outcomeFilter === 'lost', fn ($q) => $q->where('stage', 'lost'))
@@ -61,6 +55,19 @@ class CrmLeadController extends Controller
             ->latest('id')
             ->paginate(100)
             ->withQueryString();
+
+        $progressMap = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeLeadsBatch($leads->getCollection());
+        $leads->getCollection()->transform(function (Lead $lead) use ($progressMap): Lead {
+            $summary = $progressMap[$lead->id] ?? null;
+            $overall = $summary['overall'] ?? ['total' => 0, 'collected' => 0, 'verified' => 0, 'missing' => 0, 'percent' => 0, 'verified_percent' => 0];
+            $lead->setAttribute('progress', $overall);
+            $lead->setAttribute('checklist_total_count', $overall['total']);
+            $lead->setAttribute('checklist_collected_count', $overall['collected']);
+            $lead->setAttribute('checklist_verified_count', $overall['verified']);
+            $lead->setAttribute('checklist_pending_count', $overall['missing']);
+
+            return $lead;
+        });
 
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'leads_provisional')
@@ -133,7 +140,13 @@ class CrmLeadController extends Controller
             'matchingClients' => $matchingClients,
             'history' => AuditLog::query()->where('resource_type', Lead::class)->where('resource_id', $lead->id)->with('actor:id,name')->latest()->limit(30)->get(),
             'checklistItems' => $lead->checklistItems()
-                ->with(['document:id,uuid,reference_no,title,status,current_version_no', 'receiver:id,name', 'verifier:id,name'])
+                ->with([
+                    'document:id,uuid,reference_no,title,status,current_version_no',
+                    'document.versions:id,document_id,version_no,original_filename,mime_type,size_bytes,sha256_hash,scan_status,uploaded_by,created_at',
+                    'document.versions.uploader:id,name',
+                    'receiver:id,name',
+                    'verifier:id,name',
+                ])
                 ->orderBy('is_superseded')
                 ->orderBy('id')
                 ->get(),

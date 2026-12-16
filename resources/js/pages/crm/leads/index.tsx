@@ -48,6 +48,14 @@ interface LeadRow {
     checklist_collected_count?: number;
     checklist_verified_count?: number;
     checklist_pending_count?: number;
+    progress?: {
+        total: number;
+        collected: number;
+        verified: number;
+        missing: number;
+        percent: number;
+        verified_percent: number;
+    };
     converted_opportunity?: { id: number; application_no: string; opportunity_stage: string } | null;
     converted_by_user?: { id: number; name: string } | null;
 }
@@ -134,12 +142,23 @@ export default function CrmLeadsIndex({
     }));
 
     const cards: KanbanCardItem[] = leads.data.map((l) => {
-        const docsLabel =
-            l.checklist_total_count && l.checklist_total_count > 0
-                ? `${l.checklist_collected_count ?? 0}/${l.checklist_total_count} docs • ${l.checklist_pending_count ?? 0} pending`
-                : null;
+        const prog = l.progress;
+        const total = prog?.total ?? l.checklist_total_count ?? 0;
+        const collected = prog?.collected ?? l.checklist_collected_count ?? 0;
+        const verifiedPct = prog?.verified_percent ?? 0;
+        const collectionPct = prog?.percent ?? (total > 0 ? Math.round((collected / total) * 100) : 0);
+        const missing = prog?.missing ?? l.checklist_pending_count ?? Math.max(0, total - collected);
         const amountLabel = l.estimated_amount ? formatPhp(l.estimated_amount) : null;
+        const docsLabel = total > 0 ? `${collected}/${total} req • ${missing} missing` : null;
         const metaParts = [amountLabel, docsLabel].filter(Boolean).join(' • ');
+
+        const showProgress = l.stage === 'requirements_collected' || l.stage === 'complete';
+        const quickAction =
+            l.stage === 'requirements_collected'
+                ? { label: 'Upload Documents', href: `/crm/leads/${l.id}#requirements` }
+                : l.stage === 'complete'
+                  ? { label: 'Review & Convert', href: `/crm/leads/${l.id}` }
+                  : null;
 
         return {
             id: l.id,
@@ -153,8 +172,18 @@ export default function CrmLeadsIndex({
             assigned_user: l.assigned_cro?.name ?? null,
             department: l.industry?.name ?? null,
             due_at: l.next_follow_up_at ?? null,
-            documents_count: l.checklist_collected_count ?? 0,
+            documents_count: collected,
             sla_status: metaParts || null,
+            progress: showProgress
+                ? {
+                      collectionPercent: collectionPct,
+                      verificationPercent: verifiedPct,
+                      collected,
+                      total,
+                      missing,
+                  }
+                : null,
+            quick_action: quickAction,
             href: `/crm/leads/${l.id}`,
         };
     });

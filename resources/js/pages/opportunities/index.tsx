@@ -34,7 +34,29 @@ interface OpportunityRow {
     tasks_count?: number;
     checklist_total_count?: number;
     checklist_collected_count?: number;
-    investigations?: Array<{ id: number; scheduled_date?: string | null; start_time?: string | null }>;
+    checklist_verified_count?: number;
+    checklist_missing_count?: number;
+    progress?: {
+        total: number;
+        collected: number;
+        verified: number;
+        missing: number;
+        percent: number;
+        verified_percent: number;
+    };
+    investigations?: Array<{
+        id: number;
+        scheduled_date?: string | null;
+        start_time?: string | null;
+        appointment_status?: string | null;
+        investigator?: { id: number; name: string } | null;
+    }>;
+    credit_memos?: Array<{ id: number; status: string }>;
+    external_ci_reports?: Array<{ id: number; review_status: string }>;
+    committee_reviews?: Array<{ id: number; decision: string }>;
+    documentation?: { id: number; client_approval_status?: string | null; signing_status?: string | null; lcps_reference?: string | null; tila_reference?: string | null } | null;
+    insurance_records?: Array<{ id: number; status: string; policy_number?: string | null; assignee?: { id: number; name: string } | null }>;
+    disbursements?: Array<{ id: number; status: string }>;
     primary_client?: { id: number; client_code: string; display_name: string } | null;
     assigned_cro?: { id: number; name: string } | null;
     assigned_cad?: { id: number; name: string } | null;
@@ -69,26 +91,87 @@ export default function OpportunitiesIndex({
     }));
 
     const cards: KanbanCardItem[] = opportunities.data.map((o) => {
-        const nextAppt = o.investigations?.[0];
-        const apptLabel = nextAppt?.scheduled_date ? `CI: ${String(nextAppt.scheduled_date).slice(0, 10)} ${nextAppt.start_time ?? ''}`.trim() : null;
-        const docsLabel = o.checklist_total_count ? `${o.checklist_collected_count ?? 0}/${o.checklist_total_count} docs` : null;
-        const summaryParts = [formatPhp(o.requested_amount), apptLabel, docsLabel].filter(Boolean).join(' • ');
+        const latestInv = o.investigations?.[0];
+        const invName = latestInv?.investigator?.name ?? 'Unassigned';
+        const apptDate = latestInv?.scheduled_date ? `${String(latestInv.scheduled_date).slice(0, 10)} ${latestInv.start_time ?? ''}`.trim() : null;
+        const prog = o.progress;
+        const total = prog?.total ?? o.checklist_total_count ?? 0;
+        const collected = prog?.collected ?? o.checklist_collected_count ?? 0;
+        const missing = prog?.missing ?? Math.max(0, total - collected);
+        const collectionPct = prog?.percent ?? (total > 0 ? Math.round((collected / total) * 100) : 0);
+        const verifiedPct = prog?.verified_percent ?? 0;
+
+        const ltrStatus = o.external_ci_reports?.[0]?.review_status ?? 'Pending';
+        const memoStatus = o.credit_memos?.[0]?.status ?? 'Pending';
+        const reviewDecision = o.committee_reviews?.[0]?.decision ?? 'Pending Decision';
+        const docRec = o.documentation;
+        const insRec = o.insurance_records?.[0];
+        const disbRec = o.disbursements?.[0];
+
+        const stage = o.opportunity_stage || 'new';
+        const stageMeta: string[] = [];
+        let quickAction: { label: string; href: string } | null = null;
+        let showProgress = false;
+
+        if (stage === 'new') {
+            stageMeta.push(`Investigator: ${invName}`, `Status: ${latestInv?.appointment_status ?? 'Needs Scheduling'}`);
+            quickAction = { label: 'Schedule Investigation', href: `/opportunities/${o.id}?tab=Credit+Investigation` };
+        } else if (stage === 'scheduled') {
+            stageMeta.push(`Investigator: ${invName}`, `Appt: ${apptDate ?? 'Pending'} (${latestInv?.appointment_status ?? 'scheduled'})`);
+            quickAction = { label: 'Reschedule', href: '/workflows/activities' };
+        } else if (stage === 'ongoing') {
+            showProgress = true;
+            stageMeta.push(`LTR: ${ltrStatus} • Memo: ${memoStatus}`);
+            quickAction = { label: 'Upload Documents', href: `/opportunities/${o.id}?tab=Requirements+%26+Documents` };
+        } else if (stage === 'for_approval') {
+            stageMeta.push(`Decision: ${reviewDecision}`);
+            quickAction = { label: 'Review', href: `/opportunities/${o.id}?tab=Credit+Approval` };
+        } else if (stage === 'contracted') {
+            stageMeta.push(
+                `Prep: ${docRec ? 'Prepared' : 'Pending'} • Client: ${docRec?.client_approval_status ?? 'Pending'}`,
+                `Signing: ${docRec?.signing_status ?? 'Pending'}`,
+            );
+            quickAction = { label: 'Contract Workspace', href: `/opportunities/${o.id}?tab=Loan+Documentation` };
+        } else if (stage === 'awaiting_insurance') {
+            stageMeta.push(
+                `Status: ${insRec?.status ?? 'Pending'} • Assigned: ${insRec?.assignee?.name ?? 'Unassigned'}`,
+                `Policy: ${insRec?.policy_number ? insRec.policy_number : 'Pending issuance'}`,
+            );
+            quickAction = { label: 'Insurance Workspace', href: `/opportunities/${o.id}?tab=Insurance` };
+        } else if (stage === 'for_disbursement') {
+            stageMeta.push(
+                `Docs: ${collectionPct}% • Contract: ${docRec?.signing_status ?? 'Pending'}`,
+                `Insurance: ${insRec?.policy_number ? 'Ready' : (insRec?.status ?? 'Pending')} • Accounting: ${disbRec?.status ?? 'Ready for Handoff'}`,
+            );
+            quickAction = { label: 'Disbursement Readiness', href: `/opportunities/${o.id}?tab=Disbursement` };
+        }
 
         return {
             id: o.id,
             uuid: o.uuid,
             reference_no: o.application_no,
             title: o.primary_client?.display_name ?? o.application_no,
-            column_id: o.opportunity_stage || 'new',
+            column_id: stage,
             priority: o.priority || 'normal',
-            status: o.opportunity_stage || 'new',
+            status: stage,
             version_lock: o.version_lock || 1,
             assigned_user: o.assigned_cad?.name ?? o.assigned_cro?.name ?? null,
             department: o.industry?.name ?? o.assigned_department?.name ?? null,
-            due_at: nextAppt?.scheduled_date ?? null,
-            sla_status: summaryParts,
+            due_at: latestInv?.scheduled_date ?? null,
+            sla_status: formatPhp(o.requested_amount),
             documents_count: o.documents_count ?? 0,
             tasks_count: o.tasks_count ?? 0,
+            stage_meta: stageMeta,
+            progress: showProgress
+                ? {
+                      collectionPercent: collectionPct,
+                      verificationPercent: verifiedPct,
+                      collected,
+                      total,
+                      missing,
+                  }
+                : null,
+            quick_action: quickAction,
             href: `/opportunities/${o.id}`,
         };
     });

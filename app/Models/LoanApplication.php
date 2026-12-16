@@ -164,4 +164,19 @@ class LoanApplication extends Model
     {
         return $this->hasMany(WorkflowTask::class, 'workflow_instance_id', 'workflow_instance_id');
     }
+
+    public function creditMemos(): HasMany
+    {
+        return $this->hasMany(CreditApprovalMemo::class);
+    }
+
+    public function externalCiReports(): HasMany
+    {
+        return $this->hasMany(ExternalCiReport::class);
+    }
+
+    public function disbursements(): HasMany
+    {
+        return $this->hasMany(DisbursementRequest::class);
+    }
 }

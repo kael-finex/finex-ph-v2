@@ -251,7 +251,7 @@ export default function CrmLeadShow({
                 </Card>
             </div>
 
-            <Card data-testid="lead-requirements-workspace">
+            <Card id="requirements" data-testid="lead-requirements-workspace">
                 <CardHeader className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <CardTitle className="flex items-center gap-2 text-base">
@@ -259,9 +259,17 @@ export default function CrmLeadShow({
                             Requirements &amp; Documents
                         </CardTitle>
                         {checklistSummary?.overall && (
-                            <Badge variant="outline" className="font-mono text-xs">
-                                Overall: {checklistSummary.overall.collected}/{checklistSummary.overall.total} ({checklistSummary.overall.percent}%)
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="outline" className="font-mono text-xs">
+                                    Collection: {checklistSummary.overall.collected}/{checklistSummary.overall.total} ({checklistSummary.overall.percent}%)
+                                </Badge>
+                                <Badge variant="secondary" className="font-mono text-xs">
+                                    Verified: {checklistSummary.overall.verified ?? 0}/{checklistSummary.overall.total} ({checklistSummary.overall.verified_percent ?? 0}%)
+                                </Badge>
+                                <Badge variant="outline" className="font-mono text-xs">
+                                    Missing: {checklistSummary.overall.missing ?? Math.max(0, checklistSummary.overall.total - checklistSummary.overall.collected)}
+                                </Badge>
+                            </div>
                         )}
                     </div>
 
@@ -326,29 +334,56 @@ export default function CrmLeadShow({
                                                             {item.is_provisional && (
                                                                 <Badge variant="secondary" className="text-[10px]">Provisional Draft</Badge>
                                                             )}
-                                                            <Badge variant={item.status === 'verified' ? 'default' : 'outline'} className="text-[10px] capitalize">
-                                                                {item.status.replace(/_/g, ' ')}
+                                                            <Badge variant={item.status === 'verified' ? 'default' : item.status === 'rejected' || item.status === 'resubmission_required' ? 'destructive' : 'outline'} className="text-[10px]">
+                                                                {item.status === 'pending'
+                                                                    ? 'Empty'
+                                                                    : item.status === 'received'
+                                                                      ? 'Not Verified'
+                                                                      : item.status === 'verified'
+                                                                        ? 'Verified'
+                                                                        : item.status.replace(/_/g, ' ')}
                                                             </Badge>
                                                         </div>
                                                         {item.document && (
-                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                                                <span>
-                                                                    Attached: {item.document.reference_no} (v{item.document.current_version_no ?? 1})
-                                                                </span>
-                                                                <a
-                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/preview`}
-                                                                    target="_blank"
-                                                                    rel="noreferrer"
-                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                >
-                                                                    Preview
-                                                                </a>
-                                                                <a
-                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
-                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                >
-                                                                    <Download className="h-3 w-3" /> Download
-                                                                </a>
+                                                            <div className="space-y-1 text-[11px] text-muted-foreground">
+                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                    <span>
+                                                                        {item.document.versions?.[0]?.original_filename ?? item.document.reference_no} (v{item.document.current_version_no ?? 1})
+                                                                    </span>
+                                                                    {item.document.versions?.[0]?.uploaded_at || item.document.versions?.[0]?.created_at ? (
+                                                                        <span>• {String(item.document.versions[0].created_at).slice(0, 16).replace('T', ' ')}</span>
+                                                                    ) : null}
+                                                                    {item.document.versions?.[0]?.uploader?.name && (
+                                                                        <span>• By {item.document.versions[0].uploader.name}</span>
+                                                                    )}
+                                                                    {item.document.versions?.[0]?.scan_status === 'scanner_unavailable' && (
+                                                                        <Badge variant="outline" className="text-[9px]">Unscanned</Badge>
+                                                                    )}
+                                                                    <a
+                                                                        href={`/crm/leads/${lead.id}/checklist-items/${item.id}/preview`}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                    >
+                                                                        Preview
+                                                                    </a>
+                                                                    <a
+                                                                        href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
+                                                                        className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                    >
+                                                                        <Download className="h-3 w-3" /> Download
+                                                                    </a>
+                                                                </div>
+                                                                {item.document.versions && item.document.versions.length > 1 && (
+                                                                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                                                        <span>Versions:</span>
+                                                                        {item.document.versions.map((v: any) => (
+                                                                            <span key={v.id} className="rounded bg-muted px-1 py-0.5 font-mono">
+                                                                                v{v.version_no}: {v.original_filename}
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         )}
                                                     </div>

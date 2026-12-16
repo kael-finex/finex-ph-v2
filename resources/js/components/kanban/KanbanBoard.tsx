@@ -22,6 +22,14 @@ export interface KanbanColumnDef {
     description?: string | null;
 }
 
+export interface KanbanCardProgress {
+    collectionPercent: number;
+    verificationPercent: number;
+    collected: number;
+    total: number;
+    missing: number;
+}
+
 export interface KanbanCardItem {
     id: number;
     uuid: string;
@@ -37,6 +45,9 @@ export interface KanbanCardItem {
     due_at?: string | null;
     documents_count?: number;
     tasks_count?: number;
+    progress?: KanbanCardProgress | null;
+    stage_meta?: string[];
+    quick_action?: { label: string; href: string } | null;
     href: string;
 }
 
@@ -117,6 +128,50 @@ function DraggableCard({
                 <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-foreground/85">
                     <Clock className="h-3 w-3 shrink-0 text-primary" />
                     <span className="truncate">{card.sla_status}</span>
+                </div>
+            )}
+
+            {card.stage_meta && card.stage_meta.length > 0 && (
+                <div className="mt-2 space-y-0.5 text-[11px] text-muted-foreground">
+                    {card.stage_meta.map((line, idx) => (
+                        <div key={idx} className="truncate">{line}</div>
+                    ))}
+                </div>
+            )}
+
+            {card.progress && card.progress.total > 0 && (
+                <div className="mt-2 space-y-1 rounded bg-muted/30 p-1.5 text-[10px]">
+                    <div className="flex items-center justify-between">
+                        <span className="text-muted-foreground">Collected</span>
+                        <span className="font-mono font-semibold tabular-nums">
+                            {card.progress.collected}/{card.progress.total} ({card.progress.collectionPercent}%)
+                        </span>
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                        <div className="h-full bg-primary transition-all" style={{ width: `${card.progress.collectionPercent}%` }} />
+                    </div>
+                    <div className="flex items-center justify-between text-muted-foreground">
+                        <span>Verified: {card.progress.verificationPercent}%</span>
+                        <span>Missing: {card.progress.missing}</span>
+                    </div>
+                </div>
+            )}
+
+            {card.quick_action && (
+                <div className="mt-2">
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-6 w-full text-[11px]"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            router.visit(card.quick_action!.href);
+                        }}
+                    >
+                        {card.quick_action.label}
+                    </Button>
                 </div>
             )}
 

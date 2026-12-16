@@ -436,37 +436,6 @@ class IndustryChecklistService
      */
     public function summarizeLeadChecklist(Lead $lead): array
     {
-        $items = LeadChecklistItem::query()
-            ->where('lead_id', $lead->id)
-            ->where('is_superseded', false)
-            ->get();
-
-        $summary = [];
-        foreach (['endorsement', 'completion', 'industry_proposed'] as $group) {
-            $groupItems = $items->where('pack_group', $group);
-            $total = $groupItems->count();
-            $collected = $groupItems->whereIn('status', [self::STATUS_RECEIVED, self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE])->count();
-            $verified = $groupItems->whereIn('status', [self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE])->count();
-            $summary[$group] = [
-                'total' => $total,
-                'collected' => $collected,
-                'verified' => $verified,
-                'percent' => $total > 0 ? (int) round(($collected / $total) * 100) : 0,
-                'verified_percent' => $total > 0 ? (int) round(($verified / $total) * 100) : 0,
-            ];
-        }
-
-        $totalAll = $items->count();
-        $collectedAll = $items->whereIn('status', [self::STATUS_RECEIVED, self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE])->count();
-        $verifiedAll = $items->whereIn('status', [self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE])->count();
-        $summary['overall'] = [
-            'total' => $totalAll,
-            'collected' => $collectedAll,
-            'verified' => $verifiedAll,
-            'percent' => $totalAll > 0 ? (int) round(($collectedAll / $totalAll) * 100) : 0,
-            'verified_percent' => $totalAll > 0 ? (int) round(($verifiedAll / $totalAll) * 100) : 0,
-        ];
-
-        return $summary;
+        return app(DocumentProgressService::class)->summarizeLead($lead);
     }
 }

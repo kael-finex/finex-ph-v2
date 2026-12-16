@@ -52,13 +52,16 @@ class OpportunityController extends Controller
                 'assignedCad:id,name',
                 'assignedDepartment:id,code,name',
                 'industry:id,code,name',
-                'investigations' => fn ($q) => $q->where('appointment_status', 'scheduled')->whereNotNull('scheduled_date')->orderBy('scheduled_date')->orderBy('start_time')->limit(1),
+                'investigations' => fn ($q) => $q->with('investigator:id,name')->orderByDesc('id')->limit(1),
+                'creditMemos:id,loan_application_id,status',
+                'externalCiReports:id,loan_application_id,review_status',
+                'committeeReviews:id,loan_application_id,decision',
+                'documentation:id,loan_application_id,client_approval_status,signing_status,lcps_reference,tila_reference',
+                'insuranceRecords:id,loan_application_id,status,policy_number,assigned_to',
+                'insuranceRecords.assignee:id,name',
+                'disbursements:id,loan_application_id,status',
             ])
-            ->withCount([
-                'documents',
-                'checklistItems as checklist_total_count',
-                'checklistItems as checklist_collected_count' => fn ($q) => $q->whereIn('status', ['submitted', 'verified', 'not_applicable']),
-            ])
+            ->withCount('documents')
             ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
 
         if ($outcome === 'disbursed') {
@@ -74,6 +77,18 @@ class OpportunityController extends Controller
         }
 
         $opportunities = $query->latest('id')->paginate(100)->withQueryString();
+
+        $progressMap = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunitiesBatch($opportunities->getCollection());
+        $opportunities->getCollection()->transform(function (LoanApplication $opp) use ($progressMap): LoanApplication {
+            $p = $progressMap[$opp->id] ?? ['total' => 0, 'collected' => 0, 'verified' => 0, 'missing' => 0, 'percent' => 0, 'verified_percent' => 0];
+            $opp->setAttribute('progress', $p);
+            $opp->setAttribute('checklist_total_count', $p['total']);
+            $opp->setAttribute('checklist_collected_count', $p['collected']);
+            $opp->setAttribute('checklist_verified_count', $p['verified']);
+            $opp->setAttribute('checklist_missing_count', $p['missing']);
+
+            return $opp;
+        });
 
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'opportunities')
@@ -125,32 +140,25 @@ class OpportunityController extends Controller
 
         $checklistGroupSummary = [];
         foreach (['endorsement', 'completion', 'industry_proposed'] as $group) {
-            $itemsInGroup = $checklist->filter(fn ($c) => ($c->catalogItem?->pack_group ?? 'completion') === $group);
+            $itemsInGroup = $checklist->filter(fn ($c) => ($c->catalogItem?->pack_group ?? 'completion') === $group && $c->status !== 'not_applicable');
             $total = $itemsInGroup->count();
-            $collected = $itemsInGroup->whereIn('status', ['submitted', 'verified', 'not_applicable'])->count();
-            $verified = $itemsInGroup->whereIn('status', ['verified', 'not_applicable'])->count();
+            $collected = $itemsInGroup->whereIn('status', ['submitted', 'verified'])->count();
+            $verified = $itemsInGroup->where('status', 'verified')->count();
             $checklistGroupSummary[$group] = [
                 'total' => $total,
                 'collected' => $collected,
                 'verified' => $verified,
+                'missing' => max(0, $total - $collected),
                 'percent' => $total > 0 ? (int) round(($collected / $total) * 100) : 0,
                 'verified_percent' => $total > 0 ? (int) round(($verified / $total) * 100) : 0,
             ];
         }
-        $totalAll = $checklist->count();
-        $collectedAll = $checklist->whereIn('status', ['submitted', 'verified', 'not_applicable'])->count();
-        $verifiedAll = $checklist->whereIn('status', ['verified', 'not_applicable'])->count();
-        $checklistGroupSummary['overall'] = [
-            'total' => $totalAll,
-            'collected' => $collectedAll,
-            'verified' => $verifiedAll,
-            'percent' => $totalAll > 0 ? (int) round(($collectedAll / $totalAll) * 100) : 0,
-            'verified_percent' => $totalAll > 0 ? (int) round(($verifiedAll / $totalAll) * 100) : 0,
-        ];
+        $oppProgress = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunity($loanApplication);
+        $checklistGroupSummary['overall'] = $oppProgress;
 
-        $mandatoryCount = $checklist->where('requirement_level', 'required')->count();
-        $completedMandatory = $checklist->where('requirement_level', 'required')->where('status', 'verified')->count();
-        $missingMandatory = $checklist->where('requirement_level', 'required')->where('status', '!=', 'verified')->values();
+        $mandatoryCount = $oppProgress['total'];
+        $completedMandatory = $oppProgress['verified'];
+        $missingMandatory = $checklist->where('requirement_level', 'required')->whereNotIn('status', ['verified', 'not_applicable'])->values();
 
         return Inertia::render('opportunities/show', [
             'opportunity' => $loanApplication,

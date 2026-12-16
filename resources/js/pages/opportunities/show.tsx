@@ -54,7 +54,23 @@ export default function OpportunityShow({
     history,
     capabilities,
 }: any) {
-    const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>('Overview');
+    const STAGE_DEFAULT_TAB: Record<string, (typeof TABS)[number]> = {
+        new: 'Credit Investigation',
+        scheduled: 'Credit Investigation',
+        ongoing: 'Requirements & Documents',
+        for_approval: 'Credit Approval',
+        contracted: 'Loan Documentation',
+        awaiting_insurance: 'Insurance',
+        for_disbursement: 'Disbursement',
+        lost: 'Overview',
+    };
+    const requestedTab = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null;
+    const initialTab: (typeof TABS)[number] =
+        requestedTab && (TABS as readonly string[]).includes(requestedTab)
+            ? (requestedTab as (typeof TABS)[number])
+            : (STAGE_DEFAULT_TAB[opportunity.opportunity_stage] ?? 'Overview');
+
+    const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>(initialTab);
 
     const compForm = useForm({ screening_type: 'aml', status: 'clear', findings: '' });
     const verForm = useForm({ provider: 'CIC', reference_no: '', status: 'completed', findings: '' });
