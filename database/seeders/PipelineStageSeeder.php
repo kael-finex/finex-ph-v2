@@ -17,10 +17,10 @@ class PipelineStageSeeder extends Seeder
 
         $leadStages = [
             ['new', 'New', '#64748B', 1, ['contacted', 'qualified', 'lost'], false],
-            ['contacted', 'Contacted', '#2563EB', 2, ['qualified', 'requirements_collected', 'lost'], false],
+            ['contacted', 'Contact Ongoing', '#2563EB', 2, ['qualified', 'requirements_collected', 'lost'], false],
             ['qualified', 'Qualified', '#0891B2', 3, ['requirements_collected', 'contacted', 'lost'], false],
-            ['requirements_collected', 'Requirements Collected', '#D97706', 4, ['complete', 'qualified', 'lost'], false],
-            ['complete', 'Complete', '#0D9F80', 5, ['requirements_collected', 'lost'], false],
+            ['requirements_collected', 'Collect Requirements', '#D97706', 4, ['complete', 'qualified', 'lost'], false],
+            ['complete', 'Initial Requirements Completed', '#0D9F80', 5, ['requirements_collected', 'lost'], false],
             ['converted', 'Converted / Won', '#15803D', 6, [], false],
             ['lost', 'Lost', '#DC2626', 7, ['new', 'contacted'], true],
         ];
@@ -39,15 +39,15 @@ class PipelineStageSeeder extends Seeder
             );
         }
 
-        // Canonical company-provided Opportunities/Deals stages (exact order)
+        // Canonical Opportunities stages (TARGET.docx labels mapped to stable stage keys)
         $opportunityStages = [
-            ['new', 'New', '#64748B', 1, ['scheduled', 'ongoing', 'lost']],
+            ['new', 'For Schedule', '#64748B', 1, ['scheduled', 'ongoing', 'lost']],
             ['scheduled', 'Scheduled', '#2563EB', 2, ['ongoing', 'for_approval', 'lost']],
-            ['ongoing', 'Ongoing', '#0891B2', 3, ['for_approval', 'scheduled', 'lost']],
-            ['for_approval', 'For approval', '#D97706', 4, ['contracted', 'ongoing', 'lost']],
-            ['contracted', 'Contracted', '#7C3AED', 5, ['awaiting_insurance', 'for_disbursement', 'lost']],
-            ['awaiting_insurance', 'Awaiting insurance', '#EA580C', 6, ['for_disbursement', 'contracted', 'lost']],
-            ['for_disbursement', 'For disbursement', '#0D9F80', 7, ['lost']],
+            ['ongoing', 'Gather Complete Documents', '#0891B2', 3, ['for_approval', 'scheduled', 'lost']],
+            ['for_approval', 'For Approval', '#D97706', 4, ['contracted', 'ongoing', 'lost']],
+            ['contracted', 'Processing Contract', '#7C3AED', 5, ['awaiting_insurance', 'for_disbursement', 'lost']],
+            ['awaiting_insurance', 'Processing Insurance', '#EA580C', 6, ['for_disbursement', 'contracted', 'lost']],
+            ['for_disbursement', 'Disbursement', '#0D9F80', 7, ['lost']],
             ['lost', 'Lost', '#DC2626', 8, ['new', 'ongoing']],
         ];
 

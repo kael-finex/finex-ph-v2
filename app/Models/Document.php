@@ -11,7 +11,7 @@ class Document extends Model
 {
     protected $fillable = [
         'uuid', 'reference_no', 'document_type_id', 'subject_type', 'subject_id',
-        'workflow_instance_id', 'title', 'status', 'current_version_no',
+        'workflow_instance_id', 'requirement_uuid', 'checklist_item_id', 'title', 'status', 'current_version_no',
         'physical_custody_location', 'uploaded_by',
     ];
 

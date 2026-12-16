@@ -45,3 +45,12 @@ status: verified
 | REQ-ROLE-02 | `Developer` role technical admin without bypassing business approvals | `OfficialRolesSeeder`, `EnterpriseAuthorizationService`, `UserPolicy`, `UserManagementController` | `OfficialRolesSimplificationTest`, Browser verified |
 | REQ-ROLE-03 | Record-level Lead scoping for `User` role | `CrmLeadController::authorizeLeadRecord`, `PipelineTransitionService::transitionLead` | `OfficialRolesSimplificationTest` |
 | REQ-ROLE-04 | `TARGET.docx` Opportunity stage role enforcement (`CAD`, `CI`, `CEO`, `COO`, `HR`) | `PipelineTransitionService::assertOpportunityStageRole` | `OfficialRolesSimplificationTest` |
+
+
+## Phase 8.3 — Interactive Workspaces, Calendar & MinIO S3 Traceability
+| Requirement ID | Description | Implementation | Verification |
+|---|---|---|---|
+| REQ-P83-01 | EnvKit MinIO S3 private storage (`finex-documents`), immutable keys, SHA-256, preview/download, orphan cleanup | `PrivateDocumentService`, `.env`, `2026_12_16_020000_...` | `Phase83MinioAndCalendarTest`, live `storageHealth()` |
+| REQ-P83-02 | Safe local-to-S3 document migration (`--dry-run` + checksum verification) | `MigrateDocumentsToS3Command` | `Phase83MinioAndCalendarTest` |
+| REQ-P83-03 | `TARGET.docx` Lead & Opportunity stage labels + stage-aware Kanban & Opportunity guidance | `PipelineStageSeeder`, `opportunities/index.tsx`, `opportunities/show.tsx`, `crm/leads/show.tsx` | Browser verified |
+| REQ-P83-04 | Investigation Scheduling (`CAD`/`CI`, overlap/duplicate guard, auto `Scheduled`) & `Asia/Manila` Calendar | `InvestigationSchedulingService`, `CreditAssessmentController`, `CollaborationController`, `workflows/activities/index.tsx` | `Phase83MinioAndCalendarTest`, Browser verified |

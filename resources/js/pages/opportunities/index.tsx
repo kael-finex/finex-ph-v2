@@ -32,9 +32,14 @@ interface OpportunityRow {
     version_lock: number;
     documents_count?: number;
     tasks_count?: number;
+    checklist_total_count?: number;
+    checklist_collected_count?: number;
+    investigations?: Array<{ id: number; scheduled_date?: string | null; start_time?: string | null }>;
     primary_client?: { id: number; client_code: string; display_name: string } | null;
     assigned_cro?: { id: number; name: string } | null;
+    assigned_cad?: { id: number; name: string } | null;
     assigned_department?: { id: number; name: string } | null;
+    industry?: { id: number; name: string } | null;
 }
 
 export default function OpportunitiesIndex({
@@ -63,22 +68,30 @@ export default function OpportunitiesIndex({
         color: s.color,
     }));
 
-    const cards: KanbanCardItem[] = opportunities.data.map((o) => ({
-        id: o.id,
-        uuid: o.uuid,
-        reference_no: o.application_no,
-        title: o.primary_client?.display_name ?? o.application_no,
-        column_id: o.opportunity_stage || 'new',
-        priority: o.priority || 'normal',
-        status: o.opportunity_stage || 'new',
-        version_lock: o.version_lock || 1,
-        assigned_user: o.assigned_cro?.name ?? null,
-        department: o.assigned_department?.name ?? null,
-        sla_status: `${formatPhp(o.requested_amount)} • ${o.current_phase_code}/${o.current_step_code}`,
-        documents_count: o.documents_count ?? 0,
-        tasks_count: o.tasks_count ?? 0,
-        href: `/opportunities/${o.id}`,
-    }));
+    const cards: KanbanCardItem[] = opportunities.data.map((o) => {
+        const nextAppt = o.investigations?.[0];
+        const apptLabel = nextAppt?.scheduled_date ? `CI: ${String(nextAppt.scheduled_date).slice(0, 10)} ${nextAppt.start_time ?? ''}`.trim() : null;
+        const docsLabel = o.checklist_total_count ? `${o.checklist_collected_count ?? 0}/${o.checklist_total_count} docs` : null;
+        const summaryParts = [formatPhp(o.requested_amount), apptLabel, docsLabel].filter(Boolean).join(' • ');
+
+        return {
+            id: o.id,
+            uuid: o.uuid,
+            reference_no: o.application_no,
+            title: o.primary_client?.display_name ?? o.application_no,
+            column_id: o.opportunity_stage || 'new',
+            priority: o.priority || 'normal',
+            status: o.opportunity_stage || 'new',
+            version_lock: o.version_lock || 1,
+            assigned_user: o.assigned_cad?.name ?? o.assigned_cro?.name ?? null,
+            department: o.industry?.name ?? o.assigned_department?.name ?? null,
+            due_at: nextAppt?.scheduled_date ?? null,
+            sla_status: summaryParts,
+            documents_count: o.documents_count ?? 0,
+            tasks_count: o.tasks_count ?? 0,
+            href: `/opportunities/${o.id}`,
+        };
+    });
 
     const handleMoveCard = (card: KanbanCardItem, targetColumnId: string) => {
         const opp = opportunities.data.find((o) => o.id === card.id);

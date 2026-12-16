@@ -66,16 +66,16 @@ export default function CrmLeadShow({
 
     const statusOptions = canVerifyChecklist
         ? [
-              { value: 'pending', label: 'Pending' },
-              { value: 'received', label: 'Received' },
+              { value: 'pending', label: 'Empty (Pending)' },
+              { value: 'received', label: 'Not Verified (Collected)' },
               { value: 'verified', label: 'Verified' },
               { value: 'not_applicable', label: 'Not Applicable' },
               { value: 'rejected', label: 'Rejected' },
               { value: 'resubmission_required', label: 'Resubmission Required' },
           ]
         : [
-              { value: 'pending', label: 'Pending' },
-              { value: 'received', label: 'Received' },
+              { value: 'pending', label: 'Empty (Pending)' },
+              { value: 'received', label: 'Not Verified (Collected)' },
           ];
 
     return (
@@ -331,8 +331,18 @@ export default function CrmLeadShow({
                                                             </Badge>
                                                         </div>
                                                         {item.document && (
-                                                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-                                                                <span>Attached: {item.document.reference_no}</span>
+                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                                                <span>
+                                                                    Attached: {item.document.reference_no} (v{item.document.current_version_no ?? 1})
+                                                                </span>
+                                                                <a
+                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/preview`}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                >
+                                                                    Preview
+                                                                </a>
                                                                 <a
                                                                     href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
                                                                     className="inline-flex items-center gap-1 text-primary hover:underline"

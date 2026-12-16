@@ -44,3 +44,9 @@ All unresolved business, legal, financial, and compliance questions remain expli
 ## Role Simplification Open Questions (`TARGET.docx`)
 - **OQ-ROLE-01 (Downstream Accounting Access):** `TARGET.docx` notes `Disbursement` as "Done and ready for accounting" without defining an `Accounting` login role or permissions. Confirm whether an `Accounting` role should be added later and what disbursement/servicing/GL permissions it requires.
 - **OQ-ROLE-02 (Archived Compliance/Legal/Collections Ownership):** Confirm which of the 9 official roles (`CEO`, `COO`, `CAD`, `HR`) will own regulatory Compliance, Data Privacy, Legal Demand, and Collections actions previously mapped to archived specialist roles.
+
+
+## Phase 8.3 Open Questions & Environment Gaps
+- **OQ-P83-01 (`Ongoing` Transition):** `TARGET.docx` references an `Ongoing` transition after `Scheduled` without defining a separate stage between `Scheduled` and `Gather Complete Documents`; currently `Scheduled` transitions directly to `Gather Complete Documents` (`ongoing` key). Confirm with stakeholders.
+- **OQ-P83-02 (Official Templates):** Official LTR, Credit Memo, and legally binding Contract templates are pending approved source documents.
+- **OQ-P83-03 (Malware Scanner):** Automated malware scanning (ClamAV) is not installed on Windows EnvKit; `DocumentVersion::scan_status` remains explicitly marked `scanner_unavailable`.

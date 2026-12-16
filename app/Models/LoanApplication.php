@@ -63,6 +63,11 @@ class LoanApplication extends Model
         return $this->belongsTo(IndustryChecklistTemplate::class, 'checklist_template_id');
     }
 
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(ApplicationChecklistItem::class);
+    }
+
     public function corporateClient(): BelongsTo
     {
         return $this->belongsTo(CorporateClient::class);

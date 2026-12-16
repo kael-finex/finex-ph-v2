@@ -9,7 +9,7 @@ class DocumentVersion extends Model
 {
     protected $fillable = [
         'document_id', 'version_no', 'original_filename', 'safe_filename',
-        'storage_disk', 'storage_path', 'mime_type', 'size_bytes',
+        'storage_disk', 'bucket', 'storage_path', 's3_version_id', 'mime_type', 'size_bytes',
         'sha256_hash', 'scan_status', 'uploaded_by',
     ];
 

@@ -52,8 +52,13 @@ class OpportunityController extends Controller
                 'assignedCad:id,name',
                 'assignedDepartment:id,code,name',
                 'industry:id,code,name',
+                'investigations' => fn ($q) => $q->where('appointment_status', 'scheduled')->whereNotNull('scheduled_date')->orderBy('scheduled_date')->orderBy('start_time')->limit(1),
             ])
-            ->withCount(['documents'])
+            ->withCount([
+                'documents',
+                'checklistItems as checklist_total_count',
+                'checklistItems as checklist_collected_count' => fn ($q) => $q->whereIn('status', ['submitted', 'verified', 'not_applicable']),
+            ])
             ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
 
         if ($outcome === 'disbursed') {
@@ -160,6 +165,7 @@ class OpportunityController extends Controller
             ],
             'checklist' => $checklist,
             'checklistGroupSummary' => $checklistGroupSummary,
+            'investigators' => \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
             'documents' => Document::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
             'kycProfile' => LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first(),
             'complianceScreenings' => $user->can('compliance-screenings.view')

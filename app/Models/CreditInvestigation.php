@@ -10,6 +10,8 @@ class CreditInvestigation extends Model
     protected $fillable = [
         'loan_application_id', 'investigation_type', 'subject_client_id',
         'assigned_investigator_id', 'visit_type', 'location_summary',
+        'scheduled_date', 'start_time', 'end_time', 'location', 'appointment_status',
+        'rescheduled_from_id', 'cancellation_reason', 'notes', 'document_id',
         'status', 'findings', 'bplo_barangay_verified', 'reviewed_by', 'reviewed_at',
     ];
 

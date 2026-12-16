@@ -346,6 +346,9 @@ class IndustryChecklistService
             title: "[{$item->item_code}] {$item->title}",
             actor: $actor,
             existingDocument: $existingDoc,
+            recordUuid: $lead->uuid,
+            requirementUuid: $item->item_code,
+            checklistItemId: $item->id,
         );
 
         $item->update([

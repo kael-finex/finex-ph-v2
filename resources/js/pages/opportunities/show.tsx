@@ -103,10 +103,62 @@ export default function OpportunityShow({
 
             {/* Unified Progress Strip */}
             <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 text-xs sm:grid-cols-4">
-                <div><span className="text-muted-foreground">Commercial Stage:</span> <span className="font-semibold">{opportunity.opportunity_stage}</span></div>
+                <div><span className="text-muted-foreground">Commercial Stage:</span> <span className="font-semibold">{stages.find((s: any) => s.stage_key === opportunity.opportunity_stage)?.label ?? opportunity.opportunity_stage}</span></div>
                 <div><span className="text-muted-foreground">Internal Step:</span> <span className="font-mono font-semibold">{opportunity.current_phase_code} / {opportunity.current_step_code}</span></div>
                 <div><span className="text-muted-foreground">Mandatory Checklist:</span> <span className="font-mono font-semibold">{progress.mandatory_completed}/{progress.mandatory_total} ({progress.pct}%)</span></div>
                 <div><span className="text-muted-foreground">SLA / Time in Stage:</span> <span className="font-mono font-semibold">{progress.time_in_stage_hours}h</span></div>
+            </div>
+
+            {/* Stage-Aware Priority Action Banner */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs" data-testid="opportunity-stage-guidance">
+                <div>
+                    <span className="font-semibold text-primary">Current Stage Focus: </span>
+                    {opportunity.opportunity_stage === 'new' && 'For Schedule — Assign a Credit Investigator and schedule the site/residence appointment.'}
+                    {opportunity.opportunity_stage === 'scheduled' && 'Scheduled — Complete the investigation appointment and upload field findings.'}
+                    {opportunity.opportunity_stage === 'ongoing' && 'Gather Complete Documents — Collect remaining Completion Pack items, LTR, and Credit Memo.'}
+                    {opportunity.opportunity_stage === 'for_approval' && 'For Approval — CEO / COO review of Credit Memo, LTR, and supporting documents.'}
+                    {opportunity.opportunity_stage === 'contracted' && 'Processing Contract — Prepare contract documents and record client signing confirmation.'}
+                    {opportunity.opportunity_stage === 'awaiting_insurance' && 'Processing Insurance — Process Pioneer insurance application and confirm policy issuance.'}
+                    {opportunity.opportunity_stage === 'for_disbursement' && 'Disbursement — Verify final checklist, contract, and insurance readiness for Accounting handoff.'}
+                    {opportunity.opportunity_stage === 'lost' && 'Lost — Terminal unsuccessful outcome preserved for audit.'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {(opportunity.opportunity_stage === 'new' || opportunity.opportunity_stage === 'scheduled') && (
+                        <>
+                            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setActiveTab('Credit Investigation')}>
+                                Open Investigation Tab
+                            </Button>
+                            <Link href="/workflows/activities">
+                                <Button type="button" size="sm" className="h-7 text-xs">Open Calendar</Button>
+                            </Link>
+                        </>
+                    )}
+                    {opportunity.opportunity_stage === 'ongoing' && (
+                        <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setActiveTab('Requirements & Documents')}>
+                            Review Documents &amp; LTR
+                        </Button>
+                    )}
+                    {opportunity.opportunity_stage === 'for_approval' && (
+                        <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setActiveTab('Credit Approval')}>
+                            Open Approval Decision
+                        </Button>
+                    )}
+                    {opportunity.opportunity_stage === 'contracted' && (
+                        <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setActiveTab('Loan Documentation')}>
+                            Open Contract Processing
+                        </Button>
+                    )}
+                    {opportunity.opportunity_stage === 'awaiting_insurance' && (
+                        <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setActiveTab('Insurance')}>
+                            Open Insurance Processing
+                        </Button>
+                    )}
+                    {opportunity.opportunity_stage === 'for_disbursement' && (
+                        <Button type="button" size="sm" className="h-7 text-xs" onClick={() => setActiveTab('Disbursement')}>
+                            Open Disbursement Readiness
+                        </Button>
+                    )}
+                </div>
             </div>
 
             {/* 15-Tab Strip */}

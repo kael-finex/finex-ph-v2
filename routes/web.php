@@ -182,6 +182,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('leads/{lead}/checklist-items/{checklistItem}/status', [CrmLeadController::class, 'updateChecklistItem'])->name('crm.leads.checklist-items.status');
         Route::post('leads/{lead}/checklist-items/{checklistItem}/upload', [CrmLeadController::class, 'uploadChecklistDocument'])->name('crm.leads.checklist-items.upload');
         Route::get('leads/{lead}/checklist-items/{checklistItem}/download', [CrmLeadController::class, 'downloadChecklistDocument'])->name('crm.leads.checklist-items.download');
+        Route::get('leads/{lead}/checklist-items/{checklistItem}/preview', [CrmLeadController::class, 'previewChecklistDocument'])->name('crm.leads.checklist-items.preview');
         Route::patch('pipeline-stages/{pipelineStage}', [CrmLeadController::class, 'configureStage'])->name('crm.pipeline-stages.update');
     });
 
@@ -215,6 +216,10 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
 
         Route::post('applications/{loanApplication}/verifications', [CreditAssessmentController::class, 'storeVerification'])->name('loan-applications.verifications.store');
         Route::post('applications/{loanApplication}/investigations', [CreditAssessmentController::class, 'storeInvestigation'])->name('loan-applications.investigations.store');
+        Route::post('applications/{loanApplication}/investigations/schedule', [CreditAssessmentController::class, 'scheduleInvestigation'])->name('loan-applications.investigations.schedule');
+        Route::post('investigations/{investigation}/reschedule', [CreditAssessmentController::class, 'rescheduleInvestigation'])->name('investigations.reschedule');
+        Route::post('investigations/{investigation}/cancel', [CreditAssessmentController::class, 'cancelInvestigation'])->name('investigations.cancel');
+        Route::post('investigations/{investigation}/complete', [CreditAssessmentController::class, 'completeInvestigation'])->name('investigations.complete');
         Route::post('applications/{loanApplication}/financial-assessments', [CreditAssessmentController::class, 'storeFinancialAssessment'])->name('loan-applications.financial-assessments.store');
         Route::post('applications/{loanApplication}/compliance-screenings', [CreditAssessmentController::class, 'storeComplianceScreening'])->name('loan-applications.compliance-screenings.store');
         Route::post('applications/{loanApplication}/committee-decisions', [CreditAssessmentController::class, 'recordCommitteeDecision'])->name('loan-applications.committee-decisions.store');

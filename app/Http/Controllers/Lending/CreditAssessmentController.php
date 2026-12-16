@@ -197,4 +197,91 @@ class CreditAssessmentController extends Controller
 
         return back()->with('status', 'Department handoff acknowledged.');
     }
+
+    public function scheduleInvestigation(
+        Request $request,
+        LoanApplication $loanApplication,
+        \App\Domain\Lending\InvestigationSchedulingService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'assigned_investigator_id' => ['required', 'integer', 'exists:users,id'],
+            'scheduled_date' => ['required', 'date'],
+            'start_time' => ['required', 'string', 'max:10'],
+            'end_time' => ['required', 'string', 'max:10'],
+            'visit_type' => ['required', 'in:business,residence'],
+            'investigation_type' => ['nullable', 'in:internal,external'],
+            'location' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $service->scheduleAppointment($loanApplication, $validated, $request->user());
+        } catch (\LogicException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Investigation appointment scheduled.');
+    }
+
+    public function rescheduleInvestigation(
+        Request $request,
+        \App\Models\CreditInvestigation $investigation,
+        \App\Domain\Lending\InvestigationSchedulingService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'assigned_investigator_id' => ['nullable', 'integer', 'exists:users,id'],
+            'scheduled_date' => ['required', 'date'],
+            'start_time' => ['required', 'string', 'max:10'],
+            'end_time' => ['required', 'string', 'max:10'],
+            'visit_type' => ['nullable', 'in:business,residence'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $service->rescheduleAppointment($investigation, $validated, $request->user());
+        } catch (\LogicException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Investigation appointment rescheduled.');
+    }
+
+    public function cancelInvestigation(
+        Request $request,
+        \App\Models\CreditInvestigation $investigation,
+        \App\Domain\Lending\InvestigationSchedulingService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'cancellation_reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $service->cancelAppointment($investigation, $validated['cancellation_reason'], $request->user());
+        } catch (\LogicException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Investigation appointment cancelled.');
+    }
+
+    public function completeInvestigation(
+        Request $request,
+        \App\Models\CreditInvestigation $investigation,
+        \App\Domain\Lending\InvestigationSchedulingService $service,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'findings' => ['nullable', 'string', 'max:3000'],
+            'bplo_barangay_verified' => ['nullable', 'boolean'],
+            'file' => ['nullable', 'file', 'max:10240'],
+        ]);
+
+        try {
+            $service->completeInvestigation($investigation, $validated, $request->file('file'), $request->user());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Investigation marked completed.');
+    }
 }

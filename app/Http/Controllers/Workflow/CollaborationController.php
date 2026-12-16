@@ -21,6 +21,8 @@ class CollaborationController extends Controller
 
         $user = $request->user();
         $scope = (string) $request->string('scope', 'my');
+        $investigatorFilter = $request->integer('investigator_id') ?: null;
+        $statusFilter = trim((string) $request->query('appointment_status', ''));
 
         $activities = RecordActivity::query()
             ->with('assignee:id,name')
@@ -30,9 +32,41 @@ class CollaborationController extends Controller
             ->paginate(25)
             ->withQueryString();
 
+        $isInvestigatorOnly = $user->hasRole('Credit Investigator')
+            && ! $user->hasAnyRole(['Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Developer']);
+
+        $investigations = \App\Models\CreditInvestigation::query()
+            ->with(['loanApplication:id,application_no,opportunity_stage,primary_client_id', 'loanApplication.primaryClient:id,display_name', 'investigator:id,name'])
+            ->whereNotNull('scheduled_date')
+            ->when($isInvestigatorOnly, fn ($q) => $q->where('assigned_investigator_id', $user->id))
+            ->when($investigatorFilter, fn ($q) => $q->where('assigned_investigator_id', $investigatorFilter))
+            ->when($statusFilter !== '', fn ($q) => $q->where('appointment_status', $statusFilter))
+            ->orderBy('scheduled_date')
+            ->orderBy('start_time')
+            ->get();
+
+        $todayManila = now('Asia/Manila')->toDateString();
+
         return Inertia::render('workflows/activities/index', [
             'activities' => $activities,
             'scope' => $scope,
+            'timezone' => 'Asia/Manila',
+            'todayManila' => $todayManila,
+            'investigations' => $investigations,
+            'todayAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) === $todayManila && $i->appointment_status === 'scheduled')->values(),
+            'upcomingAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) > $todayManila && $i->appointment_status === 'scheduled')->values(),
+            'investigators' => \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
+            'opportunitiesForScheduling' => \App\Models\LoanApplication::query()
+                ->with('primaryClient:id,display_name')
+                ->whereIn('opportunity_stage', ['new', 'scheduled'])
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get(['id', 'application_no', 'opportunity_stage', 'primary_client_id']),
+            'canScheduleInvestigations' => $user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Credit Investigator']),
+            'filters' => [
+                'investigator_id' => $investigatorFilter ? (string) $investigatorFilter : '',
+                'appointment_status' => $statusFilter,
+            ],
         ]);
     }
 

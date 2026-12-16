@@ -400,6 +400,19 @@ class CrmLeadController extends Controller
         return $privateDocumentService->download($checklistItem->document, $request->user(), (string) $request->ip());
     }
 
+    public function previewChecklistDocument(
+        Request $request,
+        Lead $lead,
+        \App\Models\LeadChecklistItem $checklistItem,
+        \App\Domain\Documents\PrivateDocumentService $privateDocumentService,
+    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        abort_unless($request->user()?->can('documents.view') || $request->user()?->can('crm.view'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
+        abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
+
+        return $privateDocumentService->preview($checklistItem->document, $request->user(), (string) $request->ip());
+    }
+
     private function isRestrictedLeadUser(?\App\Models\User $user): bool
     {
         return $user !== null
