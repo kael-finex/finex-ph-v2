@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatPhp } from '@/lib/format';
 
 interface ApplicationSummary {
     id: number;
@@ -80,11 +81,11 @@ export default function ApplicationSourceForms({
                         <CardDescription>Computed from approved Loan Cost &amp; Payment Schedule (LCPS) and Credit Approval Memo</CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-3 text-sm sm:grid-cols-5">
-                        <div><p className="text-xs text-muted-foreground">Principal</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.principal_amount ?? application.requested_amount}</p></div>
-                        <div><p className="text-xs text-muted-foreground">Total Deductions</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_deductions ?? 'Pending LCPS'}</p></div>
-                        <div><p className="text-xs text-muted-foreground">Net Proceeds</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.net_proceeds ?? 'Pending LCPS'}</p></div>
-                        <div><p className="text-xs text-muted-foreground">Total Interest</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_interest ?? 'Pending LCPS'}</p></div>
-                        <div><p className="text-xs text-muted-foreground">Total Payable</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_payable ?? 'Pending LCPS'}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Principal</p><p className="font-mono font-semibold tabular-nums">{formatPhp(latestCalculation?.principal_amount ?? application.requested_amount)}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Total Deductions</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_deductions != null ? formatPhp(latestCalculation.total_deductions) : 'Pending LCPS'}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Net Proceeds</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.net_proceeds != null ? formatPhp(latestCalculation.net_proceeds) : 'Pending LCPS'}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Total Interest</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_interest != null ? formatPhp(latestCalculation.total_interest) : 'Pending LCPS'}</p></div>
+                        <div><p className="text-xs text-muted-foreground">Total Payable</p><p className="font-mono font-semibold tabular-nums">{latestCalculation?.total_payable != null ? formatPhp(latestCalculation.total_payable) : 'Pending LCPS'}</p></div>
                     </CardContent>
                 </Card>
 
@@ -140,14 +141,14 @@ export default function ApplicationSourceForms({
                         <CardHeader><CardTitle>Credit Approval Memo ({creditMemos.length})</CardTitle></CardHeader>
                         <CardContent className="space-y-3">
                             <form onSubmit={(e) => { e.preventDefault(); memoForm.post(`/lending/applications/${application.id}/credit-memo`); }} className="grid gap-2 sm:grid-cols-2">
-                                <div><Label>Recommended Amount</Label><Input type="number" step="0.01" value={memoForm.data.recommended_amount} onChange={(e) => memoForm.setData('recommended_amount', e.target.value)} required /></div>
+                                <div><Label>Recommended Amount (₱)</Label><Input type="number" step="0.01" value={memoForm.data.recommended_amount} onChange={(e) => memoForm.setData('recommended_amount', e.target.value)} required /><p className="mt-1 text-[11px] text-muted-foreground tabular-nums">{formatPhp(memoForm.data.recommended_amount)}</p></div>
                                 <div><Label>Term (Months)</Label><Input type="number" value={memoForm.data.recommended_term_months} onChange={(e) => memoForm.setData('recommended_term_months', e.target.value)} required /></div>
                                 <div className="sm:col-span-2"><Label>Recommendation Notes</Label><Input value={memoForm.data.recommendation_notes} onChange={(e) => memoForm.setData('recommendation_notes', e.target.value)} required /></div>
                                 <div className="sm:col-span-2"><Button type="submit" disabled={memoForm.processing}>Generate CAM</Button></div>
                             </form>
                             {creditMemos.map((m) => (
                                 <div key={m.id} className="flex items-center justify-between rounded border p-2 text-xs">
-                                    <span>{m.memo_number ?? `CAM #${m.id}`} — PHP {m.recommended_amount}</span>
+                                    <span>{m.memo_number ?? `CAM #${m.id}`} — {formatPhp(m.recommended_amount)}</span>
                                     <Badge variant="secondary">{m.status}</Badge>
                                 </div>
                             ))}
@@ -159,13 +160,13 @@ export default function ApplicationSourceForms({
                         <CardHeader><CardTitle>Pioneer Insurance Declaration ({pioneerDeclarations.length}) | LTR ({ltrReports.length})</CardTitle></CardHeader>
                         <CardContent className="space-y-3">
                             <form onSubmit={(e) => { e.preventDefault(); insForm.post(`/lending/applications/${application.id}/pioneer-insurance`); }} className="grid gap-2">
-                                <div><Label>Insured Amount</Label><Input type="number" step="0.01" value={insForm.data.insured_amount} onChange={(e) => insForm.setData('insured_amount', e.target.value)} required /></div>
+                                <div><Label>Insured Amount (₱)</Label><Input type="number" step="0.01" value={insForm.data.insured_amount} onChange={(e) => insForm.setData('insured_amount', e.target.value)} required /><p className="mt-1 text-[11px] text-muted-foreground tabular-nums">{formatPhp(insForm.data.insured_amount)}</p></div>
                                 <div><Label>Beneficiary</Label><Input value={insForm.data.beneficiary_name} onChange={(e) => insForm.setData('beneficiary_name', e.target.value)} required /></div>
                                 <Button type="submit" disabled={insForm.processing}>Submit Pioneer Declaration</Button>
                             </form>
                             {pioneerDeclarations.map((p) => (
                                 <div key={p.id} className="flex items-center justify-between rounded border p-2 text-xs">
-                                    <span>{p.policy_number ?? `Decl #${p.id}`} — PHP {p.insured_amount}</span>
+                                    <span>{p.policy_number ?? `Decl #${p.id}`} — {formatPhp(p.insured_amount)}</span>
                                     <Badge variant="outline">{p.status}</Badge>
                                 </div>
                             ))}

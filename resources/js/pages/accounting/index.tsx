@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatStatusLabel } from '@/lib/format';
+import { formatPhp, formatStatusLabel } from '@/lib/format';
 
 interface Account {
     id: number;
@@ -232,7 +232,7 @@ export default function AccountingIndex({
                                         </div>
                                     </div>
                                     <p className="mt-1 text-muted-foreground">{entry.description}</p>
-                                    <p className="mt-1 font-mono text-xs tabular-nums">DR {entry.total_debit} / CR {entry.total_credit}</p>
+                                    <p className="mt-1 font-mono text-xs tabular-nums">DR {formatPhp(entry.total_debit)} / CR {formatPhp(entry.total_credit)}</p>
                                 </div>
                             ))}
                         </CardContent>
