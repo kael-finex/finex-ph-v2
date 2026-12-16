@@ -92,8 +92,17 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame($allowance->id, $provision->credit_account_id);
 
         $provision->update(['config_status' => 'approved']);
+        $period = AccountingPeriod::query()->where('code', '2026-06')->firstOrFail();
+        $period->update(['status' => 'closed']);
+        $taxCode = TaxCode::query()->where('code', 'VAT-12')->firstOrFail();
+        $taxCode->update(['config_status' => 'approved', 'default_rate' => '10.00']);
+        $taxRate = $taxCode->rates()->firstOrFail();
+        $taxRate->update(['rate' => '10.00']);
         $this->seed(AccountingEnterpriseSeeder::class);
         $this->assertSame('approved', $provision->fresh()->config_status);
+        $this->assertSame('closed', $period->fresh()->status);
+        $this->assertSame('approved', $taxCode->fresh()->config_status);
+        $this->assertSame('10.00', $taxRate->fresh()->rate);
 
         $cash = ChartOfAccount::query()->where('account_code', '1020')->firstOrFail();
         $cash->update(['account_name' => 'Different historical account']);

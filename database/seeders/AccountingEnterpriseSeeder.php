@@ -116,7 +116,7 @@ class AccountingEnterpriseSeeder extends Seeder
         }
 
         // 3. Fiscal Year & Monthly Periods (FY-2026)
-        $fy = FiscalYear::query()->updateOrCreate(
+        $fy = FiscalYear::query()->firstOrCreate(
             ['code' => 'FY-2026'],
             [
                 'name' => 'Fiscal Year 2026',
@@ -130,7 +130,7 @@ class AccountingEnterpriseSeeder extends Seeder
         for ($m = 1; $m <= 12; $m++) {
             $start = sprintf('2026-%02d-01', $m);
             $end = date('Y-m-t', strtotime($start));
-            AccountingPeriod::query()->updateOrCreate(
+            AccountingPeriod::query()->firstOrCreate(
                 ['code' => sprintf('2026-%02d', $m)],
                 [
                     'fiscal_year_id' => $fy->id,
@@ -230,7 +230,7 @@ class AccountingEnterpriseSeeder extends Seeder
 
         $journalsByCode = [];
         foreach ($journals as [$code, $name, $type, $acctCode]) {
-            $journalsByCode[$code] = AccountingJournal::query()->updateOrCreate(
+            $journalsByCode[$code] = AccountingJournal::query()->firstOrCreate(
                 ['code' => $code],
                 [
                     'name' => $name,
@@ -285,7 +285,7 @@ class AccountingEnterpriseSeeder extends Seeder
         ];
 
         foreach ($taxCodes as [$code, $name, $type, $form, $rate, $inclusive, $exempt, $acctCode]) {
-            $tc = TaxCode::query()->updateOrCreate(
+            $tc = TaxCode::query()->firstOrCreate(
                 ['code' => $code],
                 [
                     'name' => $name,
@@ -300,7 +300,7 @@ class AccountingEnterpriseSeeder extends Seeder
                 ],
             );
 
-            TaxRate::query()->updateOrCreate(
+            TaxRate::query()->firstOrCreate(
                 ['tax_code_id' => $tc->id, 'effective_from' => '2026-01-01'],
                 ['rate' => $rate, 'is_active' => true],
             );
@@ -319,7 +319,7 @@ class AccountingEnterpriseSeeder extends Seeder
             ['EXP-BANK', 'Bank Charges', '5090'],
         ];
         foreach ($expCats as [$code, $name, $acctCode]) {
-            ExpenseCategory::query()->updateOrCreate(
+            ExpenseCategory::query()->firstOrCreate(
                 ['code' => $code],
                 ['name' => $name, 'expense_account_id' => $accountsByCode[$acctCode]->id ?? null, 'is_active' => true],
             );
@@ -331,7 +331,7 @@ class AccountingEnterpriseSeeder extends Seeder
             ['AST-VEH', 'Service Vehicles', 60, 'straight_line'],
         ];
         foreach ($assetCats as [$code, $name, $life, $method]) {
-            AssetCategory::query()->updateOrCreate(
+            AssetCategory::query()->firstOrCreate(
                 ['code' => $code],
                 [
                     'name' => $name,
@@ -353,7 +353,7 @@ class AccountingEnterpriseSeeder extends Seeder
             ['accounting.bill_prefix', 'numbering', 'BILL', 'string'],
         ];
         foreach ($settings as [$key, $group, $val, $type]) {
-            AccountingSetting::query()->updateOrCreate(
+            AccountingSetting::query()->firstOrCreate(
                 ['key' => $key],
                 ['group' => $group, 'value' => $val, 'value_type' => $type, 'config_status' => 'pending_accounting_policy'],
             );

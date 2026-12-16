@@ -36,6 +36,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] Depreciation refuses to mark a schedule posted when category journal mappings are absent
 - [x] Asset retirement UI captures an actual reason instead of submitting a hardcoded phrase
 - [x] Primary Philippine lending, EOPT/BIR, and SEC reportorial references recorded as proposed requirements, with 2026 invoice changes flagged for policy review
+- [x] Accounting baseline seeder no longer reopens closed periods or overwrites approved tax rates, policy settings, journal definitions and category mappings
 
 ## In progress
 
@@ -59,4 +60,4 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
 
-Latest financial integrity evidence: full isolated PHPUnit run passed 176 tests (165 passed, 11 skipped; 1,244 assertions) after the budget, expense and depreciation regressions. `npm run types:check` and `npm run build` passed. `graphify update` rebuilt the local code graph with 4,899 nodes and 14,239 edges.
+Latest financial integrity evidence: full isolated PHPUnit run passed 176 tests (165 passed, 11 skipped; 1,247 assertions) after the tax and period seeder regression. `npm run types:check` and `npm run build` passed for the latest frontend changes. `graphify update` rebuilt the local code graph with 4,901 nodes and 14,243 edges.
