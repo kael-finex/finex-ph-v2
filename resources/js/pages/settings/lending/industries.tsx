@@ -36,7 +36,7 @@ export default function IndustryRequirementsAdminPage({
     const selectedTemplate = selectedTemplates.find((t: any) => Number(t.id) === Number(selectedTemplateId));
 
     return (
-        <PageContainer width="full" className="space-y-4 p-6">
+        <PageContainer width="full" className="space-y-4">
             <Head title="Industry Requirements Configuration" />
 
             <div className="flex flex-wrap items-center justify-between gap-3">

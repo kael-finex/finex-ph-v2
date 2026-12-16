@@ -59,14 +59,7 @@ Route::middleware(['auth', 'active.account'])->group(function () {
 });
 
 Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled'])->group(function () {
-    Route::get('dashboard', function (\Illuminate\Http\Request $request, EnterpriseAuthorizationService $authService) {
-        $target = $authService->resolveDefaultDashboard($request->user());
-        if ($target !== '/dashboard') {
-            return redirect($target);
-        }
-
-        return app(AdminDashboardController::class)($request);
-    })->name('dashboard');
+    Route::get('dashboard', \App\Http\Controllers\DashboardController::class)->name('dashboard');
     Route::post('context/department', DepartmentContextController::class)->name('context.department');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');

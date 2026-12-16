@@ -204,9 +204,15 @@ class EnterpriseAuthorizationService
 
                 return true;
             })
-            ->map(function (array $app) use ($defaultDash) {
+            ->map(function (array $app) use ($user) {
                 if ($app['id'] === 'dashboard') {
-                    $app['route'] = $defaultDash;
+                    if ($user->hasAnyRole(['Developer', 'System Administrator'])) {
+                        $app['route'] = '/admin';
+                    } elseif ($user->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer'])) {
+                        $app['route'] = '/executive/dashboard';
+                    } else {
+                        $app['route'] = '/dashboard';
+                    }
                 }
 
                 return $app;

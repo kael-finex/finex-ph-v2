@@ -53,6 +53,11 @@ class LoanApplication extends Model
         return $this->belongsTo(Client::class, 'primary_client_id');
     }
 
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'primary_client_id');
+    }
+
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class, 'lead_id');
