@@ -148,7 +148,11 @@ export function NavigationRail() {
         if (route.includes('?')) {
             return url === route;
         }
-        return url === route || (route !== '/dashboard' && route !== '/admin' && url.split('?')[0].startsWith(route));
+        const path = url.split('?')[0];
+        if (route === '/dashboard' || route === '/admin' || route === '/accounting') {
+            return path === route;
+        }
+        return path === route || path.startsWith(`${route}/`);
     };
 
     const toggleGroup = (group: string) => {
@@ -406,7 +410,12 @@ export function MobileNavigationDrawer() {
                 <nav className="flex max-h-[85vh] flex-col gap-1 overflow-y-auto">
                     {items.map((item) => {
                         const Icon = resolveAppIcon(item.icon);
-                        const active = url === item.route || (item.route !== '/dashboard' && item.route !== '/admin' && url.startsWith(item.route));
+                        const path = url.split('?')[0];
+                        const active = item.route.includes('?')
+                            ? url === item.route
+                            : (item.route === '/dashboard' || item.route === '/admin' || item.route === '/accounting'
+                                ? path === item.route
+                                : path === item.route || path.startsWith(`${item.route}/`));
                         return (
                             <Link
                                 key={item.id}
