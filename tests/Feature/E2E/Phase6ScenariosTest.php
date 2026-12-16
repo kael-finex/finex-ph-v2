@@ -10,7 +10,6 @@ use App\Events\WorkflowSynchronized;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\Department;
-use App\Models\ExtensionRequest;
 use App\Models\LegalCase;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;

@@ -42,6 +42,7 @@ class MigrateDocumentsToS3Command extends Command
             $doc = $version->document;
             if (! $doc) {
                 $skipped++;
+
                 continue;
             }
 
@@ -49,6 +50,7 @@ class MigrateDocumentsToS3Command extends Command
             if (! Storage::disk($sourceDisk)->exists($version->storage_path)) {
                 $this->warn("Missing source file for version #{$version->id}: {$sourceDisk}://{$version->storage_path}");
                 $failed++;
+
                 continue;
             }
 
@@ -60,6 +62,7 @@ class MigrateDocumentsToS3Command extends Command
             if ($dryRun) {
                 $this->line("  [DRY-RUN] v{$version->id}: {$sourceDisk}://{$version->storage_path} -> s3://{$bucket}/{$targetKey}");
                 $migrated++;
+
                 continue;
             }
 
@@ -76,6 +79,7 @@ class MigrateDocumentsToS3Command extends Command
                     Storage::disk('s3')->delete($targetKey);
                     $this->error("Checksum mismatch for version #{$version->id}; rolled back S3 object.");
                     $failed++;
+
                     continue;
                 }
 

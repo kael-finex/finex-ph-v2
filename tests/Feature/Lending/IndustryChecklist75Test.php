@@ -7,7 +7,6 @@ use App\Models\AuditLog;
 use App\Models\Industry;
 use App\Models\IndustryChecklistTemplate;
 use App\Models\Lead;
-use App\Models\LeadChecklistItem;
 use App\Models\LoanApplication;
 use App\Models\RequirementCatalogItem;
 use App\Models\User;

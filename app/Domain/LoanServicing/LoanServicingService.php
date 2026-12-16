@@ -192,6 +192,10 @@ class LoanServicingService
             if ($paymentCentavos <= 0) {
                 throw new InvalidArgumentException('Payment amount must be greater than zero.');
             }
+            $outstandingCentavos = $this->computationService->toCentavos($locked->total_receivable_outstanding);
+            if ($paymentCentavos > $outstandingCentavos) {
+                throw new InvalidArgumentException('Payment exceeds the loan receivable outstanding; record an approved unapplied receipt instead.');
+            }
 
             $receipt = PaymentReceipt::query()->create([
                 'loan_account_id' => $locked->id,
@@ -273,7 +277,7 @@ class LoanServicingService
                     $actor,
                     PaymentReceipt::class,
                     $receipt->id,
-                    ['principal' => '-' . $prinDec],
+                    ['principal' => '-'.$prinDec],
                 );
             }
             if ($totalInterestPaid > 0) {
@@ -286,7 +290,7 @@ class LoanServicingService
                     $actor,
                     PaymentReceipt::class,
                     $receipt->id,
-                    ['interest' => '-' . $intDec],
+                    ['interest' => '-'.$intDec],
                 );
             }
 

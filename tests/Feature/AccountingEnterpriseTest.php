@@ -8,6 +8,7 @@ use App\Domain\Accounting\FinancialReportingService;
 use App\Domain\Accounting\LendingAccountingService;
 use App\Domain\Accounting\Money;
 use App\Models\Accounting\AccountingCustomer;
+use App\Models\Accounting\AccountingExpense;
 use App\Models\Accounting\AccountingPeriod;
 use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\AccountingSupplier;
@@ -17,12 +18,16 @@ use App\Models\Accounting\BankReconciliation;
 use App\Models\Accounting\BankStatementImport;
 use App\Models\Accounting\BankStatementLine;
 use App\Models\Accounting\BankTransaction;
+use App\Models\Accounting\Budget;
+use App\Models\Accounting\ExpenseCategory;
+use App\Models\Accounting\FiscalYear;
 use App\Models\Accounting\FixedAsset;
 use App\Models\Accounting\TaxCode;
 use App\Models\AuditLog;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\Industry;
+use App\Models\JournalEntry;
 use App\Models\LoanAccount;
 use App\Models\LoanApplication;
 use App\Models\User;
@@ -75,13 +80,13 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertDatabaseCount('documents', 0);
 
         $this->assertDatabaseHas('journal_entry_lines', [
-            'journal_entry_id' => \App\Models\JournalEntry::query()->where('entry_number', 'JE-DEMO-0003')->value('id'),
+            'journal_entry_id' => JournalEntry::query()->where('entry_number', 'JE-DEMO-0003')->value('id'),
             'chart_of_account_id' => ChartOfAccount::query()->where('account_code', '1120')->value('id'),
             'debit_amount' => '26250.00',
         ]);
 
         $this->artisan('demo:seed')->assertSuccessful();
-        $this->assertSame(4, \App\Models\JournalEntry::query()->where('entry_number', 'like', 'JE-DEMO-%')->count());
+        $this->assertSame(4, JournalEntry::query()->where('entry_number', 'like', 'JE-DEMO-%')->count());
         $this->assertSame('0.00', app(LendingAccountingService::class)->reconcileSubledgerVsGl()['variance']);
     }
 
@@ -169,19 +174,19 @@ class AccountingEnterpriseTest extends TestCase
         $checker = User::factory()->create(['account_status' => 'active']);
         $maker->givePermissionTo(['accounting.budgets.manage', 'accounting.transactions.create', 'accounting.transactions.approve']);
         $checker->givePermissionTo('accounting.transactions.approve');
-        $year = \App\Models\Accounting\FiscalYear::query()->firstOrFail();
+        $year = FiscalYear::query()->firstOrFail();
         $account = ChartOfAccount::query()->where('account_code', '5050')->firstOrFail();
-        $category = \App\Models\Accounting\ExpenseCategory::query()->firstOrFail();
+        $category = ExpenseCategory::query()->firstOrFail();
 
         $this->actingAs($maker)->post('/accounting/budgets', ['name' => 'Synthetic Operating Budget', 'fiscal_year_id' => $year->id, 'chart_of_account_id' => $account->id, 'allocated_amount' => '10000.00'])->assertRedirect();
-        $budget = \App\Models\Accounting\Budget::query()->firstOrFail();
+        $budget = Budget::query()->firstOrFail();
         $this->assertSame('draft', $budget->status);
         $this->actingAs($maker)->from('/accounting/expenses-assets')->post("/accounting/budgets/{$budget->id}/approve")->assertSessionHasErrors('budget');
         $this->actingAs($checker)->from('/accounting/expenses-assets')->post("/accounting/budgets/{$budget->id}/approve")->assertSessionHasNoErrors();
         $this->assertSame('approved', $budget->fresh()->status);
 
         $this->actingAs($maker)->post('/accounting/expenses', ['expense_category_id' => $category->id, 'expense_date' => '2026-12-15', 'amount' => '100.00', 'description' => 'Synthetic office supplies'])->assertRedirect();
-        $expense = \App\Models\Accounting\AccountingExpense::query()->firstOrFail();
+        $expense = AccountingExpense::query()->firstOrFail();
         $this->actingAs($maker)->from('/accounting/expenses-assets')->post("/accounting/expenses/{$expense->id}/decision", ['decision' => 'approved'])->assertSessionHasErrors('expense');
         $this->actingAs($checker)->from('/accounting/expenses-assets')->post("/accounting/expenses/{$expense->id}/decision", ['decision' => 'approved'])->assertSessionHasNoErrors();
         $this->assertSame('approved', $expense->fresh()->status);
@@ -272,9 +277,9 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame('reversed', $reversed->status);
         $this->assertSame('0.00', $bank->fresh()->book_balance);
         $this->assertSame('100.00', $invoice->fresh()->balance_due);
-        $originalJournal = \App\Models\JournalEntry::query()->findOrFail($payment->journal_entry_id);
+        $originalJournal = JournalEntry::query()->findOrFail($payment->journal_entry_id);
         $this->assertSame('reversed', $originalJournal->status);
-        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($originalJournal->reversed_entry_id)->status);
+        $this->assertSame('posted', JournalEntry::query()->findOrFail($originalJournal->reversed_entry_id)->status);
     }
 
     public function test_payment_can_allocate_across_multiple_invoices_atomically(): void
@@ -428,7 +433,7 @@ class AccountingEnterpriseTest extends TestCase
         $supplierBank = BankAccount::query()->create(['account_code' => 'BNK-AP1', 'bank_name' => 'Test Bank', 'account_name' => 'Payments', 'account_number_masked' => '****8888', 'opening_balance' => '1000.00', 'book_balance' => '1000.00', 'available_balance' => '1000.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
         $supplierPayment = $ops->recordPayment(['direction' => 'outflow', 'payment_category' => 'supplier_payment', 'counterparty_name' => 'Vendor Co', 'payment_date' => '2026-05-10', 'payment_method' => 'bank_transfer', 'bank_account_id' => $supplierBank->id, 'amount' => '400.00', 'allocatable_type' => 'supplier_bill', 'allocatable_id' => $bill->id, 'idempotency_key' => 'supplier-payment-1'], $approver);
         $this->assertSame('0.00', $bill->fresh()->balance_due);
-        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($supplierPayment->journal_entry_id)->status);
+        $this->assertSame('posted', JournalEntry::query()->findOrFail($supplierPayment->journal_entry_id)->status);
 
         // Duplicate supplier invoice rejected
         try {
@@ -548,7 +553,7 @@ class AccountingEnterpriseTest extends TestCase
         $firstPayment = $ops->recordPayment($paymentData, $approver);
         $this->assertSame($firstPayment->id, $ops->recordPayment($paymentData, $approver)->id);
         $this->assertNotNull($firstPayment->fresh()->journal_entry_id);
-        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($firstPayment->journal_entry_id)->status);
+        $this->assertSame('posted', JournalEntry::query()->findOrFail($firstPayment->journal_entry_id)->status);
         $this->assertSame('450.00', $invoice->fresh()->balance_due);
         try {
             $ops->recordPayment([...$paymentData, 'amount' => '301.00'], $approver);

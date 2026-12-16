@@ -51,7 +51,7 @@ class CollectionService
             throw new InvalidArgumentException('Deposit cycle day must be 2, 10, 17, or 25.');
         }
 
-        $depositDate = CarbonImmutable::parse("{$cycleMonth}-" . str_pad((string) $cycleDay, 2, '0', STR_PAD_LEFT));
+        $depositDate = CarbonImmutable::parse("{$cycleMonth}-".str_pad((string) $cycleDay, 2, '0', STR_PAD_LEFT));
         $projectionDate = match ($cycleDay) {
             2 => $depositDate->subMonthNoOverflow()->setDay(20),
             10 => $depositDate->subMonthNoOverflow()->setDay(28),

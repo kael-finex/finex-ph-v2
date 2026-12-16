@@ -3,8 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Auth\EnterpriseAuthorizationService;
+use App\Domain\Notifications\RoleNotificationFeedService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Spatie\Permission\Models\Permission;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -48,7 +50,7 @@ class HandleInertiaRequests extends Middleware
                 'default_dashboard' => $user ? $authService->resolveDefaultDashboard($user) : '/login',
                 'permissions' => $user
                     ? ($user->hasRole('Developer')
-                        ? \Spatie\Permission\Models\Permission::query()->pluck('name')->values()->all()
+                        ? Permission::query()->pluck('name')->values()->all()
                         : $user->getAllPermissions()->pluck('name')->values()->all())
                     : [],
                 'applications' => $user ? $authService->resolveAvailableApplications($user) : [],
@@ -68,7 +70,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'notifications' => [
                 'unread_count' => $user
-                    ? app(\App\Domain\Notifications\RoleNotificationFeedService::class)->getUnreadCount($user)
+                    ? app(RoleNotificationFeedService::class)->getUnreadCount($user)
                     : 0,
             ],
             'flash' => [

@@ -45,7 +45,8 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
-        $this->app->singleton(LoginResponse::class, fn () => new class implements LoginResponse {
+        $this->app->singleton(LoginResponse::class, fn () => new class implements LoginResponse
+        {
             public function toResponse($request)
             {
                 $target = app(EnterpriseAuthorizationService::class)->resolveDefaultDashboard($request->user());
@@ -54,7 +55,8 @@ class FortifyServiceProvider extends ServiceProvider
             }
         });
 
-        $this->app->singleton(TwoFactorLoginResponse::class, fn () => new class implements TwoFactorLoginResponse {
+        $this->app->singleton(TwoFactorLoginResponse::class, fn () => new class implements TwoFactorLoginResponse
+        {
             public function toResponse($request)
             {
                 $target = app(EnterpriseAuthorizationService::class)->resolveDefaultDashboard($request->user());

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Lending;
 
+use App\Domain\Lending\DocumentProgressService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\ApplicationChecklistItem;
@@ -23,9 +24,10 @@ use App\Models\LoanApplication;
 use App\Models\LoanApplicationKycProfile;
 use App\Models\LoanCalculation;
 use App\Models\LoanDocumentation;
-use App\Models\PipelineStage;
 use App\Models\PioneerInsuranceDeclaration;
+use App\Models\PipelineStage;
 use App\Models\RecordActivity;
+use App\Models\User;
 use App\Models\UserViewPreference;
 use App\Models\WorkflowTask;
 use Illuminate\Http\RedirectResponse;
@@ -97,7 +99,7 @@ class OpportunityController extends Controller
 
         $opportunities = $query->latest('id')->paginate(100)->withQueryString();
 
-        $progressMap = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunitiesBatch($opportunities->getCollection());
+        $progressMap = app(DocumentProgressService::class)->summarizeOpportunitiesBatch($opportunities->getCollection());
         $opportunities->getCollection()->transform(function (LoanApplication $opp) use ($progressMap): LoanApplication {
             $p = $progressMap[$opp->id] ?? ['total' => 0, 'collected' => 0, 'verified' => 0, 'missing' => 0, 'percent' => 0, 'verified_percent' => 0];
             $opp->setAttribute('progress', $p);
@@ -184,7 +186,7 @@ class OpportunityController extends Controller
                 'verified_percent' => $total > 0 ? (int) round(($verified / $total) * 100) : 0,
             ];
         }
-        $oppProgress = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunity($loanApplication);
+        $oppProgress = app(DocumentProgressService::class)->summarizeOpportunity($loanApplication);
         $checklistGroupSummary['overall'] = $oppProgress;
 
         $mandatoryCount = $oppProgress['total'];
@@ -205,7 +207,7 @@ class OpportunityController extends Controller
             'checklist' => $checklist,
             'checklistGroupSummary' => $checklistGroupSummary,
             'investigators' => ($user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']))
-                ? \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
+                ? User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
                 : [],
             'documents' => Document::query()
                 ->where('subject_type', LoanApplication::class)

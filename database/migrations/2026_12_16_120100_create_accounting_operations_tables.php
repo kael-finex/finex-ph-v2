@@ -294,6 +294,8 @@ return new class extends Migration
             $table->foreignId('bank_transaction_id')->nullable()->constrained('bank_transactions')->nullOnDelete();
             $table->decimal('matched_amount', 15, 2);
             $table->timestamps();
+            $table->unique(['bank_reconciliation_id', 'bank_statement_line_id'], 'uniq_recon_statement_line');
+            $table->unique(['bank_reconciliation_id', 'bank_transaction_id'], 'uniq_recon_bank_transaction');
         });
 
         Schema::create('petty_cash_funds', function (Blueprint $table) {

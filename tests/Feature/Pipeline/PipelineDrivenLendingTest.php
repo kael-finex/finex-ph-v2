@@ -3,12 +3,14 @@
 namespace Tests\Feature\Pipeline;
 
 use App\Events\WorkflowSynchronized;
+use App\Models\CreditCommitteeReview;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\PipelineStage;
 use App\Models\User;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
+use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
@@ -30,7 +32,7 @@ class PipelineDrivenLendingTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
-        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
+        $this->seed(OfficialRolesSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
 
@@ -125,7 +127,7 @@ class PipelineDrivenLendingTest extends TestCase
         $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
 
         // Record actual Credit Committee approval decision, then transition succeeds
-        \App\Models\CreditCommitteeReview::query()->create([
+        CreditCommitteeReview::query()->create([
             'loan_application_id' => $opportunity->id,
             'decision' => 'approved',
             'decided_by' => $ceo->id,

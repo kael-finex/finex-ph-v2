@@ -35,6 +35,7 @@ class OriginationExtendedController extends Controller
             'latestCalculation' => LoanCalculation::query()->where('loan_application_id', $loanApplication->id)->latest()->first(),
         ]);
     }
+
     public function saveKycProfile(Request $request, LoanApplication $loanApplication, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($request->user()?->can('loan-applications.update') || $request->user()?->can('loan-applications.create'), 403);

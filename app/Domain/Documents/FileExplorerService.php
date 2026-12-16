@@ -192,12 +192,14 @@ class FileExplorerService
         if (str_starts_with($folder, 'lead:')) {
             $leadId = (int) substr($folder, 5);
             $query->whereIn('subject_type', [Lead::class, 'lead'])->where('subject_id', $leadId);
+
             return;
         }
 
         if (str_starts_with($folder, 'opportunity:')) {
             $appId = (int) substr($folder, 12);
             $query->whereIn('subject_type', [LoanApplication::class, 'loan_application'])->where('subject_id', $appId);
+
             return;
         }
 
@@ -209,6 +211,7 @@ class FileExplorerService
                 ->where(fn ($c) => $c->whereIn('subject_type', [Client::class, 'client'])->where('subject_id', $clientId))
                 ->orWhere(fn ($l) => $l->whereIn('subject_type', [Lead::class, 'lead'])->whereIn('subject_id', $leadIds))
                 ->orWhere(fn ($a) => $a->whereIn('subject_type', [LoanApplication::class, 'loan_application'])->whereIn('subject_id', $appIds)));
+
             return;
         }
 
@@ -219,12 +222,14 @@ class FileExplorerService
             $query->where(fn ($q) => $q
                 ->where(fn ($l) => $l->whereIn('subject_type', [Lead::class, 'lead'])->whereIn('subject_id', $leadIds))
                 ->orWhere(fn ($a) => $a->whereIn('subject_type', [LoanApplication::class, 'loan_application'])->whereIn('subject_id', $appIds)));
+
             return;
         }
 
         if (str_starts_with($folder, 'folder:')) {
             $folderId = (int) substr($folder, 7);
             $query->where('virtual_folder_id', $folderId);
+
             return;
         }
 

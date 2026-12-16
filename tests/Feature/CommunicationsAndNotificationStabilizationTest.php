@@ -7,7 +7,6 @@ use App\Domain\Notifications\RoleNotificationFeedService;
 use App\Events\NotificationFeedUpdated;
 use App\Models\Client;
 use App\Models\CommunicationMessage;
-use App\Models\Conversation;
 use App\Models\CreditInvestigation;
 use App\Models\Department;
 use App\Models\DepartmentMembership;

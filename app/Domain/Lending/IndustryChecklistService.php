@@ -19,10 +19,15 @@ use LogicException;
 class IndustryChecklistService
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_RECEIVED = 'received';
+
     public const STATUS_VERIFIED = 'verified';
+
     public const STATUS_NOT_APPLICABLE = 'not_applicable';
+
     public const STATUS_REJECTED = 'rejected';
+
     public const STATUS_RESUBMISSION_REQUIRED = 'resubmission_required';
 
     public const ALL_STATUSES = [

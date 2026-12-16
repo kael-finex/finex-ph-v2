@@ -34,7 +34,7 @@ class EnterpriseRbacArchitectureTest extends TestCase
         $service = app(EnterpriseAuthorizationService::class);
         $registeredUris = collect(Route::getRoutes()->getRoutes())
             ->filter(fn ($r) => in_array('GET', $r->methods(), true))
-            ->map(fn ($r) => '/' . ltrim($r->uri(), '/'))
+            ->map(fn ($r) => '/'.ltrim($r->uri(), '/'))
             ->all();
 
         foreach ($service->applicationCatalog() as $app) {

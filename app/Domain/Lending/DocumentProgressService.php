@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 class DocumentProgressService
 {
     public const LEAD_COLLECTED_STATUSES = ['received', 'verified'];
+
     public const OPP_COLLECTED_STATUSES = ['submitted', 'verified'];
 
     /**

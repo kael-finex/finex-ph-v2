@@ -12,6 +12,26 @@ import { PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatPhp } from '@/lib/format';
 
+type EditableBill = { id: number; bill_number: string; supplier_invoice_no?: string; bill_date: string; due_date: string; total_amount: string | number; lines?: Array<{ description?: string; quantity?: string | number; unit_price?: string | number; tax_rate?: string | number }> };
+
+function BillEditDialog({ bill, onClose }: { bill: EditableBill; onClose: () => void }) {
+    const line = bill.lines?.[0];
+    const form = useForm({ supplier_invoice_no: String(bill.supplier_invoice_no ?? ''), bill_date: String(bill.bill_date).slice(0, 10), due_date: String(bill.due_date).slice(0, 10), description: line?.description ?? '', quantity: String(line?.quantity ?? '1'), unit_price: String(line?.unit_price ?? bill.total_amount ?? ''), tax_rate: String(line?.tax_rate ?? '0') });
+
+    return <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent>
+            <DialogHeader><DialogTitle>Edit Draft Bill {bill.bill_number}</DialogTitle></DialogHeader>
+            <form onSubmit={(event) => { event.preventDefault(); form.patch(`/accounting/bills/${bill.id}`, { onSuccess: onClose }); }} className="space-y-3">
+                <Input placeholder="Supplier invoice #" value={form.data.supplier_invoice_no} onChange={(event) => form.setData('supplier_invoice_no', event.target.value)} />
+                <div className="grid grid-cols-2 gap-2"><Input type="date" value={form.data.bill_date} onChange={(event) => form.setData('bill_date', event.target.value)} required /><Input type="date" value={form.data.due_date} onChange={(event) => form.setData('due_date', event.target.value)} required /></div>
+                <Input placeholder="Description" value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} required />
+                <div className="grid grid-cols-3 gap-2"><Input type="number" step="0.01" value={form.data.quantity} onChange={(event) => form.setData('quantity', event.target.value)} required /><Input type="number" step="0.01" value={form.data.unit_price} onChange={(event) => form.setData('unit_price', event.target.value)} required /><Input type="number" step="0.01" value={form.data.tax_rate} onChange={(event) => form.setData('tax_rate', event.target.value)} /></div>
+                <Button type="submit" disabled={form.processing}>Save bill</Button>
+            </form>
+        </DialogContent>
+    </Dialog>;
+}
+
 export default function PayablesPage({
     suppliers,
     bills,
@@ -42,13 +62,7 @@ export default function PayablesPage({
         tax_rate: '0',
         ewt_rate: '0',
     });
-    const editBillForm = useForm({ supplier_invoice_no: '', bill_date: '', due_date: '', description: '', quantity: '1', unit_price: '', tax_rate: '0' });
     const paymentForm = useForm({ direction: 'outflow', payment_category: 'supplier_payment', counterparty_name: '', payment_date: new Date().toISOString().slice(0, 10), payment_method: 'bank_transfer', bank_account_id: '', amount: '', allocatable_type: 'supplier_bill', allocatable_id: '', idempotency_key: `ap-${Date.now()}`, notes: '' });
-    const openBillEditor = (bill: any) => {
-        setEditingBill(bill);
-        const line = bill.lines?.[0];
-        editBillForm.setData({ supplier_invoice_no: String(bill.supplier_invoice_no ?? ''), bill_date: String(bill.bill_date).slice(0, 10), due_date: String(bill.due_date).slice(0, 10), description: line?.description ?? '', quantity: String(line?.quantity ?? '1'), unit_price: String(line?.unit_price ?? bill.total_amount ?? ''), tax_rate: String(line?.tax_rate ?? '0') });
-    };
 
     return (
         <PageContainer width="full" className="space-y-6 p-6">
@@ -133,18 +147,7 @@ export default function PayablesPage({
                 ] satisfies DataTableColumn<any>[]}
             />
 
-            <Dialog open={Boolean(editingBill)} onOpenChange={(open) => !open && setEditingBill(null)}>
-                <DialogContent>
-                    <DialogHeader><DialogTitle>Edit Draft Bill {editingBill?.bill_number}</DialogTitle></DialogHeader>
-                    <form onSubmit={(e) => { e.preventDefault(); editBillForm.patch(`/accounting/bills/${editingBill.id}`, { onSuccess: () => setEditingBill(null) }); }} className="space-y-3">
-                        <Input placeholder="Supplier invoice #" value={editBillForm.data.supplier_invoice_no} onChange={(e) => editBillForm.setData('supplier_invoice_no', e.target.value)} />
-                        <div className="grid grid-cols-2 gap-2"><Input type="date" value={editBillForm.data.bill_date} onChange={(e) => editBillForm.setData('bill_date', e.target.value)} required /><Input type="date" value={editBillForm.data.due_date} onChange={(e) => editBillForm.setData('due_date', e.target.value)} required /></div>
-                        <Input placeholder="Description" value={editBillForm.data.description} onChange={(e) => editBillForm.setData('description', e.target.value)} required />
-                        <div className="grid grid-cols-3 gap-2"><Input type="number" step="0.01" value={editBillForm.data.quantity} onChange={(e) => editBillForm.setData('quantity', e.target.value)} required /><Input type="number" step="0.01" value={editBillForm.data.unit_price} onChange={(e) => editBillForm.setData('unit_price', e.target.value)} required /><Input type="number" step="0.01" value={editBillForm.data.tax_rate} onChange={(e) => editBillForm.setData('tax_rate', e.target.value)} /></div>
-                        <Button type="submit" disabled={editBillForm.processing}>Save bill</Button>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            {editingBill && <BillEditDialog key={editingBill.id} bill={editingBill} onClose={() => setEditingBill(null)} />}
 
             <DataTable
                 title="Supplier Bills"
@@ -163,7 +166,7 @@ export default function PayablesPage({
                         key: 'actions',
                         header: 'Actions',
                         align: 'right',
-                        render: (b: any) => <div className="flex justify-end gap-2">{b.status === 'draft' && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => openBillEditor(b)}>Edit</Button>}{b.status === 'draft' && can('accounting.transactions.approve') && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/bills/${b.id}/approve`)}>Approve</Button>}{!['cancelled', 'paid'].includes(b.status) && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => { const amount = window.prompt('Debit note amount', String(b.balance_due)); const reason = amount && window.prompt('Reason'); if (amount && reason) router.post(`/accounting/bills/${b.id}/debit-note`, { note_date: new Date().toISOString().slice(0, 10), amount, reason }); }}>Debit note</Button>}{!['cancelled', 'paid'].includes(b.status) && can('accounting.transactions.approve') && <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Cancellation reason'); if (reason) router.post(`/accounting/bills/${b.id}/cancel`, { reason }); }}>Cancel</Button>}</div>,
+                        render: (b: any) => <div className="flex justify-end gap-2">{b.status === 'draft' && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => setEditingBill(b)}>Edit</Button>}{b.status === 'draft' && can('accounting.transactions.approve') && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/bills/${b.id}/approve`)}>Approve</Button>}{!['cancelled', 'paid'].includes(b.status) && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => { const amount = window.prompt('Debit note amount', String(b.balance_due)); const reason = amount && window.prompt('Reason'); if (amount && reason) router.post(`/accounting/bills/${b.id}/debit-note`, { note_date: new Date().toISOString().slice(0, 10), amount, reason }); }}>Debit note</Button>}{!['cancelled', 'paid'].includes(b.status) && can('accounting.transactions.approve') && <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Cancellation reason'); if (reason) router.post(`/accounting/bills/${b.id}/cancel`, { reason }); }}>Cancel</Button>}</div>,
                     },
                 ] satisfies DataTableColumn<any>[]}
                 printable

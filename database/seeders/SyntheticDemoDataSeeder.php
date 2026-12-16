@@ -3,8 +3,6 @@
 namespace Database\Seeders;
 
 use App\Domain\Lending\IndustryChecklistService;
-use App\Models\AccountingJournal;
-use App\Models\AccountingPeriod;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\CollectionCase;
@@ -31,7 +29,6 @@ use App\Models\WorkflowInstance;
 use App\Models\WorkflowTask;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class SyntheticDemoDataSeeder extends Seeder
 {

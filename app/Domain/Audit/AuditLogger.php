@@ -61,6 +61,7 @@ class AuditLogger
             $lower = strtolower((string) $key);
             if ($this->isSensitiveKey($lower)) {
                 $sanitized[$key] = '[REDACTED]';
+
                 continue;
             }
 

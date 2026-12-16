@@ -323,6 +323,7 @@ class MobileGatewayApiController extends Controller
         $matchingLeads = Lead::query()->where('phone', $phone)->limit(2)->get();
         if ($matchingLeads->count() === 1) {
             $lead = $matchingLeads->first();
+
             return Conversation::query()->create([
                 'lead_id' => $lead->id,
                 'client_id' => $lead->converted_client_id,
@@ -342,6 +343,7 @@ class MobileGatewayApiController extends Controller
 
         if ($matchingClients->count() === 1) {
             $client = $matchingClients->first();
+
             return Conversation::query()->create([
                 'client_id' => $client->id,
                 'contact_phone' => $phone,

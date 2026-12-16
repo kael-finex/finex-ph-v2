@@ -6,20 +6,16 @@ use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Lending\InvestigationSchedulingService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Models\Client;
-use App\Models\CreditApprovalMemo;
 use App\Models\CreditInvestigation;
 use App\Models\Document;
 use App\Models\DocumentType;
-use App\Models\DocumentVersion;
-use App\Models\InsuranceRecord;
 use App\Models\Lead;
 use App\Models\LeadChecklistItem;
 use App\Models\LoanApplication;
-use App\Models\LoanDocumentation;
+use App\Models\User;
 use App\Models\WorkflowDefinition;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowVersion;
-use App\Models\User;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
@@ -31,6 +27,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
 use LogicException;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class QaRemediationRegressionTest extends TestCase
@@ -354,7 +351,7 @@ class QaRemediationRegressionTest extends TestCase
             $cad,
         );
 
-        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $this->expectException(HttpException::class);
         $svc->download($doc, $cad, '127.0.0.1');
     }
 

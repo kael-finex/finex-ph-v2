@@ -24,7 +24,7 @@ class AccountingEngineService
     /**
      * Create a balanced double-entry journal entry in draft status using exact integer centavos.
      *
-     * @param array<int, array{chart_of_account_id:int, debit_amount?:string|int|float, credit_amount?:string|int|float, memo?:string|null, department_id?:int|null, cost_center_id?:int|null}> $lines
+     * @param  array<int, array{chart_of_account_id:int, debit_amount?:string|int|float, credit_amount?:string|int|float, memo?:string|null, department_id?:int|null, cost_center_id?:int|null}>  $lines
      */
     public function createJournalEntry(array $header, array $lines, User $actor): JournalEntry
     {
@@ -92,7 +92,7 @@ class AccountingEngineService
 
         return DB::transaction(function () use ($header, $normalizedLines, $totalDebit, $totalCredit, $period, $journal, $actor): JournalEntry {
             $entry = JournalEntry::query()->create([
-                'entry_number' => $header['entry_number'] ?? ('JE-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(6))),
+                'entry_number' => $header['entry_number'] ?? ('JE-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(6))),
                 'accounting_journal_id' => $journal?->id,
                 'accounting_period_id' => $period?->id,
                 'journal_type' => $header['journal_type'] ?? ($journal?->journal_type ?? 'general'),
@@ -253,14 +253,14 @@ class AccountingEngineService
                 'cost_center_id' => $line->cost_center_id,
                 'debit_amount' => $line->credit_amount,
                 'credit_amount' => $line->debit_amount,
-                'memo' => 'Reversal: ' . ($line->memo ?? $locked->entry_number),
+                'memo' => 'Reversal: '.($line->memo ?? $locked->entry_number),
             ])->all();
 
             $reversal = $this->createJournalEntry([
                 'accounting_journal_id' => $locked->accounting_journal_id,
                 'journal_type' => $locked->journal_type,
                 'entry_date' => now('Asia/Manila')->toDateString(),
-                'reference_number' => 'REV-' . $locked->entry_number,
+                'reference_number' => 'REV-'.$locked->entry_number,
                 'source_module' => $locked->source_module,
                 'source_type' => JournalEntry::class,
                 'source_id' => $locked->id,

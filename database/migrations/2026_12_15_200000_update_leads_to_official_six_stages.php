@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\Lead;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 return new class extends Migration
 {
@@ -35,9 +37,9 @@ return new class extends Migration
 
             if ($oldStage !== $newStage) {
                 DB::table('audit_logs')->insert([
-                    'event_uuid' => (string) \Illuminate\Support\Str::uuid(),
+                    'event_uuid' => (string) Str::uuid(),
                     'action' => 'crm_lead.stage_migrated_phase_8_2',
-                    'resource_type' => \App\Models\Lead::class,
+                    'resource_type' => Lead::class,
                     'resource_id' => $lead->id,
                     'old_values' => json_encode(['stage' => $oldStage]),
                     'new_values' => json_encode(['stage' => $newStage]),
@@ -47,9 +49,9 @@ return new class extends Migration
 
             if ($newStage === 'converted' && empty($lead->converted_opportunity_id)) {
                 DB::table('audit_logs')->insert([
-                    'event_uuid' => (string) \Illuminate\Support\Str::uuid(),
+                    'event_uuid' => (string) Str::uuid(),
                     'action' => 'crm_lead.conversion_inconsistency_detected',
-                    'resource_type' => \App\Models\Lead::class,
+                    'resource_type' => Lead::class,
                     'resource_id' => $lead->id,
                     'old_values' => json_encode(['stage' => $newStage, 'converted_opportunity_id' => null]),
                     'new_values' => json_encode(['note' => 'Converted lead has no linked converted_opportunity_id; not fabricated.']),

@@ -4,6 +4,9 @@ namespace App\Http\Controllers\CRM;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Clients\ClientService;
+use App\Domain\Documents\PrivateDocumentService;
+use App\Domain\Lending\DocumentProgressService;
+use App\Domain\Lending\IndustryChecklistService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -11,14 +14,17 @@ use App\Models\Client;
 use App\Models\Department;
 use App\Models\Industry;
 use App\Models\Lead;
+use App\Models\LeadChecklistItem;
 use App\Models\PipelineStage;
 use App\Models\User;
 use App\Models\UserViewPreference;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use LogicException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CrmLeadController extends Controller
 {
@@ -56,7 +62,7 @@ class CrmLeadController extends Controller
             ->paginate(100)
             ->withQueryString();
 
-        $progressMap = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeLeadsBatch($leads->getCollection());
+        $progressMap = app(DocumentProgressService::class)->summarizeLeadsBatch($leads->getCollection());
         $leads->getCollection()->transform(function (Lead $lead) use ($progressMap): Lead {
             $summary = $progressMap[$lead->id] ?? null;
             $overall = $summary['overall'] ?? ['total' => 0, 'collected' => 0, 'verified' => 0, 'missing' => 0, 'percent' => 0, 'verified_percent' => 0];
@@ -98,7 +104,7 @@ class CrmLeadController extends Controller
         ]);
     }
 
-    public function show(Request $request, Lead $lead, \App\Domain\Lending\IndustryChecklistService $checklistService): Response
+    public function show(Request $request, Lead $lead, IndustryChecklistService $checklistService): Response
     {
         abort_unless($request->user()?->can('crm.view'), 403);
         $this->authorizeLeadRecord($request->user(), $lead);
@@ -163,7 +169,7 @@ class CrmLeadController extends Controller
         ]);
     }
 
-    public function store(Request $request, AuditLogger $auditLogger, \App\Domain\Lending\IndustryChecklistService $checklistService): RedirectResponse
+    public function store(Request $request, AuditLogger $auditLogger, IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.create'), 403);
 
@@ -207,7 +213,7 @@ class CrmLeadController extends Controller
         return back()->with('status', "Lead {$lead->lead_code} created.");
     }
 
-    public function update(Request $request, Lead $lead, AuditLogger $auditLogger, \App\Domain\Lending\IndustryChecklistService $checklistService): RedirectResponse
+    public function update(Request $request, Lead $lead, AuditLogger $auditLogger, IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
         $this->authorizeLeadRecord($request->user(), $lead);
@@ -343,7 +349,7 @@ class CrmLeadController extends Controller
         return back()->with('status', "Stage {$pipelineStage->label} updated.");
     }
 
-    public function previewIndustryChecklist(Request $request, Industry $industry, \App\Domain\Lending\IndustryChecklistService $service): \Illuminate\Http\JsonResponse
+    public function previewIndustryChecklist(Request $request, Industry $industry, IndustryChecklistService $service): JsonResponse
     {
         abort_unless($request->user()?->can('crm.view') || $request->user()?->can('industries.manage'), 403);
 
@@ -353,8 +359,8 @@ class CrmLeadController extends Controller
     public function updateChecklistItem(
         Request $request,
         Lead $lead,
-        \App\Models\LeadChecklistItem $checklistItem,
-        \App\Domain\Lending\IndustryChecklistService $service,
+        LeadChecklistItem $checklistItem,
+        IndustryChecklistService $service,
     ): RedirectResponse {
         abort_unless(
             $request->user()?->can('crm.update')
@@ -387,8 +393,8 @@ class CrmLeadController extends Controller
     public function uploadChecklistDocument(
         Request $request,
         Lead $lead,
-        \App\Models\LeadChecklistItem $checklistItem,
-        \App\Domain\Lending\IndustryChecklistService $service,
+        LeadChecklistItem $checklistItem,
+        IndustryChecklistService $service,
     ): RedirectResponse {
         abort_unless($request->user()?->can('crm.update') || $request->user()?->can('documents.upload'), 403);
         $this->authorizeLeadRecord($request->user(), $lead);
@@ -416,9 +422,9 @@ class CrmLeadController extends Controller
     public function downloadChecklistDocument(
         Request $request,
         Lead $lead,
-        \App\Models\LeadChecklistItem $checklistItem,
-        \App\Domain\Documents\PrivateDocumentService $privateDocumentService,
-    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        LeadChecklistItem $checklistItem,
+        PrivateDocumentService $privateDocumentService,
+    ): StreamedResponse {
         abort_unless($request->user()?->can('documents.download') || $request->user()?->can('crm.view'), 403);
         $this->authorizeLeadRecord($request->user(), $lead);
         abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
@@ -429,9 +435,9 @@ class CrmLeadController extends Controller
     public function previewChecklistDocument(
         Request $request,
         Lead $lead,
-        \App\Models\LeadChecklistItem $checklistItem,
-        \App\Domain\Documents\PrivateDocumentService $privateDocumentService,
-    ): \Symfony\Component\HttpFoundation\StreamedResponse {
+        LeadChecklistItem $checklistItem,
+        PrivateDocumentService $privateDocumentService,
+    ): StreamedResponse {
         abort_unless($request->user()?->can('documents.view') || $request->user()?->can('crm.view'), 403);
         $this->authorizeLeadRecord($request->user(), $lead);
         abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
@@ -439,7 +445,7 @@ class CrmLeadController extends Controller
         return $privateDocumentService->preview($checklistItem->document, $request->user(), (string) $request->ip());
     }
 
-    private function isRestrictedLeadUser(?\App\Models\User $user): bool
+    private function isRestrictedLeadUser(?User $user): bool
     {
         return $user !== null
             && $user->hasRole('User')
@@ -453,7 +459,7 @@ class CrmLeadController extends Controller
             ]);
     }
 
-    private function authorizeLeadRecord(?\App\Models\User $user, Lead $lead): void
+    private function authorizeLeadRecord(?User $user, Lead $lead): void
     {
         if ($this->isRestrictedLeadUser($user)) {
             abort_unless((int) $lead->assigned_cro_id === (int) $user?->id, 403, 'You may only access Leads assigned to you.');

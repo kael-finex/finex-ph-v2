@@ -21,7 +21,7 @@ class LendingAccountingService
     /**
      * Idempotently record a lending subledger entry and balanced GL journal entry.
      *
-     * @param array{principal?:string, interest?:string, fee?:string, penalty?:string} $split
+     * @param  array{principal?:string, interest?:string, fee?:string, penalty?:string}  $split
      */
     public function recordLoanEvent(
         string $eventCode,
@@ -51,7 +51,7 @@ class LendingAccountingService
 
             if (! $rule || ! $rule->debit_account_id || ! $rule->credit_account_id) {
                 AccountingReconciliationException::query()->create([
-                    'exception_code' => 'EX-' . strtoupper(Str::random(8)),
+                    'exception_code' => 'EX-'.strtoupper(Str::random(8)),
                     'exception_type' => 'missing_account_ref',
                     'source_type' => $sourceType ?? LoanAccount::class,
                     'source_id' => $sourceId ?? $loanAccount->id,
@@ -96,7 +96,7 @@ class LendingAccountingService
                 $journalEntryId = $entry->id;
             } catch (Throwable $e) {
                 AccountingReconciliationException::query()->create([
-                    'exception_code' => 'EX-' . strtoupper(Str::random(8)),
+                    'exception_code' => 'EX-'.strtoupper(Str::random(8)),
                     'exception_type' => 'unposted_loan_tx',
                     'source_type' => $sourceType ?? LoanAccount::class,
                     'source_id' => $sourceId ?? $loanAccount->id,

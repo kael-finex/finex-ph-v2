@@ -1,7 +1,7 @@
 # Full-System Functional Completion Checklist
 
 Branch: `feature/full-system-functional-completion`  
-Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6da`
+Last committed baseline at this update: `996fdcd9078f4370e2c0484e8d1c34d921a57e0d`
 
 ## Completed
 
@@ -41,6 +41,11 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] Asset retirement UI captures an actual reason instead of submitting a hardcoded phrase
 - [x] Primary Philippine lending, EOPT/BIR, and SEC reportorial references recorded as proposed requirements, with 2026 invoice changes flagged for policy review
 - [x] Accounting baseline seeder no longer reopens closed periods or overwrites approved tax rates, policy settings, journal definitions and category mappings
+- [x] ROA/ROE return null with an explicit non-positive denominator explanation
+- [x] Supplier bill posting splits net expense, input VAT, withholding tax payable and AP
+- [x] Loan servicing rejects overpayments before creating a receipt
+- [x] Executive dashboard uses canonical scheduled/logged workflow statuses
+- [x] Pint formatting applied to the audited implementation and test files
 
 ## In progress
 
@@ -67,7 +72,7 @@ No external mailbox, mobile device, malware scanner, stakeholder policy or produ
 
 Latest financial integrity evidence: full isolated PHPUnit run passed 181 tests (170 passed, 11 skipped; 1,269 assertions) after closed-period payment coverage. `npm run types:check` passed. `graphify update` rebuilt the local code graph with 4,911 nodes and 14,271 edges.
 
-Skipped-test reconciliation: all 11 skipped tests are email-verification lifecycle scenarios (rendering, registration, notification dispatch, valid/invalid verification links, and verified-user redirects). They remain environment-blocked because this isolated suite does not exercise an outbound mail transport; they are not counted as passed and require mail-provider/browser evidence in integration UAT.
+Skipped-test reconciliation: all 11 skipped tests are Fortify email-verification and registration lifecycle scenarios. They are conditional because those Fortify features are disabled in this application profile; the two notification cases additionally require an approved test mail transport. See `Skipped-Test-Assessment.md`. They are not counted as passed.
 
 ## Exact next task
 

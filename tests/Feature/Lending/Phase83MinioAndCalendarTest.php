@@ -6,7 +6,6 @@ use App\Domain\Documents\PrivateDocumentService;
 use App\Models\Client;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
-use App\Models\DocumentVersion;
 use App\Models\Industry;
 use App\Models\Lead;
 use App\Models\LoanApplication;

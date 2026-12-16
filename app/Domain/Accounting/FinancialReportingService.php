@@ -301,7 +301,7 @@ class FinancialReportingService
         $overdueOut = Money::fromDecimal((string) LoanInstallment::query()->where('status', 'overdue')->sum('total_due'))->centavos();
 
         $ratio = fn (int $num, int $den, int $scale = 2): ?string => $den === 0 ? null : number_format($num / $den, $scale, '.', '');
-        $pct = fn (int $num, int $den): ?string => $den === 0 ? null : number_format(($num / $den) * 100, 2, '.', '');
+        $pct = fn (int $num, int $den): ?string => $den <= 0 ? null : number_format(($num / $den) * 100, 2, '.', '');
 
         $asOfDate = Carbon::parse($asOf ?? today('Asia/Manila')->toDateString());
         $prior = $this->balanceSheet($asOfDate->copy()->subYear()->toDateString());
@@ -317,8 +317,8 @@ class FinancialReportingService
         return [
             'current_ratio' => $metric('Current Ratio', $ratio($currentAssets->centavos(), $currentLiabilities->centavos()), 'x', 'Current Assets / Current Liabilities', $currentLiabilities->isZero() ? 'Unavailable: current liabilities are zero.' : 'Calculated from accounts classified as current asset and current liability.'),
             'debt_to_equity' => $metric('Debt-to-Equity', $ratio($liabilities, $equity), 'x', 'Total Liabilities / Total Equity', $equity === 0 ? 'Unavailable: equity denominator is zero.' : 'Calculated from posted balance-sheet balances.'),
-            'return_on_assets' => $metric('Return on Assets (ROA)', $pct($netProfit, $averageAssets), '%', 'Net Income / Average Total Assets', $averageAssets === 0 ? 'Unavailable: average total assets denominator is zero.' : 'Average uses ending balance and the prior-year as-of balance.'),
-            'return_on_equity' => $metric('Return on Equity (ROE)', $pct($netProfit, $averageEquity), '%', 'Net Income / Average Equity', $averageEquity === 0 ? 'Unavailable: average equity denominator is zero.' : 'Average uses ending balance and the prior-year as-of balance.'),
+            'return_on_assets' => $metric('Return on Assets (ROA)', $pct($netProfit, $averageAssets), '%', 'Net Income / Average Total Assets', $averageAssets <= 0 ? 'Unavailable: average total assets denominator is non-positive.' : 'Average uses ending balance and the prior-year as-of balance.'),
+            'return_on_equity' => $metric('Return on Equity (ROE)', $pct($netProfit, $averageEquity), '%', 'Net Income / Average Equity', $averageEquity <= 0 ? 'Unavailable: average equity denominator is non-positive.' : 'Average uses ending balance and the prior-year as-of balance.'),
             'net_profit_margin' => $metric('Net Profit Margin', $pct($netProfit, $income), '%', 'Net Income / Revenue', $income === 0 ? 'Unavailable: revenue denominator is zero.' : 'Calculated from posted income and expense accounts.'),
             'operating_expense_ratio' => $metric('Operating Expense Ratio', $pct($expenses, $income), '%', 'Operating Expenses / Revenue', $income === 0 ? 'Unavailable: revenue denominator is zero.' : 'Calculated from posted operating expenses and revenue.'),
             'delinquency_ratio' => $metric('Delinquency / PAR Ratio', $pct($overdueOut, $loanOut), '%', 'Overdue Installments / Active Principal', $loanOut === 0 ? 'Unavailable: active principal denominator is zero.' : 'This is delinquency ratio; it is not labelled PAR30 without an approved PAR definition.'),

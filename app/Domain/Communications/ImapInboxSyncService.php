@@ -75,6 +75,7 @@ class ImapInboxSyncService
             $fromEmail = strtolower(trim((string) ($item['from_email'] ?? '')));
             if ($fromEmail === '' || ! filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
                 $unmatched++;
+
                 continue;
             }
 
@@ -85,12 +86,14 @@ class ImapInboxSyncService
 
             if (CommunicationMessage::query()->where('provider_event_id', $providerEventId)->exists()) {
                 $skipped++;
+
                 continue;
             }
 
             $conversation = $this->resolveConversationForEmail($fromEmail, $item['from_name'] ?? null, $actor);
             if (! $conversation) {
                 $unmatched++;
+
                 continue;
             }
 

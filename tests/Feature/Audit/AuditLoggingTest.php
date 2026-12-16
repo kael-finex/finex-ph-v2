@@ -3,7 +3,6 @@
 namespace Tests\Feature\Audit;
 
 use App\Domain\Audit\AuditLogger;
-use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LogicException;

@@ -5,7 +5,6 @@ namespace Tests\Feature\Organization;
 use App\Models\BoardMembership;
 use App\Models\Committee;
 use App\Models\Department;
-use App\Models\ReportingRelationship;
 use App\Models\User;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;

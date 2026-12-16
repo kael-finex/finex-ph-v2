@@ -4,8 +4,11 @@ namespace Tests\Feature\Auth;
 
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Models\Client;
+use App\Models\CreditApprovalMemo;
+use App\Models\InsuranceRecord;
 use App\Models\Lead;
 use App\Models\LoanApplication;
+use App\Models\LoanDocumentation;
 use App\Models\User;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\OfficialRolesSeeder;
@@ -181,7 +184,7 @@ class OfficialRolesSimplificationTest extends TestCase
         $service = app(PipelineTransitionService::class);
 
         // CEO approves For Approval -> Processing Contract (without needing extra committee record if CEO has approvals.decide? Wait: contracted checks CreditCommitteeReview/Memo)
-        \App\Models\CreditApprovalMemo::query()->create([
+        CreditApprovalMemo::query()->create([
             'loan_application_id' => $opp->id,
             'recommended_amount' => '250000.00',
             'proposed_exposure' => '250000.00',
@@ -198,14 +201,14 @@ class OfficialRolesSimplificationTest extends TestCase
         $service->transitionOpportunity($opp->fresh(), 'awaiting_insurance', $cad);
         $this->assertSame('awaiting_insurance', $opp->fresh()->opportunity_stage);
 
-        \App\Models\LoanDocumentation::query()->create([
+        LoanDocumentation::query()->create([
             'loan_application_id' => $opp->id,
             'client_approval_status' => 'client_approved',
             'signing_status' => 'signed',
             'updated_by' => $cad->id,
         ]);
 
-        \App\Models\InsuranceRecord::query()->create([
+        InsuranceRecord::query()->create([
             'loan_application_id' => $opp->id,
             'provider_or_broker' => 'Pioneer',
             'status' => 'policy_confirmed',

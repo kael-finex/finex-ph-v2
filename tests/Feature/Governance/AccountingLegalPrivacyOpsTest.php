@@ -5,7 +5,6 @@ namespace Tests\Feature\Governance;
 use App\Domain\Accounting\AccountingGovernanceService;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
-use App\Models\Department;
 use App\Models\LegalCase;
 use App\Models\PrivacyRequest;
 use App\Models\User;

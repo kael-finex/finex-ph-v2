@@ -12,6 +12,25 @@ import { PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatPhp } from '@/lib/format';
 
+type EditableInvoice = { id: number; invoice_number: string; invoice_date: string; due_date: string; total_amount: string | number; lines?: Array<{ description?: string; quantity?: string | number; unit_price?: string | number; tax_rate?: string | number }> };
+
+function InvoiceEditDialog({ invoice, onClose }: { invoice: EditableInvoice; onClose: () => void }) {
+    const line = invoice.lines?.[0];
+    const form = useForm({ invoice_date: String(invoice.invoice_date).slice(0, 10), due_date: String(invoice.due_date).slice(0, 10), description: line?.description ?? '', quantity: String(line?.quantity ?? '1'), unit_price: String(line?.unit_price ?? invoice.total_amount ?? ''), tax_rate: String(line?.tax_rate ?? '0') });
+
+    return <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent>
+            <DialogHeader><DialogTitle>Edit Draft Invoice {invoice.invoice_number}</DialogTitle></DialogHeader>
+            <form onSubmit={(event) => { event.preventDefault(); form.patch(`/accounting/invoices/${invoice.id}`, { onSuccess: onClose }); }} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Invoice Date</Label><Input type="date" value={form.data.invoice_date} onChange={(event) => form.setData('invoice_date', event.target.value)} required /></div><div><Label className="text-xs">Due Date</Label><Input type="date" value={form.data.due_date} onChange={(event) => form.setData('due_date', event.target.value)} required /></div></div>
+                <div><Label className="text-xs">Description</Label><Input value={form.data.description} onChange={(event) => form.setData('description', event.target.value)} required /></div>
+                <div className="grid grid-cols-3 gap-2"><Input type="number" step="0.01" value={form.data.quantity} onChange={(event) => form.setData('quantity', event.target.value)} required /><Input type="number" step="0.01" value={form.data.unit_price} onChange={(event) => form.setData('unit_price', event.target.value)} required /><Input type="number" step="0.01" value={form.data.tax_rate} onChange={(event) => form.setData('tax_rate', event.target.value)} /></div>
+                <Button type="submit" disabled={form.processing}>Save invoice</Button>
+            </form>
+        </DialogContent>
+    </Dialog>;
+}
+
 export default function ReceivablesPage({
     customers,
     invoices,
@@ -42,13 +61,7 @@ export default function ReceivablesPage({
         unit_price: '',
         tax_rate: '0',
     });
-    const editInvoiceForm = useForm({ invoice_date: '', due_date: '', description: '', quantity: '1', unit_price: '', tax_rate: '0' });
     const paymentForm = useForm({ direction: 'inflow', payment_category: 'customer_receipt', counterparty_name: '', payment_date: new Date().toISOString().slice(0, 10), payment_method: 'bank_transfer', bank_account_id: '', amount: '', allocatable_type: 'customer_invoice', allocatable_id: '', idempotency_key: `ar-${Date.now()}`, notes: '' });
-    const openInvoiceEditor = (invoice: any) => {
-        setEditingInvoice(invoice);
-        const line = invoice.lines?.[0];
-        editInvoiceForm.setData({ invoice_date: String(invoice.invoice_date).slice(0, 10), due_date: String(invoice.due_date).slice(0, 10), description: line?.description ?? '', quantity: String(line?.quantity ?? '1'), unit_price: String(line?.unit_price ?? invoice.total_amount ?? ''), tax_rate: String(line?.tax_rate ?? '0') });
-    };
 
     return (
         <PageContainer width="full" className="space-y-6 p-6">
@@ -127,17 +140,7 @@ export default function ReceivablesPage({
                 ] satisfies DataTableColumn<any>[]}
             />
 
-            <Dialog open={Boolean(editingInvoice)} onOpenChange={(open) => !open && setEditingInvoice(null)}>
-                <DialogContent>
-                    <DialogHeader><DialogTitle>Edit Draft Invoice {editingInvoice?.invoice_number}</DialogTitle></DialogHeader>
-                    <form onSubmit={(e) => { e.preventDefault(); editInvoiceForm.patch(`/accounting/invoices/${editingInvoice.id}`, { onSuccess: () => setEditingInvoice(null) }); }} className="space-y-3">
-                        <div className="grid grid-cols-2 gap-2"><div><Label className="text-xs">Invoice Date</Label><Input type="date" value={editInvoiceForm.data.invoice_date} onChange={(e) => editInvoiceForm.setData('invoice_date', e.target.value)} required /></div><div><Label className="text-xs">Due Date</Label><Input type="date" value={editInvoiceForm.data.due_date} onChange={(e) => editInvoiceForm.setData('due_date', e.target.value)} required /></div></div>
-                        <div><Label className="text-xs">Description</Label><Input value={editInvoiceForm.data.description} onChange={(e) => editInvoiceForm.setData('description', e.target.value)} required /></div>
-                        <div className="grid grid-cols-3 gap-2"><Input type="number" step="0.01" value={editInvoiceForm.data.quantity} onChange={(e) => editInvoiceForm.setData('quantity', e.target.value)} required /><Input type="number" step="0.01" value={editInvoiceForm.data.unit_price} onChange={(e) => editInvoiceForm.setData('unit_price', e.target.value)} required /><Input type="number" step="0.01" value={editInvoiceForm.data.tax_rate} onChange={(e) => editInvoiceForm.setData('tax_rate', e.target.value)} /></div>
-                        <Button type="submit" disabled={editInvoiceForm.processing}>Save invoice</Button>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            {editingInvoice && <InvoiceEditDialog key={editingInvoice.id} invoice={editingInvoice} onClose={() => setEditingInvoice(null)} />}
 
             <DataTable
                 title="Customer Invoices"
@@ -156,7 +159,7 @@ export default function ReceivablesPage({
                         key: 'actions',
                         header: 'Actions',
                         align: 'right',
-                        render: (i: any) => <div className="flex justify-end gap-2">{i.status === 'draft' && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => openInvoiceEditor(i)}>Edit</Button>}{i.status === 'draft' && can('accounting.transactions.approve') && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/invoices/${i.id}/approve`)}>Approve</Button>}{!['void', 'paid'].includes(i.status) && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => { const amount = window.prompt('Credit note amount', String(i.balance_due)); const reason = amount && window.prompt('Reason'); if (amount && reason) router.post(`/accounting/invoices/${i.id}/credit-note`, { note_date: new Date().toISOString().slice(0, 10), amount, reason }); }}>Credit note</Button>}{!['void', 'paid'].includes(i.status) && can('accounting.transactions.approve') && <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Cancellation reason'); if (reason) router.post(`/accounting/invoices/${i.id}/cancel`, { reason }); }}>Cancel</Button>}</div>,
+                        render: (i: any) => <div className="flex justify-end gap-2">{i.status === 'draft' && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => setEditingInvoice(i)}>Edit</Button>}{i.status === 'draft' && can('accounting.transactions.approve') && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/invoices/${i.id}/approve`)}>Approve</Button>}{!['void', 'paid'].includes(i.status) && can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => { const amount = window.prompt('Credit note amount', String(i.balance_due)); const reason = amount && window.prompt('Reason'); if (amount && reason) router.post(`/accounting/invoices/${i.id}/credit-note`, { note_date: new Date().toISOString().slice(0, 10), amount, reason }); }}>Credit note</Button>}{!['void', 'paid'].includes(i.status) && can('accounting.transactions.approve') && <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Cancellation reason'); if (reason) router.post(`/accounting/invoices/${i.id}/cancel`, { reason }); }}>Cancel</Button>}</div>,
                     },
                 ] satisfies DataTableColumn<any>[]}
                 printable

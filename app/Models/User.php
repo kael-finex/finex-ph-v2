@@ -11,11 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Permission\Contracts\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable([
@@ -56,7 +58,7 @@ class User extends Authenticatable implements PasskeyUser
     /**
      * Active (non-archived) Spatie roles assigned to this user.
      */
-    public function activeRoles(): \Illuminate\Support\Collection
+    public function activeRoles(): Collection
     {
         return $this->roles->filter(
             fn ($role) => (bool) ($role->is_active ?? true) && $role->archived_at === null
@@ -78,7 +80,7 @@ class User extends Authenticatable implements PasskeyUser
             }
         }
 
-        if ($roles instanceof \Spatie\Permission\Contracts\Role) {
+        if ($roles instanceof Role) {
             return (bool) ($roles->is_active ?? true)
                 && $roles->archived_at === null
                 && in_array($roles->name, $activeNames, true);
@@ -119,12 +121,12 @@ class User extends Authenticatable implements PasskeyUser
         return true;
     }
 
-    public function getRoleNames(): \Illuminate\Support\Collection
+    public function getRoleNames(): Collection
     {
         return $this->activeRoles()->pluck('name');
     }
 
-    public function getPermissionsViaRoles(): \Illuminate\Support\Collection
+    public function getPermissionsViaRoles(): Collection
     {
         return $this->loadMissing('roles', 'roles.permissions')
             ->activeRoles()

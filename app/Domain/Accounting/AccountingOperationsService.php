@@ -5,6 +5,7 @@ namespace App\Domain\Accounting;
 use App\Domain\Audit\AuditLogger;
 use App\Models\Accounting\AccountingPayment;
 use App\Models\Accounting\AccountingPeriod;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\BankAccount;
 use App\Models\Accounting\BankTransaction;
 use App\Models\Accounting\CashAccount;
@@ -15,7 +16,6 @@ use App\Models\Accounting\DebitNote;
 use App\Models\Accounting\DepreciationSchedule;
 use App\Models\Accounting\FixedAsset;
 use App\Models\Accounting\InternalTransfer;
-use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\PaymentAllocation;
 use App\Models\Accounting\SupplierBill;
 use App\Models\Accounting\SupplierBillLine;
@@ -168,6 +168,9 @@ class AccountingOperationsService
 
         return DB::transaction(function () use ($invoice, $data, $actor): CustomerInvoice {
             $locked = CustomerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->with('lines')->firstOrFail();
+            if (! in_array($locked->status, ['approved', 'for_payment', 'partially_paid'], true)) {
+                throw new InvalidArgumentException('Credit notes require an approved or payable invoice.');
+            }
             $line = $locked->lines->first();
             if (! $line) {
                 throw new InvalidArgumentException('Invoice has no editable line item.');
@@ -220,7 +223,7 @@ class AccountingOperationsService
             }
             $lineAccount = $locked->lines->first()?->chart_of_account_id;
             $ar = ChartOfAccount::query()->where('account_code', '1130')->firstOrFail();
-            $je = $this->engine->createJournalEntry(['entry_date' => $data['note_date'], 'journal_type' => 'sales', 'reference_number' => 'CN-'.$locked->invoice_number, 'source_module' => 'receivables', 'source_type' => CreditNote::class, 'description' => 'Credit note for '.$locked->invoice_number, 'idempotency_key' => 'credit-note-'.$locked->id.'-'.sha1($amount->toDecimal().$data['reason'])], [['chart_of_account_id' => $lineAccount, 'debit_amount' => $amount->toDecimal(), 'credit_amount' => 0], ['chart_of_account_id' => $ar->id, 'debit_amount' => 0, 'credit_amount' => $amount->toDecimal()]], $actor);
+            $je = $this->engine->createJournalEntry(['entry_date' => $data['note_date'], 'journal_type' => 'sales', 'reference_number' => 'CN-'.$locked->invoice_number, 'source_module' => 'receivables', 'source_type' => CreditNote::class, 'description' => 'Credit note for '.$locked->invoice_number, 'idempotency_key' => 'credit-note-'.$locked->id.'-'.($data['idempotency_key'] ?? (string) Str::uuid())], [['chart_of_account_id' => $lineAccount, 'debit_amount' => $amount->toDecimal(), 'credit_amount' => 0], ['chart_of_account_id' => $ar->id, 'debit_amount' => 0, 'credit_amount' => $amount->toDecimal()]], $actor);
             $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
             $note = CreditNote::query()->create(['credit_note_number' => 'CN-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)), 'customer_invoice_id' => $locked->id, 'accounting_customer_id' => $locked->accounting_customer_id, 'note_date' => $data['note_date'], 'amount' => $amount->toDecimal(), 'reason' => $data['reason'], 'status' => 'posted', 'journal_entry_id' => $je->id, 'created_by' => $actor->id]);
             $locked->update(['balance_due' => $balance->subtract($amount)->toDecimal(), 'status' => $balance->centavos() === $amount->centavos() ? 'paid' : 'partially_paid']);
@@ -337,9 +340,17 @@ class AccountingOperationsService
                 foreach ($locked->lines as $line) {
                     $jeLines[] = [
                         'chart_of_account_id' => $line->chart_of_account_id,
-                        'debit_amount' => $line->line_total,
+                        'debit_amount' => Money::fromDecimal((string) $line->line_total)->subtract(Money::fromDecimal((string) $line->tax_amount))->toDecimal(),
                         'memo' => $line->description,
                     ];
+                }
+                if ((float) $locked->tax_amount > 0) {
+                    $vat = ChartOfAccount::query()->where('account_code', '1210')->firstOrFail();
+                    $jeLines[] = ['chart_of_account_id' => $vat->id, 'debit_amount' => $locked->tax_amount, 'memo' => 'Input VAT'];
+                }
+                if ((float) $locked->withholding_tax_amount > 0) {
+                    $ewt = ChartOfAccount::query()->where('account_code', '2120')->firstOrFail();
+                    $jeLines[] = ['chart_of_account_id' => $ewt->id, 'credit_amount' => $locked->withholding_tax_amount, 'memo' => 'Withholding tax payable'];
                 }
                 $jeLines[] = [
                     'chart_of_account_id' => $apAccount->id,
@@ -456,6 +467,7 @@ class AccountingOperationsService
                     || (int) ($allocation?->allocatable_id ?? 0) !== (int) ($data['allocatable_id'] ?? 0)) {
                     throw new InvalidArgumentException('Idempotency key was already used for a different payment.');
                 }
+
                 return $existing;
             }
         }

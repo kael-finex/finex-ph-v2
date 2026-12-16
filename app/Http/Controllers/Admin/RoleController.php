@@ -36,6 +36,7 @@ class RoleController extends Controller
         'extensions.decide',
         'gl.post',
     ];
+
     public function index(): Response
     {
         Gate::authorize('viewAny', Role::class);

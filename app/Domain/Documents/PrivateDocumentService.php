@@ -156,9 +156,13 @@ class PrivateDocumentService
     }
 
     public const SCAN_CLEAN = 'clean';
+
     public const SCAN_PENDING = 'pending';
+
     public const SCAN_QUARANTINED = 'quarantined';
+
     public const SCAN_FAILED = 'scan_failed';
+
     public const SCAN_UNAVAILABLE = 'scanner_unavailable';
 
     public function assertScanAllowsOperation(DocumentVersion $version, string $operation): void

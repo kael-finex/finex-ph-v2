@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Domain\Documents\PrivateDocumentService;
-use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\Lead;
 use App\Models\User;

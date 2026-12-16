@@ -5,12 +5,10 @@ namespace Tests\Feature;
 use App\Models\Client;
 use App\Models\CommunicationMessage;
 use App\Models\Conversation;
-use App\Models\DevicePairingRequest;
 use App\Models\MobileDevice;
 use App\Models\User;
 use Database\Seeders\OfficialRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class Contact360ConversationsAndMobileGatewayTest extends TestCase
