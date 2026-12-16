@@ -38,7 +38,7 @@ class LoanApplicationController extends Controller
                 'assignedCad:id,name',
                 'assignedDepartment:id,code,name',
                 'workflowInstance.currentPhase',
-                'workflowInstance.currentStep.outgoingTransitions',
+                'workflowInstance.currentStep.outgoingTransitions.toStep.phase',
                 'workflowInstance.slaInstances',
             ])
             ->when($search !== '', fn ($q) => $q->where(function ($sub) use ($search) {

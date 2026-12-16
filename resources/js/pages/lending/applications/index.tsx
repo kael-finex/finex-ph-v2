@@ -1,5 +1,7 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { AlertCircle, Plus, X } from 'lucide-react';
 import { useState } from 'react';
+import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,14 +12,14 @@ import { ViewSwitcher } from '@/components/view-switcher';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatPhp } from '@/lib/format';
 
-const PHASE_COLUMNS = [
-    { code: 'PHASE-A', title: 'A — Intake' },
-    { code: 'PHASE-B', title: 'B — Verification & Data Pull' },
-    { code: 'PHASE-C', title: 'C — Financial & Compliance' },
-    { code: 'PHASE-D', title: 'D — Decision & Insurance' },
-    { code: 'PHASE-E', title: 'E — Documentation & Signing' },
-    { code: 'PHASE-F', title: 'F — Book & Release' },
-    { code: 'PHASE-G', title: 'G — Closeout' },
+const PHASE_COLUMNS: KanbanColumnDef[] = [
+    { id: 'PHASE-A', title: 'A — Intake' },
+    { id: 'PHASE-B', title: 'B — Verification & Data Pull' },
+    { id: 'PHASE-C', title: 'C — Financial & Compliance' },
+    { id: 'PHASE-D', title: 'D — Decision & Insurance' },
+    { id: 'PHASE-E', title: 'E — Documentation & Signing' },
+    { id: 'PHASE-F', title: 'F — Book & Release' },
+    { id: 'PHASE-G', title: 'G — Closeout' },
 ];
 
 export default function LoanApplicationsIndex({
@@ -27,8 +29,16 @@ export default function LoanApplicationsIndex({
     filters,
 }: any) {
     const { can } = usePermissions();
+    const pageProps = usePage<{ flash?: { error?: string; status?: string } }>().props;
     const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
     const [search, setSearch] = useState(filters.search ?? '');
+    const [showCreateForm, setShowCreateForm] = useState(false);
+    const [transitionError, setTransitionError] = useState<string | null>(null);
+    const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+
+    const activeError =
+        transitionError ??
+        (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
 
     const form = useForm({
         primary_client_id: clients[0]?.id ? String(clients[0].id) : '',
@@ -43,25 +53,127 @@ export default function LoanApplicationsIndex({
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         form.post('/lending/applications', {
-            onSuccess: () => form.reset('requested_amount', 'loan_purpose'),
+            onSuccess: () => {
+                form.reset('requested_amount', 'loan_purpose');
+                setShowCreateForm(false);
+            },
         });
     };
 
-    const cards = applications?.data ?? [];
+    const rawApplications: any[] = applications?.data ?? [];
+
+    const kanbanCards: KanbanCardItem[] = rawApplications.map((app: any) => {
+        const currentStepTitle = app.workflow_instance?.current_step?.title;
+        const stepLabel = currentStepTitle ? `${app.current_step_code} · ${currentStepTitle}` : app.current_step_code;
+        return {
+            id: app.id,
+            uuid: app.uuid ?? String(app.id),
+            reference_no: app.application_no,
+            title: app.primary_client?.display_name ?? app.loan_product_name ?? app.application_no,
+            column_id: app.current_phase_code,
+            priority: app.priority ?? 'normal',
+            status: app.status ?? 'draft',
+            version_lock: app.version_lock ?? 1,
+            assigned_user: app.assigned_cad?.name ?? app.assigned_cro?.name ?? 'Unassigned',
+            department: app.assigned_department?.name ?? null,
+            stage_meta: [formatPhp(app.requested_amount), stepLabel].filter(Boolean),
+            href: `/lending/applications/${app.id}`,
+        };
+    });
+
+    const handleCardMove = (card: KanbanCardItem, targetColumnId: string) => {
+        setTransitionError(null);
+        const app = rawApplications.find((item) => item.id === card.id);
+        if (!app) {
+            return;
+        }
+
+        const outgoingTransitions: any[] = app.workflow_instance?.current_step?.outgoing_transitions ?? [];
+        const matchingTransition = outgoingTransitions.find(
+            (t: any) => t.to_step?.phase?.code === targetColumnId,
+        );
+
+        if (!matchingTransition) {
+            const targetPhase = PHASE_COLUMNS.find((c) => c.id === targetColumnId)?.title ?? targetColumnId;
+            const currentStepTitle = app.workflow_instance?.current_step?.title;
+            const stepDesc = currentStepTitle ? `${app.current_step_code} (${currentStepTitle})` : app.current_step_code;
+            setTransitionError(
+                `Cannot move ${app.application_no} directly to ${targetPhase}: current step is ${stepDesc}. Open the application to advance through the required steps and approval gates.`,
+            );
+            return;
+        }
+
+        router.post(
+            `/lending/applications/${app.id}/transition`,
+            {
+                transition_id: matchingTransition.id,
+                version_lock: app.version_lock,
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    const msg = Object.values(errors).flat().join(' ') || 'Unable to transition application phase.';
+                    setTransitionError(msg);
+                },
+            },
+        );
+    };
 
     return (
-        <PageContainer width="full" className="space-y-5 p-6">
+        <PageContainer
+            width="full"
+            className={`flex flex-col space-y-4 px-6 pt-5 ${
+                viewMode === 'kanban' ? 'pb-2 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden' : 'pb-6'
+            }`}
+        >
             <Head title="Loan Applications" />
+
+            {activeError && (
+                <div
+                    role="alert"
+                    data-testid="kanban-transition-error"
+                    className="flex shrink-0 items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+                >
+                    <span className="flex items-center gap-2 font-medium">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {activeError}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setTransitionError(null);
+                            setDismissedFlash(pageProps.flash?.error ?? null);
+                        }}
+                        aria-label="Dismiss error"
+                        className="rounded p-0.5 hover:bg-destructive/20"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
 
             <PageHeader
                 title="Credit Assessment Kanban & Applications"
                 description="7-phase BP-001 pipeline (Phases A–G) with 34-step progress tracking."
                 actions={
-                    <ViewSwitcher
-                        activeView={viewMode}
-                        availableViews={['kanban', 'list']}
-                        onChange={(v) => setViewMode(v === 'list' ? 'list' : 'kanban')}
-                    />
+                    <div className="flex items-center gap-2">
+                        {can('loan-applications.create') && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={showCreateForm ? 'secondary' : 'default'}
+                                onClick={() => setShowCreateForm((prev) => !prev)}
+                            >
+                                <Plus className="mr-1.5 h-4 w-4" />
+                                New Application
+                            </Button>
+                        )}
+                        <ViewSwitcher
+                            activeView={viewMode}
+                            availableViews={['kanban', 'list']}
+                            onChange={(v) => setViewMode(v === 'list' ? 'list' : 'kanban')}
+                        />
+                    </div>
                 }
             />
 
@@ -91,8 +203,8 @@ export default function LoanApplicationsIndex({
                 </Button>
             </div>
 
-            {can('loan-applications.create') && (
-                <Card>
+            {can('loan-applications.create') && showCreateForm && (
+                <Card className="shrink-0">
                     <CardHeader>
                         <CardTitle className="text-base">New Loan Application</CardTitle>
                     </CardHeader>
@@ -152,59 +264,17 @@ export default function LoanApplicationsIndex({
             )}
 
             {viewMode === 'kanban' ? (
-                <div className="flex gap-4 overflow-x-auto pb-4">
-                    {PHASE_COLUMNS.map((col) => {
-                        const colCards = cards.filter((c: any) => c.current_phase_code === col.code);
-                        return (
-                            <div
-                                key={col.code}
-                                className="flex w-72 shrink-0 flex-col rounded-xl border border-border bg-muted/30 p-3"
-                            >
-                                <div className="mb-3 flex items-center justify-between">
-                                    <span className="text-xs font-semibold uppercase tracking-wide text-foreground">
-                                        {col.title}
-                                    </span>
-                                    <Badge variant="secondary" className="tabular-nums">{colCards.length}</Badge>
-                                </div>
-                                <div className="flex flex-col gap-2.5">
-                                    {colCards.length === 0 ? (
-                                        <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                                            No applications
-                                        </div>
-                                    ) : (
-                                        colCards.map((app: any) => (
-                                            <Link
-                                                key={app.id}
-                                                href={`/lending/applications/${app.id}`}
-                                                className="block rounded-lg border border-border bg-card p-3 transition hover:border-primary/60"
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-xs font-semibold text-primary">{app.application_no}</span>
-                                                    <Badge variant="outline" className="text-[10px]">{app.status}</Badge>
-                                                </div>
-                                                <div className="mt-1 truncate text-sm font-medium text-foreground">
-                                                    {app.primary_client?.display_name}
-                                                </div>
-                                                <div className="mt-1 text-xs font-semibold tabular-nums text-foreground">
-                                                    {formatPhp(app.requested_amount)}
-                                                </div>
-                                                <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-                                                    <span>{app.current_step_code}</span>
-                                                    <span>{app.assigned_cad?.name ?? app.assigned_cro?.name ?? 'Unassigned'}</span>
-                                                </div>
-                                            </Link>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                <KanbanBoard
+                    columns={PHASE_COLUMNS}
+                    cards={kanbanCards}
+                    onCardMove={handleCardMove}
+                    fullHeight
+                />
             ) : (
                 <Card>
                     <CardContent className="pt-6">
                         <div className="divide-y divide-border">
-                            {cards.map((app: any) => (
+                            {rawApplications.map((app: any) => (
                                 <div key={app.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                                     <div>
                                         <Link href={`/lending/applications/${app.id}`} className="font-semibold text-primary hover:underline">
