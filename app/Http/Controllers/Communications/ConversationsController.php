@@ -195,7 +195,9 @@ class ConversationsController extends Controller
                         'transport' => 'smtp',
                         'host' => $meta['smtp_host'] ?? '',
                         'port' => (int) ($meta['smtp_port'] ?? 587),
-                        'encryption' => $meta['smtp_encryption'] ?? 'tls',
+                        'scheme' => ($meta['smtp_encryption'] ?? 'tls') === 'ssl' ? 'smtps' : 'smtp',
+                        'require_tls' => true,
+                        'timeout' => 5,
                         'username' => $enc['smtp_username'] ?? '',
                         'password' => $enc['smtp_password'] ?? '',
                     ]);
@@ -209,6 +211,11 @@ class ConversationsController extends Controller
                     $status = 'failed';
                     $failureReason = mb_substr($e->getMessage(), 0, 450);
                 }
+            } else {
+                $status = 'failed';
+                $failureReason = ! $emailSetting?->is_enabled
+                    ? 'Email integration is disabled or not configured.'
+                    : 'The contact has no email address.';
             }
         }
 
@@ -364,16 +371,19 @@ class ConversationsController extends Controller
 
         if ($user->hasRole('Credit Investigator')) {
             $appIds = LoanApplication::query()->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id))->pluck('id');
+
             return $query->whereIn('loan_application_id', $appIds);
         }
 
         if ($user->hasRole('Human Resources')) {
             $appIds = LoanApplication::query()->where('opportunity_stage', 'awaiting_insurance')->pluck('id');
+
             return $query->whereIn('loan_application_id', $appIds);
         }
 
         if ($user->hasRole('User')) {
             $leadIds = Lead::query()->where('assigned_cro_id', $user->id)->pluck('id');
+
             return $query->whereIn('lead_id', $leadIds);
         }
 

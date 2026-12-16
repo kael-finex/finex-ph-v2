@@ -17,5 +17,6 @@ version: 1.0
 | Regulatory Reporting (AMLA, CIC, DST) | `BP-001 STEP-0033`–`0034` | PENDING VERIFICATION | `Q-0054`–`Q-0057` |
 
 ## Related
+- [[Email Integration Configuration]] — implemented SMTP/IMAP configuration, encrypted credential retention, read-only connection tests, and explicit OAuth/synchronization limitations.
 - [[Open Questions Register]]
 - [[Regulatory Requirements Register]]

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Communications\EmailConnectionTester;
 use App\Http\Controllers\Controller;
 use App\Models\CommunicationMessage;
 use App\Models\CommunicationTemplate;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,6 +46,9 @@ class IntegrationsAdminController extends Controller
             'last_error' => $s->last_error,
         ]);
 
+        $emailSetting = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
+        $emailCredentials = $emailSetting?->encrypted_config ?? [];
+
         $queuedSmsCount = CommunicationMessage::query()->where('channel', 'sms')->where('status', 'queued')->count();
         $failedSmsCount = CommunicationMessage::query()->where('channel', 'sms')->where('status', 'failed')->count();
         $pendingCommands = MobileDeviceCommand::query()->whereIn('status', ['queued', 'dispatched'])->count();
@@ -60,6 +65,14 @@ class IntegrationsAdminController extends Controller
             'devices' => $devices,
             'activePairingRequests' => $pairingRequests,
             'providers' => $providers,
+            'emailAccount' => [
+                'smtp_username' => $emailCredentials['smtp_username'] ?? '',
+                'imap_username' => $emailCredentials['imap_username'] ?? '',
+                'smtp_password_saved' => ! empty($emailCredentials['smtp_password']),
+                'imap_password_saved' => ! empty($emailCredentials['imap_password']),
+            ],
+            'emailNotice' => session('email_notice'),
+            'emailTestResult' => session('email_test_result'),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'templates' => CommunicationTemplate::query()->orderBy('name')->get(),
             'overview' => [
@@ -155,39 +168,63 @@ class IntegrationsAdminController extends Controller
 
         $validated = $request->validate([
             'account_name' => ['nullable', 'string', 'max:120'],
-            'smtp_host' => ['required', 'string', 'max:255'],
+            'smtp_host' => ['required', 'string', 'max:255', 'regex:/\A[a-zA-Z0-9.\-:]+\z/'],
             'smtp_port' => ['required', 'integer', 'min:1', 'max:65535'],
-            'smtp_encryption' => ['nullable', 'in:tls,ssl,none'],
-            'smtp_username' => ['required', 'string', 'max:255'],
-            'smtp_password' => ['nullable', 'string', 'max:255'],
+            'smtp_encryption' => ['nullable', 'in:tls,ssl'],
+            'smtp_username' => ['nullable', 'string', 'max:255', 'not_regex:/[\r\n\x00]/'],
+            'smtp_password' => ['nullable', 'string', 'max:255', 'not_regex:/[\r\n\x00]/'],
             'from_address' => ['required', 'email', 'max:255'],
-            'imap_host' => ['nullable', 'string', 'max:255'],
+            'imap_host' => ['nullable', 'string', 'max:255', 'regex:/\A[a-zA-Z0-9.\-:]+\z/'],
             'imap_port' => ['nullable', 'integer', 'min:1', 'max:65535'],
-            'imap_encryption' => ['nullable', 'in:ssl,tls,none'],
-            'imap_username' => ['nullable', 'string', 'max:255'],
-            'imap_password' => ['nullable', 'string', 'max:255'],
+            'imap_encryption' => ['nullable', 'in:ssl,tls'],
+            'imap_username' => ['nullable', 'string', 'max:255', 'not_regex:/[\r\n\x00]/'],
+            'imap_password' => ['nullable', 'string', 'max:255', 'not_regex:/[\r\n\x00]/'],
+            'imap_folder' => ['nullable', 'string', 'max:255', 'not_regex:/[\r\n\x00]/'],
             'is_enabled' => ['boolean'],
         ]);
 
         $existing = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
         $secretConfig = $existing?->encrypted_config ?? [];
-        if (! empty($validated['smtp_password'])) {
-            $secretConfig['smtp_password'] = $validated['smtp_password'];
+        foreach (['smtp_username', 'smtp_password', 'imap_username', 'imap_password'] as $key) {
+            if (isset($validated[$key]) && $validated[$key] !== '') {
+                $secretConfig[$key] = $validated[$key];
+            }
         }
-        $secretConfig['smtp_username'] = $validated['smtp_username'];
-        if (! empty($validated['imap_password'])) {
-            $secretConfig['imap_password'] = $validated['imap_password'];
+        if (empty($secretConfig['smtp_username'])) {
+            throw ValidationException::withMessages(['smtp_username' => 'Enter the SMTP username for this account.']);
         }
-        if (! empty($validated['imap_username'])) {
-            $secretConfig['imap_username'] = $validated['imap_username'];
+        foreach (['smtp', 'imap'] as $protocol) {
+            $old = $existing?->encrypted_config ?? [];
+            $changedServer = ! empty($validated[$protocol.'_host']) && ($existing?->public_metadata[$protocol.'_host'] ?? '') !== $validated[$protocol.'_host'];
+            $changedUsername = ($old[$protocol.'_username'] ?? '') !== ($secretConfig[$protocol.'_username'] ?? '');
+            if (! empty($old[$protocol.'_password']) && ($changedServer || $changedUsername) && empty($validated[$protocol.'_password'])) {
+                throw ValidationException::withMessages([$protocol.'_password' => 'Enter the password again when changing the server or username.']);
+            }
+        }
+        $enabled = (bool) ($validated['is_enabled'] ?? $existing?->is_enabled ?? false);
+        if ($enabled) {
+            $errors = [];
+            if (empty($secretConfig['smtp_password'])) {
+                $errors['smtp_password'] = 'Save an SMTP password before enabling email.';
+            }
+            if (! empty($validated['imap_host'])) {
+                foreach (['imap_username', 'imap_password'] as $key) {
+                    if (empty($secretConfig[$key])) {
+                        $errors[$key] = 'Enter the IMAP '.($key === 'imap_username' ? 'username' : 'password').' or leave email disabled while configuring it.';
+                    }
+                }
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
         }
 
         IntegrationSetting::query()->updateOrCreate(
             ['provider_key' => 'email_smtp_imap'],
             [
                 'display_name' => 'Company Email (SMTP / IMAP)',
-                'is_enabled' => (bool) ($validated['is_enabled'] ?? false),
-                'health_status' => ! empty($validated['is_enabled']) ? 'configured' : 'not_configured',
+                'is_enabled' => $enabled,
+                'health_status' => $enabled ? 'configured' : 'not_configured',
                 'encrypted_config' => $secretConfig,
                 'public_metadata' => [
                     'account_name' => $validated['account_name'] ?? 'FINEX Mail',
@@ -198,6 +235,7 @@ class IntegrationsAdminController extends Controller
                     'imap_host' => $validated['imap_host'] ?? null,
                     'imap_port' => $validated['imap_port'] ?? 993,
                     'imap_encryption' => $validated['imap_encryption'] ?? 'ssl',
+                    'imap_folder' => $validated['imap_folder'] ?? 'INBOX',
                 ],
                 'updated_by' => $user->id,
             ],
@@ -205,33 +243,32 @@ class IntegrationsAdminController extends Controller
 
         $auditLogger->log('integration.email_updated', IntegrationSetting::class, 0, null, ['smtp_host' => $validated['smtp_host']], $user);
 
-        return back()->with('status', 'Encrypted email integration settings saved.');
+        return back()->with('email_notice', 'Email settings saved. Passwords remain encrypted; blank password fields keep the saved values.');
     }
 
-    public function testEmailConnection(Request $request, string $protocol): RedirectResponse
+    public function testEmailConnection(Request $request, string $protocol, EmailConnectionTester $tester): RedirectResponse
     {
         $user = $request->user();
         abort_unless($user && $user->hasRole('Developer') && $user->can('settings.manage'), 403);
 
         $setting = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
-        $meta = $setting?->public_metadata ?? [];
-        $host = $protocol === 'imap' ? ($meta['imap_host'] ?? '') : ($meta['smtp_host'] ?? '');
-        $port = (int) ($protocol === 'imap' ? ($meta['imap_port'] ?? 993) : ($meta['smtp_port'] ?? 587));
-
-        if (empty($host)) {
-            return back()->withErrors(['email_test' => strtoupper($protocol).' host is not configured.']);
+        $result = $setting
+            ? $tester->test($setting, $protocol)
+            : ['success' => false, 'message' => 'Save the email settings before testing.'];
+        if ($setting) {
+            $metadata = $setting->public_metadata ?? [];
+            $metadata['connection_checks'][$protocol] = [
+                ...$result,
+                'checked_at' => now()->toIso8601String(),
+            ];
+            $setting->update([
+                'public_metadata' => $metadata,
+                'last_error' => $result['success'] ? null : $result['message'],
+                // A single connection test is not mailbox sync or overall integration health.
+                'health_status' => $setting->is_enabled ? 'configured' : 'not_configured',
+            ]);
         }
 
-        $errno = 0;
-        $errstr = '';
-        $sock = @stream_socket_client("tcp://{$host}:{$port}", $errno, $errstr, 5);
-        if (! $sock) {
-            $setting?->update(['health_status' => 'error', 'last_error' => "{$protocol}: {$errstr}"]);
-            return back()->withErrors(['email_test' => strtoupper($protocol)." connection failed: {$errstr}"]);
-        }
-        fclose($sock);
-        $setting?->update(['health_status' => 'healthy', 'last_synced_at' => now(), 'last_error' => null]);
-
-        return back()->with('status', strtoupper($protocol)." endpoint {$host}:{$port} reachable.");
+        return back()->with('email_test_result', [...$result, 'protocol' => $protocol]);
     }
 }

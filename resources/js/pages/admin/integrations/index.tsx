@@ -1,6 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Activity, KeyRound, Mail, PhoneCall, QrCode, ShieldAlert, Smartphone, Wrench } from 'lucide-react';
 import { useState } from 'react';
+import { EmailSettingsForm, type EmailAccount, type EmailTestResult } from '@/components/integrations/email-settings-form';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,9 @@ export default function IntegrationsAdminPage({
     templates = [],
     overview,
     pairingPayload = null,
+    emailAccount = {},
+    emailNotice = null,
+    emailTestResult = null,
 }: {
     devices: Array<any>;
     activePairingRequests: Array<any>;
@@ -31,6 +35,9 @@ export default function IntegrationsAdminPage({
     departments: Array<{ id: number; name: string }>;
     templates: Array<any>;
     overview: Record<string, any>;
+    emailAccount?: EmailAccount;
+    emailNotice?: string | null;
+    emailTestResult?: EmailTestResult | null;
     pairingPayload?: { server_url: string; pairing_code: string; device_name: string; company_number: string; expires_at: string } | null;
 }) {
     const [activeTab, setActiveTab] = useState<'overview' | 'mobile' | 'email' | 'telephony' | 'other'>('overview');
@@ -42,21 +49,7 @@ export default function IntegrationsAdminPage({
     });
 
     const emailProvider = providers.find((p) => p.provider_key === 'email_smtp_imap');
-    const emailForm = useForm({
-        account_name: emailProvider?.public_metadata?.account_name ?? 'FINEX Mail',
-        smtp_host: emailProvider?.public_metadata?.smtp_host ?? '',
-        smtp_port: String(emailProvider?.public_metadata?.smtp_port ?? '587'),
-        smtp_encryption: emailProvider?.public_metadata?.smtp_encryption ?? 'tls',
-        smtp_username: '',
-        smtp_password: '',
-        from_address: emailProvider?.public_metadata?.from_address ?? '',
-        imap_host: emailProvider?.public_metadata?.imap_host ?? '',
-        imap_port: String(emailProvider?.public_metadata?.imap_port ?? '993'),
-        imap_encryption: emailProvider?.public_metadata?.imap_encryption ?? 'ssl',
-        imap_username: '',
-        imap_password: '',
-        is_enabled: Boolean(emailProvider?.is_enabled),
-    });
+
 
     return (
         <PageContainer width="full" className="space-y-4 p-4 sm:p-6">
@@ -214,47 +207,7 @@ export default function IntegrationsAdminPage({
             )}
 
             {activeTab === 'email' && (
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        emailForm.post('/admin/integrations/email');
-                    }}
-                    className="max-w-xl space-y-3 rounded-xl border border-border bg-card p-4"
-                >
-                    <h2 className="text-sm font-semibold">Company Email (SMTP / IMAP)</h2>
-                    <p className="text-xs text-muted-foreground">Credentials are encrypted at rest and never exposed in frontend props.</p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div className="space-y-1">
-                            <Label>SMTP Host</Label>
-                            <Input value={emailForm.data.smtp_host} onChange={(e) => emailForm.setData('smtp_host', e.target.value)} required />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>SMTP Port</Label>
-                            <Input type="number" value={emailForm.data.smtp_port} onChange={(e) => emailForm.setData('smtp_port', e.target.value)} required />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>SMTP Username</Label>
-                            <Input value={emailForm.data.smtp_username} onChange={(e) => emailForm.setData('smtp_username', e.target.value)} required />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>SMTP Password</Label>
-                            <Input type="password" value={emailForm.data.smtp_password} onChange={(e) => emailForm.setData('smtp_password', e.target.value)} placeholder="Leave blank to keep existing" />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>From Address</Label>
-                            <Input type="email" value={emailForm.data.from_address} onChange={(e) => emailForm.setData('from_address', e.target.value)} required />
-                        </div>
-                        <div className="space-y-1">
-                            <Label>IMAP Host (Optional)</Label>
-                            <Input value={emailForm.data.imap_host} onChange={(e) => emailForm.setData('imap_host', e.target.value)} />
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        <Button type="submit" size="sm" disabled={emailForm.processing}>Save Encrypted Email Settings</Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => router.post('/admin/integrations/email/test/smtp')}>Test SMTP</Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => router.post('/admin/integrations/email/test/imap')}>Test IMAP</Button>
-                    </div>
-                </form>
+                <EmailSettingsForm provider={emailProvider} account={emailAccount} notice={emailNotice} testResult={emailTestResult} />
             )}
 
             {activeTab === 'telephony' && (
