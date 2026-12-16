@@ -248,6 +248,44 @@ class LendingWorkspaceController extends Controller
         ]);
     }
 
+    public function investigations(Request $request): Response
+    {
+        abort_unless($request->user()?->can('credit-investigations.view'), 403);
+
+        $search = trim((string) $request->query('search', ''));
+        $status = trim((string) $request->query('status', ''));
+
+        $query = $this->scopedApplications($request->user())
+            ->where(fn ($q) => $q
+                ->whereIn('opportunity_stage', ['new', 'scheduled'])
+                ->orWhereHas('investigations'))
+            ->whereNull('disbursed_outcome')
+            ->with([
+                'primaryClient:id,client_code,display_name',
+                'assignedCro:id,name',
+                'assignedCad:id,name',
+                'investigations' => fn ($q) => $q->with('investigator:id,name')->latest('id'),
+            ]);
+
+        if ($search !== '') {
+            $query->where(fn ($q) => $q
+                ->where('application_no', 'like', "%{$search}%")
+                ->orWhereHas('primaryClient', fn ($c) => $c->where('display_name', 'like', "%{$search}%")));
+        }
+
+        if ($status !== '') {
+            $query->whereHas('investigations', fn ($iq) => $iq->where('appointment_status', $status)->orWhere('status', $status));
+        }
+
+        $applications = $query->latest('updated_at')->paginate(20)->withQueryString();
+
+        return Inertia::render('lending/investigations', [
+            'applications' => $applications,
+            'filters' => ['search' => $search, 'status' => $status],
+            'canManage' => $request->user()?->can('credit-investigations.manage') ?? false,
+        ]);
+    }
+
     private function scopedApplications(User $user): Builder
     {
         $query = LoanApplication::query();

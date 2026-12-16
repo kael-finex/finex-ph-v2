@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
     Bell,
@@ -77,6 +77,8 @@ function CategoryIcon({ category }: { category: NotificationFeedItem['category']
 }
 
 export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUnreadCount?: number }) {
+    const { auth } = usePage<{ auth?: { user?: { id?: number } } }>().props;
+    const userId = auth?.user?.id ?? null;
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [items, setItems] = useState<NotificationFeedItem[]>([]);
@@ -115,6 +117,28 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
             void fetchFeed();
         }
     }, [open, fetchFeed]);
+
+    useEffect(() => {
+        if (!userId || typeof window === 'undefined') {
+            return;
+        }
+        const echo = (window as unknown as { Echo?: any }).Echo;
+        if (!echo) {
+            return;
+        }
+        const channelName = `users.${userId}`;
+        const channel = echo.private(channelName);
+        const handler = () => {
+            void fetchFeed();
+        };
+        channel.listen('.notification.feed.updated', handler);
+        channel.listen('.workflow.synchronized', handler);
+
+        return () => {
+            channel.stopListening('.notification.feed.updated');
+            channel.stopListening('.workflow.synchronized');
+        };
+    }, [userId, fetchFeed]);
 
     useEffect(() => {
         if (!open) {
@@ -171,14 +195,20 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
     };
 
     const handleItemClick = async (item: NotificationFeedItem) => {
-        if (item.notification_id && item.is_unread) {
-            void fetch(`/notifications/${item.notification_id}/read`, {
+        if (item.is_unread) {
+            setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, is_unread: false } : entry)));
+            setUnreadCount((prev) => Math.max(0, prev - 1));
+            const endpoint = item.notification_id ? `/notifications/${item.notification_id}/read` : '/notifications/items/read';
+            const payload = item.notification_id ? {} : { item_key: item.id };
+            void fetch(endpoint, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
+                    'Content-Type': 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
                     'X-CSRF-TOKEN': getCsrfToken(),
                 },
+                body: JSON.stringify(payload),
                 credentials: 'same-origin',
             });
         }

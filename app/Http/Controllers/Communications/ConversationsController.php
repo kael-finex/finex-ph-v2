@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Communications;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Communications\EmailTransportFactory;
+use App\Domain\Communications\ImapInboxSyncService;
 use App\Domain\Communications\MicrosoftMailException;
+use App\Domain\Notifications\RoleNotificationFeedService;
 use App\Events\WorkflowSynchronized;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
@@ -22,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -126,6 +129,12 @@ class ConversationsController extends Controller
             'channel' => ['required', 'in:sms,email,note'],
             'subject' => ['nullable', 'string', 'max:255'],
             'body' => ['required', 'string', 'max:5000'],
+            'cc' => ['nullable', 'string', 'max:1000'],
+            'bcc' => ['nullable', 'string', 'max:1000'],
+            'reply_to_message_id' => ['nullable', 'integer', 'exists:communication_messages,id'],
+            'action_mode' => ['nullable', 'in:compose,reply,reply_all,forward'],
+            'attachments' => ['nullable', 'array', 'max:5'],
+            'attachments.*' => ['file', 'max:10240'],
             'idempotency_key' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -185,19 +194,58 @@ class ConversationsController extends Controller
         $status = $validated['channel'] === 'sms' ? 'queued' : 'sent';
         $direction = $validated['channel'] === 'note' ? 'internal' : 'outbound';
         $failureReason = null;
+        $emailMessageId = null;
+        $ccList = $this->parseEmailList($validated['cc'] ?? '');
+        $bccList = $this->parseEmailList($validated['bcc'] ?? '');
+        $replyParent = ! empty($validated['reply_to_message_id'])
+            ? CommunicationMessage::query()->where('conversation_id', $conversation->id)->find((int) $validated['reply_to_message_id'])
+            : null;
+        $storedAttachments = [];
+        $attachmentPaths = [];
+
+        if ($request->hasFile('attachments')) {
+            foreach ($request->file('attachments') as $file) {
+                $path = $file->store("communications/{$conversation->id}", 'local');
+                $storedAttachments[] = [
+                    'name' => $file->getClientOriginalName(),
+                    'size' => $file->getSize(),
+                    'mime' => $file->getClientMimeType(),
+                    'path' => $path,
+                ];
+                $attachmentPaths[] = ['full_path' => storage_path('app/private/'.$path), 'name' => $file->getClientOriginalName()];
+            }
+        }
 
         if ($validated['channel'] === 'email') {
             $emailSetting = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
+            $emailMessageId = '<finex-'.Str::uuid().'@finex.ph>';
             if ($emailSetting && $emailSetting->is_enabled && ! empty($conversation->contact_email)) {
                 try {
                     $meta = $emailSetting->public_metadata ?? [];
                     $transport = app(EmailTransportFactory::class)->smtp($emailSetting);
                     $mailer = Mail::build(['transport' => 'smtp', 'host' => $meta['smtp_host'], 'port' => (int) $meta['smtp_port']]);
                     $mailer->setSymfonyTransport($transport);
-                    $mailer->raw($validated['body'], function ($m) use ($conversation, $validated, $meta) {
+                    $mailer->raw($validated['body'], function ($m) use ($conversation, $validated, $meta, $ccList, $bccList, $replyParent, $emailMessageId, $attachmentPaths) {
                         $m->from($meta['from_address'] ?? config('mail.from.address'), $meta['account_name'] ?? 'FINEX.PH')
                             ->to($conversation->contact_email)
                             ->subject($validated['subject'] ?: 'FINEX.PH Update');
+                        if ($ccList !== []) {
+                            $m->cc($ccList);
+                        }
+                        if ($bccList !== []) {
+                            $m->bcc($bccList);
+                        }
+                        $headers = $m->getHeaders();
+                        $headers->addIdHeader('Message-ID', trim($emailMessageId, '<>'));
+                        if ($replyParent?->email_message_id) {
+                            $headers->addTextHeader('In-Reply-To', $replyParent->email_message_id);
+                            $headers->addTextHeader('References', $replyParent->email_message_id);
+                        }
+                        foreach ($attachmentPaths as $att) {
+                            if (is_file($att['full_path'])) {
+                                $m->attach($att['full_path'], ['as' => $att['name']]);
+                            }
+                        }
                     });
                     $status = 'sent';
                 } catch (\Throwable $e) {
@@ -212,7 +260,19 @@ class ConversationsController extends Controller
             }
         }
 
-        DB::transaction(function () use ($conversation, $user, $validated, $status, $direction, $failureReason, $auditLogger) {
+        $metadata = array_filter([
+            'action_mode' => $validated['action_mode'] ?? 'compose',
+            'cc' => $ccList ?: null,
+            'bcc' => $bccList ?: null,
+            'reply_to_message_id' => $replyParent?->id,
+            'thread_id' => $replyParent?->metadata['thread_id'] ?? $replyParent?->email_message_id ?? $emailMessageId,
+            'attachments' => $storedAttachments ?: null,
+            'delivery_note' => $validated['channel'] === 'email' && $status === 'sent'
+                ? 'Accepted by SMTP server (recipient delivery not independently confirmed)'
+                : null,
+        ], fn ($v) => $v !== null);
+
+        DB::transaction(function () use ($conversation, $user, $validated, $status, $direction, $failureReason, $emailMessageId, $metadata, $auditLogger) {
             $message = CommunicationMessage::query()->create([
                 'conversation_id' => $conversation->id,
                 'sender_user_id' => $user->id,
@@ -222,6 +282,8 @@ class ConversationsController extends Controller
                 'body' => $validated['body'],
                 'status' => $status,
                 'failure_reason' => $failureReason,
+                'email_message_id' => $emailMessageId,
+                'metadata' => $metadata ?: null,
                 'idempotency_key' => $validated['idempotency_key'] ?? null,
                 'occurred_at' => now(),
             ]);
@@ -262,7 +324,40 @@ class ConversationsController extends Controller
 
         DB::afterCommit(fn () => event(new WorkflowSynchronized($conversation->uuid, $conversation->assigned_department_id, $conversation->assigned_user_id, 'conversation.message_created', $conversation->status, now()->toIso8601String())));
 
+        if ($conversation->assigned_user_id) {
+            app(RoleNotificationFeedService::class)->notifyUsers([$conversation->assigned_user_id], 'communication.message_created');
+        }
+
         return back()->with('status', $validated['channel'] === 'sms' ? 'SMS queued for Mobile Gateway.' : 'Message recorded.');
+    }
+
+    public function syncEmail(Request $request, ImapInboxSyncService $syncService): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm.update') || $user->can('chatter.comment')), 403);
+
+        try {
+            $result = $syncService->syncRecent($user);
+
+            return back()->with('status', "Email sync complete: {$result['synced']} new, {$result['skipped_duplicates']} duplicate(s) skipped.");
+        } catch (\Throwable $e) {
+            return back()->withErrors(['sync' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function parseEmailList(string $raw): array
+    {
+        if (trim($raw) === '') {
+            return [];
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(static fn (string $part): string => strtolower(trim($part)), preg_split('/[,;]+/', $raw) ?: []),
+            static fn (string $addr): bool => (bool) filter_var($addr, FILTER_VALIDATE_EMAIL),
+        )));
     }
 
     public function requestCall(Request $request, AuditLogger $auditLogger): RedirectResponse

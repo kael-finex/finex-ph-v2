@@ -29,10 +29,26 @@ class NotificationController extends Controller
         return response()->json($feedService->getFeed($request->user(), 35));
     }
 
-    public function markAsRead(Request $request, string $id): RedirectResponse|JsonResponse
+    public function markAsRead(Request $request, string $id, RoleNotificationFeedService $feedService): RedirectResponse|JsonResponse
     {
         $notification = $request->user()->notifications()->where('id', $id)->firstOrFail();
         $notification->markAsRead();
+        $feedService->invalidateUserCache($request->user()->id);
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
+        return back();
+    }
+
+    public function markItemRead(Request $request, RoleNotificationFeedService $feedService): RedirectResponse|JsonResponse
+    {
+        $validated = $request->validate([
+            'item_key' => ['required', 'string', 'max:120'],
+        ]);
+
+        $feedService->markItemRead($request->user(), $validated['item_key']);
 
         if ($request->expectsJson()) {
             return response()->json(['ok' => true]);

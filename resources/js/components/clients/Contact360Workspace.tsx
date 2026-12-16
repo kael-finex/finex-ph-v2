@@ -4,6 +4,7 @@ import {
     Building2,
     ExternalLink,
     FileText,
+    Forward,
     GitBranch,
     History,
     Landmark,
@@ -11,9 +12,14 @@ import {
     MessageSquare,
     PanelRightClose,
     PanelRightOpen,
+    Paperclip,
     Phone,
+    RefreshCw,
+    Reply,
+    ReplyAll,
     Send,
     User,
+    X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
@@ -63,6 +69,12 @@ export function Contact360Workspace({
     const [inboxSearch, setInboxSearch] = useState<string>('');
     const [channel, setChannel] = useState<'sms' | 'email' | 'note'>(initialAction === 'sms' || initialAction === 'email' ? initialAction : 'note');
     const [subject, setSubject] = useState('');
+    const [cc, setCc] = useState('');
+    const [bcc, setBcc] = useState('');
+    const [showCcBcc, setShowCcBcc] = useState(false);
+    const [attachments, setAttachments] = useState<File[]>([]);
+    const [replyTarget, setReplyTarget] = useState<{ id: number; mode: 'reply' | 'reply_all' | 'forward'; label: string } | null>(null);
+    const [syncingEmail, setSyncingEmail] = useState(false);
     const [body, setBody] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
@@ -113,13 +125,23 @@ export function Contact360Workspace({
                 client_id: client.id,
                 channel,
                 subject: channel === 'email' ? subject.trim() || `Message regarding ${client.display_name}` : null,
+                cc: channel === 'email' && cc.trim() ? cc.trim() : null,
+                bcc: channel === 'email' && bcc.trim() ? bcc.trim() : null,
+                reply_to_message_id: replyTarget?.id ?? null,
+                action_mode: replyTarget?.mode ?? 'compose',
+                attachments: channel === 'email' && attachments.length > 0 ? attachments : undefined,
                 body: body.trim(),
             },
             {
+                forceFormData: channel === 'email' && attachments.length > 0,
                 preserveScroll: true,
                 onSuccess: () => {
                     setBody('');
                     setSubject('');
+                    setCc('');
+                    setBcc('');
+                    setAttachments([]);
+                    setReplyTarget(null);
                     onMessageSent?.();
                 },
                 onError: (errors) => {
@@ -129,6 +151,28 @@ export function Contact360Workspace({
                 onFinish: () => setSending(false),
             },
         );
+    };
+
+    const startEmailAction = (msg: any, mode: 'reply' | 'reply_all' | 'forward') => {
+        setChannel('email');
+        setReplyTarget({ id: msg.id, mode, label: msg.subject || 'Email thread' });
+        const baseSubj = String(msg.subject || 'Message').replace(/^(Re:|Fwd:)\s*/i, '');
+        setSubject(mode === 'forward' ? `Fwd: ${baseSubj}` : `Re: ${baseSubj}`);
+        if (mode === 'reply_all' && Array.isArray(msg.metadata?.cc)) {
+            setCc(msg.metadata.cc.join(', '));
+            setShowCcBcc(true);
+        }
+        if (mode === 'forward') {
+            setBody(`\n\n--- Forwarded message ---\n${msg.body ?? ''}`);
+        }
+    };
+
+    const handleSyncEmail = () => {
+        setSyncingEmail(true);
+        router.post('/conversations/sync-email', {}, {
+            preserveScroll: true,
+            onFinish: () => setSyncingEmail(false),
+        });
     };
 
     const contactPhone = client.individual_borrower?.phone ?? client.corporate_client?.phone ?? null;
@@ -391,6 +435,19 @@ export function Contact360Workspace({
                             <h3 className="text-sm font-semibold">Unified Contact Inbox</h3>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {canCommunicate && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 gap-1 text-xs"
+                                    disabled={syncingEmail}
+                                    onClick={handleSyncEmail}
+                                >
+                                    <RefreshCw className={`h-3 w-3 ${syncingEmail ? 'animate-spin' : ''}`} />
+                                    Sync Email
+                                </Button>
+                            )}
                             <Input
                                 value={inboxSearch}
                                 onChange={(e) => setInboxSearch(e.target.value)}
@@ -449,6 +506,38 @@ export function Contact360Workspace({
                                         </div>
                                         {msg.subject && <p className="mb-1 font-semibold text-foreground">{msg.subject}</p>}
                                         <p className="whitespace-pre-wrap text-foreground">{msg.body}</p>
+                                        {msg.metadata?.cc?.length > 0 && (
+                                            <p className="mt-1 text-[10px] text-muted-foreground">CC: {msg.metadata.cc.join(', ')}</p>
+                                        )}
+                                        {msg.metadata?.attachments?.length > 0 && (
+                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                {msg.metadata.attachments.map((att: any, idx: number) => (
+                                                    <Badge key={idx} variant="secondary" className="gap-1 text-[10px]">
+                                                        <Paperclip className="h-2.5 w-2.5" />
+                                                        {att.name}
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {msg.failure_reason && (
+                                            <p className="mt-1 text-[10px] text-destructive">{msg.failure_reason}</p>
+                                        )}
+                                        {msg.metadata?.delivery_note && (
+                                            <p className="mt-1 text-[10px] text-muted-foreground">{msg.metadata.delivery_note}</p>
+                                        )}
+                                        {canCommunicate && msg.channel === 'email' && (
+                                            <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-1.5">
+                                                <button type="button" onClick={() => startEmailAction(msg, 'reply')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                    <Reply className="h-3 w-3" /> Reply
+                                                </button>
+                                                <button type="button" onClick={() => startEmailAction(msg, 'reply_all')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                    <ReplyAll className="h-3 w-3" /> Reply All
+                                                </button>
+                                                <button type="button" onClick={() => startEmailAction(msg, 'forward')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                    <Forward className="h-3 w-3" /> Forward
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })
@@ -494,12 +583,45 @@ export function Contact360Workspace({
                                 )}
                             </div>
                             {channel === 'email' && (
-                                <Input
-                                    value={subject}
-                                    onChange={(e) => setSubject(e.target.value)}
-                                    placeholder="Email subject..."
-                                    className="h-8 text-xs"
-                                />
+                                <div className="space-y-1.5">
+                                    {replyTarget && (
+                                        <div className="flex items-center justify-between rounded bg-muted/60 px-2.5 py-1 text-[11px]">
+                                            <span>
+                                                {replyTarget.mode === 'forward' ? 'Forwarding' : replyTarget.mode === 'reply_all' ? 'Replying all to' : 'Replying to'}: <strong>{replyTarget.label}</strong>
+                                            </span>
+                                            <button type="button" onClick={() => setReplyTarget(null)} aria-label="Cancel reply" className="text-muted-foreground hover:text-foreground">
+                                                <X className="h-3 w-3" />
+                                            </button>
+                                        </div>
+                                    )}
+                                    <div className="flex items-center gap-2">
+                                        <Input
+                                            value={subject}
+                                            onChange={(e) => setSubject(e.target.value)}
+                                            placeholder="Email subject..."
+                                            className="h-8 flex-1 text-xs"
+                                        />
+                                        <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-[11px]" onClick={() => setShowCcBcc((p) => !p)}>
+                                            CC/BCC
+                                        </Button>
+                                        <label className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-input bg-background px-2 text-[11px] hover:bg-muted">
+                                            <Paperclip className="h-3 w-3" />
+                                            <span>{attachments.length > 0 ? `${attachments.length} file(s)` : 'Attach'}</span>
+                                            <input
+                                                type="file"
+                                                multiple
+                                                className="hidden"
+                                                onChange={(e) => setAttachments(Array.from(e.target.files ?? []).slice(0, 5))}
+                                            />
+                                        </label>
+                                    </div>
+                                    {showCcBcc && (
+                                        <div className="grid gap-1.5 sm:grid-cols-2">
+                                            <Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="CC (comma-separated emails)" className="h-7 text-xs" />
+                                            <Input value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="BCC (comma-separated emails)" className="h-7 text-xs" />
+                                        </div>
+                                    )}
+                                </div>
                             )}
                             <div className="flex items-end gap-2">
                                 <textarea

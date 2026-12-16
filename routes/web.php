@@ -73,6 +73,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::get('notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('notifications/items/read', [NotificationController::class, 'markItemRead'])->name('notifications.items.read');
     Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
@@ -185,6 +186,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::prefix('conversations')->name('conversations.')->group(function () {
         Route::get('/', fn () => redirect('/lending/clients'))->name('index');
         Route::post('send', [ConversationsController::class, 'send'])->name('send');
+        Route::post('sync-email', [ConversationsController::class, 'syncEmail'])->name('sync-email');
         Route::post('call', [ConversationsController::class, 'requestCall'])->name('call');
         Route::post('{conversation}/status', [ConversationsController::class, 'updateStatus'])->name('status');
     });
@@ -278,6 +280,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('applications/{loanApplication}/calculations', [LoanServicingController::class, 'storeCalculation'])->name('loan-applications.calculations.store');
         Route::post('disbursements/{disbursementRequest}/approve', [LoanServicingController::class, 'approveDisbursement'])->name('disbursements.approve');
         Route::get('servicing', [LoanServicingController::class, 'index'])->name('servicing.index');
+        Route::get('investigations', [LendingWorkspaceController::class, 'investigations'])->name('lending.investigations');
         Route::get('contracts', [LendingWorkspaceController::class, 'contracts'])->name('lending.contracts');
         Route::get('insurance', [LendingWorkspaceController::class, 'insurance'])->name('lending.insurance');
         Route::get('disbursement', [LendingWorkspaceController::class, 'disbursement'])->name('lending.disbursement');
