@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Lending;
 
+use App\Domain\Documents\DocumentAuthorizationService;
+use App\Domain\Lending\DocumentProgressService;
+use App\Domain\Lending\OpportunityAccess;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\ApplicationChecklistItem;
@@ -23,9 +26,10 @@ use App\Models\LoanApplication;
 use App\Models\LoanApplicationKycProfile;
 use App\Models\LoanCalculation;
 use App\Models\LoanDocumentation;
-use App\Models\PipelineStage;
 use App\Models\PioneerInsuranceDeclaration;
+use App\Models\PipelineStage;
 use App\Models\RecordActivity;
+use App\Models\User;
 use App\Models\UserViewPreference;
 use App\Models\WorkflowTask;
 use Illuminate\Http\RedirectResponse;
@@ -66,22 +70,7 @@ class OpportunityController extends Controller
             ->withCount('documents')
             ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
 
-        $hasGlobalOppScope = $user->hasAnyRole([
-            'Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager',
-        ]);
-        if (! $hasGlobalOppScope) {
-            if ($user->hasRole('Credit Investigator')) {
-                $query->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id));
-            } elseif ($user->hasRole('Human Resources')) {
-                $query->where(fn ($q) => $q
-                    ->where('opportunity_stage', 'awaiting_insurance')
-                    ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)));
-            } elseif ($user->hasRole('Client Relations Officer')) {
-                $query->where('assigned_cro_id', $user->id);
-            } else {
-                $query->whereRaw('1 = 0');
-            }
-        }
+        OpportunityAccess::scope($query, $user);
 
         if ($outcome === 'disbursed') {
             $query->whereNotNull('disbursed_outcome');
@@ -97,8 +86,8 @@ class OpportunityController extends Controller
 
         $opportunities = $query->latest('id')->paginate(100)->withQueryString();
 
-        $progressMap = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunitiesBatch($opportunities->getCollection());
-        $opportunities->getCollection()->transform(function (LoanApplication $opp) use ($progressMap): LoanApplication {
+        $progressMap = app(DocumentProgressService::class)->summarizeOpportunitiesBatch($opportunities->getCollection());
+        $opportunities->getCollection()->transform(function (LoanApplication $opp) use ($progressMap, $user): LoanApplication {
             $p = $progressMap[$opp->id] ?? ['total' => 0, 'collected' => 0, 'verified' => 0, 'missing' => 0, 'percent' => 0, 'verified_percent' => 0];
             $opp->setAttribute('progress', $p);
             $opp->setAttribute('checklist_total_count', $p['total']);
@@ -106,7 +95,7 @@ class OpportunityController extends Controller
             $opp->setAttribute('checklist_verified_count', $p['verified']);
             $opp->setAttribute('checklist_missing_count', $p['missing']);
 
-            return $opp;
+            return OpportunityAccess::projectRecord($opp, $user);
         });
 
         $stages = PipelineStage::query()
@@ -172,26 +161,16 @@ class OpportunityController extends Controller
         $checklistGroupSummary = [];
         foreach (['endorsement', 'completion', 'industry_proposed'] as $group) {
             $itemsInGroup = $checklist->filter(fn ($c) => ($c->catalogItem?->pack_group ?? 'completion') === $group && $c->status !== 'not_applicable');
-            $total = $itemsInGroup->count();
-            $collected = $itemsInGroup->whereIn('status', ['submitted', 'verified'])->count();
-            $verified = $itemsInGroup->where('status', 'verified')->count();
-            $checklistGroupSummary[$group] = [
-                'total' => $total,
-                'collected' => $collected,
-                'verified' => $verified,
-                'missing' => max(0, $total - $collected),
-                'percent' => $total > 0 ? (int) round(($collected / $total) * 100) : 0,
-                'verified_percent' => $total > 0 ? (int) round(($verified / $total) * 100) : 0,
-            ];
+            $checklistGroupSummary[$group] = app(DocumentProgressService::class)->summarizeItems($itemsInGroup, DocumentProgressService::OPP_COLLECTED_STATUSES);
         }
-        $oppProgress = app(\App\Domain\Lending\DocumentProgressService::class)->summarizeOpportunity($loanApplication);
+        $oppProgress = app(DocumentProgressService::class)->summarizeOpportunity($loanApplication);
         $checklistGroupSummary['overall'] = $oppProgress;
 
         $mandatoryCount = $oppProgress['total'];
         $completedMandatory = $oppProgress['verified'];
         $missingMandatory = $checklist->where('requirement_level', 'required')->whereNotIn('status', ['verified', 'not_applicable'])->values();
 
-        return Inertia::render('opportunities/show', [
+        $props = [
             'opportunity' => $loanApplication,
             'stages' => $stages,
             'progress' => [
@@ -205,10 +184,10 @@ class OpportunityController extends Controller
             'checklist' => $checklist,
             'checklistGroupSummary' => $checklistGroupSummary,
             'investigators' => ($user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']))
-                ? \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
+                ? User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
                 : [],
             'documents' => Document::query()
-                ->where('subject_type', LoanApplication::class)
+                ->whereIn('subject_type', [LoanApplication::class, 'loan_application'])
                 ->where('subject_id', $loanApplication->id)
                 ->with([
                     'documentType:id,code,name',
@@ -291,7 +270,12 @@ class OpportunityController extends Controller
                 'documentation' => $user->can('loan-documentation.manage'),
                 'acknowledge_handoff' => $user->can('handoffs.acknowledge'),
             ],
-        ]);
+        ];
+        $documentScope = app(DocumentAuthorizationService::class)->scopeDocumentsQuery(Document::query(), $user);
+        $props['documents'] = $props['documents']->filter(fn ($doc) => (clone $documentScope)->whereKey($doc->id)->exists())->values();
+        $props['checklist'] = $props['checklist']->filter(fn ($item) => ! OpportunityAccess::limited($user) || ($item->document_id && (clone $documentScope)->whereKey($item->document_id)->exists()))->values();
+
+        return Inertia::render('opportunities/show', OpportunityAccess::projectDetail($props, $loanApplication, $user));
     }
 
     public function transition(Request $request, LoanApplication $loanApplication, PipelineTransitionService $service): RedirectResponse

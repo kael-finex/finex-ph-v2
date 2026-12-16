@@ -7,6 +7,7 @@ use App\Models\Lead;
 use App\Models\LeadChecklistItem;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class DocumentProgressServiceTest extends TestCase
@@ -110,6 +111,10 @@ class DocumentProgressServiceTest extends TestCase
             'status' => 'verified',
             'is_superseded' => true,
         ]);
+
+        foreach ($lead->checklistItems()->whereIn('status', ['received', 'verified'])->get() as $fixture) {
+            EvidenceFixtures::attach($fixture, $user);
+        }
 
         $summary = app(DocumentProgressService::class)->summarizeLead($lead);
 

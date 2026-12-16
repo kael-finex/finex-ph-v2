@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Domain\Auth\TechnicalAccess;
 use App\Listeners\AuthSecurityEventSubscriber;
 use App\Models\AppSetting;
 use App\Models\AuditLog;
@@ -41,7 +42,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         Gate::before(function (User $user, string $ability): ?bool {
-            return $user->hasRole('Developer') ? true : null;
+            return TechnicalAccess::denies($user, $ability) ? false : null;
         });
 
         Gate::policy(User::class, UserPolicy::class);

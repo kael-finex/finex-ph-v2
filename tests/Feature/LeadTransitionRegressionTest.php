@@ -13,7 +13,7 @@ use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use LogicException;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class LeadTransitionRegressionTest extends TestCase
@@ -186,6 +186,7 @@ class LeadTransitionRegressionTest extends TestCase
 
         // Mark endorsement item received -> progression to complete succeeds
         $item->update(['status' => 'received']);
+        EvidenceFixtures::attach($item, $salesManager);
 
         $this->actingAs($salesManager)
             ->post("/crm/leads/{$lead->id}/stage", [

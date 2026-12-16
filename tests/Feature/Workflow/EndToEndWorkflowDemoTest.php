@@ -75,6 +75,7 @@ class EndToEndWorkflowDemoTest extends TestCase
         $docType = DocumentType::query()->where('code', 'DOC-DEMO-01')->firstOrFail();
         $file = UploadedFile::fake()->createWithContent('demo.txt', 'Synthetic demo packet');
         $doc = app(PrivateDocumentService::class)->upload($file, $docType, 'workflow_instance', $instance->id, $instance, 'Demo Packet', $operator);
+        $doc->versions()->update(['scan_status' => 'clean']); // Synthetic scanner fixture.
         app(PrivateDocumentService::class)->review($doc, $operator, 'verified');
 
         // Advance Step 1 -> Step 2

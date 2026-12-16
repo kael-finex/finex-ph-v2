@@ -1,3 +1,4 @@
+import { manilaDate, manilaTime } from '@/lib/manila-time';
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
 import '@fullcalendar/react/themes/breezy/palettes/emerald.css';
@@ -48,17 +49,6 @@ const STATUS_COLORS: Record<string, { bg: string; border: string; text: string; 
     cancelled: { bg: '#DC2626', border: '#B91C1C', text: '#FFFFFF', label: 'Cancelled' },
 };
 
-function formatLocalYmd(dt: Date): string {
-    const y = dt.getFullYear();
-    const m = String(dt.getMonth() + 1).padStart(2, '0');
-    const d = String(dt.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
-function formatLocalHm(dt: Date): string {
-    return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-}
-
 function addOneHourHm(hm: string): string {
     const [h, m] = hm.split(':').map(Number);
     const nextH = Math.min(23, (h || 9) + 1);
@@ -95,7 +85,7 @@ export default function ActivitiesIndex({
 
     const activeError = calError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
 
-    const defaultDay = todayManila || formatLocalYmd(new Date());
+    const defaultDay = todayManila || manilaDate(new Date());
 
     const scheduleForm = useForm({
         opportunity_id: opportunitiesForScheduling[0]?.id ? String(opportunitiesForScheduling[0].id) : '',
@@ -189,7 +179,7 @@ export default function ActivitiesIndex({
             ? info.dateStr.slice(0, 10)
             : new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(info.date));
         const hasTime = Boolean(info.dateStr?.includes('T')) && !info.allDay;
-        const startHm = hasTime ? formatLocalHm(info.date) : '09:00';
+        const startHm = hasTime ? manilaTime(info.date) : '09:00';
         const endHm = hasTime ? addOneHourHm(startHm) : '10:00';
 
         scheduleForm.setData((prev) => ({
@@ -209,8 +199,8 @@ export default function ActivitiesIndex({
             ? info.startStr.slice(0, 10)
             : new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(info.start);
         const hasTime = Boolean(info.startStr?.includes('T')) && !info.allDay;
-        const startHm = hasTime ? formatLocalHm(info.start) : '09:00';
-        const endHm = hasTime ? formatLocalHm(info.end) : '10:00';
+        const startHm = hasTime ? manilaTime(info.start) : '09:00';
+        const endHm = hasTime ? manilaTime(info.end) : '10:00';
 
         scheduleForm.setData((prev) => ({
             ...prev,
@@ -235,9 +225,9 @@ export default function ActivitiesIndex({
             return;
         }
         setCalError(null);
-        const newDate = formatLocalYmd(info.event.start);
-        const newStart = formatLocalHm(info.event.start);
-        const newEnd = info.event.end ? formatLocalHm(info.event.end) : addOneHourHm(newStart);
+        const newDate = manilaDate(info.event.start);
+        const newStart = manilaTime(info.event.start);
+        const newEnd = info.event.end ? manilaTime(info.event.end) : addOneHourHm(newStart);
 
         router.post(
             `/lending/investigations/${inv.id}/reschedule`,
@@ -284,6 +274,7 @@ export default function ActivitiesIndex({
         const isCancelled = status === 'cancelled';
         return (
             <div
+                data-testid={`investigation-event-${arg.event.id}`}
                 className={`finex-cal-event w-full overflow-hidden leading-tight ${isCancelled ? 'opacity-75' : ''}`}
                 title={`${startHm}–${endHm} • ${arg.event.title} (${visitType}) • ${investigatorName} [${statusLabel}]`}
             >

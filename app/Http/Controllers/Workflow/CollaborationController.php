@@ -4,9 +4,13 @@ namespace App\Http\Controllers\Workflow;
 
 use App\Domain\Collaboration\ActivityService;
 use App\Domain\Collaboration\ChatterService;
+use App\Domain\Lending\OpportunityAccess;
 use App\Http\Controllers\Controller;
+use App\Models\CreditInvestigation;
+use App\Models\LoanApplication;
 use App\Models\RecordActivity;
 use App\Models\RecordFollower;
+use App\Models\User;
 use App\Models\UserViewPreference;
 use App\Models\WorkflowInstance;
 use Illuminate\Http\RedirectResponse;
@@ -28,20 +32,20 @@ class CollaborationController extends Controller
 
         $activities = RecordActivity::query()
             ->with('assignee:id,name')
-            ->when($scope === 'my', fn ($q) => $q->where('assigned_to', $user->id))
+            ->where('assigned_to', $user->id)
             ->when($scope === 'overdue', fn ($q) => $q->where('status', 'planned')->whereDate('scheduled_date', '<', today()))
             ->orderBy('scheduled_date')
             ->paginate(25)
             ->withQueryString();
 
         $hasGlobalInvestigationScope = $user->hasAnyRole([
-            'Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Developer',
+            'Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer',
         ]);
         $isInvestigator = $user->hasRole('Credit Investigator');
         $isCroOrSales = $user->hasAnyRole(['Client Relations Officer', 'Sales Manager']);
 
         if ($hasGlobalInvestigationScope || $isInvestigator || $isCroOrSales) {
-            $investigations = \App\Models\CreditInvestigation::query()
+            $investigations = CreditInvestigation::query()
                 ->with(['loanApplication:id,application_no,opportunity_stage,primary_client_id,assigned_cro_id', 'loanApplication.primaryClient:id,display_name', 'investigator:id,name'])
                 ->whereNotNull('scheduled_date')
                 ->when(! $hasGlobalInvestigationScope && $isInvestigator, fn ($q) => $q->where('assigned_investigator_id', $user->id))
@@ -60,7 +64,7 @@ class CollaborationController extends Controller
             $investigations = collect();
         }
 
-        $canSchedule = $user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']);
+        $canSchedule = $user->can('credit-investigations.manage');
         $todayManila = now('Asia/Manila')->toDateString();
 
         $pref = UserViewPreference::query()
@@ -78,10 +82,10 @@ class CollaborationController extends Controller
             'todayAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) === $todayManila && $i->appointment_status === 'scheduled')->values(),
             'upcomingAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) > $todayManila && $i->appointment_status === 'scheduled')->values(),
             'investigators' => $canSchedule
-                ? \App\Models\User::query()->where('account_status', 'active')->role(['Credit Investigator', 'Credit Assessment Department'])->orderBy('name')->get(['id', 'name'])
+                ? User::query()->where('account_status', 'active')->role(['Credit Investigator', 'Credit Assessment Department'])->orderBy('name')->get(['id', 'name'])
                 : [],
             'opportunitiesForScheduling' => $canSchedule
-                ? \App\Models\LoanApplication::query()
+                ? OpportunityAccess::scope(LoanApplication::query(), $user)
                     ->with('primaryClient:id,display_name')
                     ->whereIn('opportunity_stage', ['new', 'scheduled'])
                     ->orderByDesc('id')

@@ -4,6 +4,8 @@ namespace App\Domain\Pipeline;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Clients\ClientService;
+use App\Domain\Lending\DisbursementReadiness;
+use App\Domain\Lending\DocumentProgressService;
 use App\Domain\Lending\IndustryChecklistService;
 use App\Events\WorkflowSynchronized;
 use App\Models\Client;
@@ -41,11 +43,11 @@ class PipelineTransitionService
             $locked = Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
 
             if (
-                $actor->hasRole('User')
-                && ! $actor->hasAnyRole(['Client Relations Officer', 'Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
+                $actor->hasAnyRole(['User', 'Client Relations Officer'])
+                && ! $actor->hasAnyRole(['Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
                 && (int) $locked->assigned_cro_id !== (int) $actor->id
             ) {
-                throw new LogicException('User role may only transition Leads assigned to them.');
+                throw new LogicException('You may only transition Leads assigned to you.');
             }
 
             if ($expectedVersionLock !== null && (int) $locked->version_lock !== $expectedVersionLock) {
@@ -121,11 +123,11 @@ class PipelineTransitionService
             $locked = Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
 
             if (
-                $actor->hasRole('User')
-                && ! $actor->hasAnyRole(['Client Relations Officer', 'Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
+                $actor->hasAnyRole(['User', 'Client Relations Officer'])
+                && ! $actor->hasAnyRole(['Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
                 && (int) $locked->assigned_cro_id !== (int) $actor->id
             ) {
-                throw new LogicException('User role may only transition Leads assigned to them.');
+                throw new LogicException('You may only transition Leads assigned to you.');
             }
 
             // Idempotent check: return existing converted opportunity if already converted
@@ -324,15 +326,10 @@ class PipelineTransitionService
             return;
         }
 
-        $missing = $lead->checklistItems()
-            ->where('is_superseded', false)
-            ->where('pack_group', 'endorsement')
-            ->where('requirement_level', 'required')
-            ->whereNotIn('status', ['received', 'verified', 'not_applicable'])
-            ->count();
-
-        if ($missing > 0) {
-            throw new LogicException("{$missing} mandatory Endorsement Pack requirement(s) must be collected or marked Not Applicable before advancing.");
+        $items = $lead->checklistItems()->where('is_superseded', false)->where('pack_group', 'endorsement')->with('document.versions')->get();
+        $progress = app(DocumentProgressService::class)->summarizeItems($items, DocumentProgressService::LEAD_COLLECTED_STATUSES);
+        if ($progress['collected'] !== $progress['total']) {
+            throw new LogicException('Mandatory initial requirements need valid clean supporting evidence before advancing.');
         }
     }
 
@@ -388,42 +385,6 @@ class PipelineTransitionService
 
     private function assertDisbursementReadiness(LoanApplication $locked): void
     {
-        $hasApprovedDecision = CreditCommitteeReview::query()
-            ->where('loan_application_id', $locked->id)
-            ->whereIn('decision', ['approved', 'conditionally_approved'])
-            ->exists()
-            || CreditApprovalMemo::query()
-                ->where('loan_application_id', $locked->id)
-                ->where('status', 'approved')
-                ->exists();
-
-        if (! $hasApprovedDecision) {
-            throw new LogicException('Cannot move to Disbursement without an approved Credit Committee decision or Credit Approval Memo.');
-        }
-
-        $doc = $locked->documentation()->first();
-        if (! $doc || $doc->client_approval_status !== 'client_approved' || $doc->signing_status !== 'signed') {
-            throw new LogicException('Cannot move to Disbursement until client confirmation and signed contract are recorded.');
-        }
-
-        $hasConfirmedInsurance = $locked->insuranceRecords()
-            ->where('status', 'policy_confirmed')
-            ->exists()
-            || $locked->pioneerDeclarations()
-                ->whereIn('status', ['confirmed', 'issued', 'approved'])
-                ->exists();
-
-        if (! $hasConfirmedInsurance) {
-            throw new LogicException('Cannot move to Disbursement until insurance is confirmed (policy_confirmed).');
-        }
-
-        $missingMandatory = $locked->checklistItems()
-            ->where('requirement_level', 'required')
-            ->whereNotIn('status', ['verified', 'not_applicable'])
-            ->count();
-
-        if ($missingMandatory > 0) {
-            throw new LogicException("Cannot move to Disbursement while {$missingMandatory} mandatory checklist requirement(s) remain unverified.");
-        }
+        app(DisbursementReadiness::class)->assertReady($locked);
     }
 }

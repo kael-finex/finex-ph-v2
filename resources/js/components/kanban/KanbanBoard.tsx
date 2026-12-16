@@ -229,9 +229,11 @@ function DraggableCard({
             tabIndex={0}
             onClick={handleCardClick}
             onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (e.key === 'Enter' && !isDragging) {
                     e.preventDefault();
                     handleCardClick();
+                } else {
+                    listeners?.onKeyDown?.(e);
                 }
             }}
             data-testid={`kanban-card-${card.id}`}

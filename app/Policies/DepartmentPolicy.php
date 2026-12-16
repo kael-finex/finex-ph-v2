@@ -19,16 +19,16 @@ class DepartmentPolicy
 
     public function create(User $actor): bool
     {
-        return $actor->can('departments.create');
+        return $actor->can('departments.create') || $actor->can('departments.manage');
     }
 
     public function update(User $actor, Department $department): bool
     {
-        return $actor->can('departments.update');
+        return $actor->can('departments.update') || $actor->can('departments.manage');
     }
 
     public function deactivate(User $actor, Department $department): bool
     {
-        return $actor->can('departments.deactivate');
+        return $actor->can('departments.deactivate') || $actor->can('departments.manage');
     }
 }

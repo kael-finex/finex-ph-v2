@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class LeadChecklistItem extends Model
 {
     protected $fillable = [
+        'applicability_status',
         'lead_id',
         'template_id',
         'requirement_catalog_item_id',

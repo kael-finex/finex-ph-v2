@@ -1,3 +1,4 @@
+import { sanitizeDocumentHtml, assertBoundedOfficeArchive, MAX_PREVIEW_BYTES } from '@/lib/preview-security';
 import {
     ChevronLeft,
     ChevronRight,
@@ -123,6 +124,7 @@ function parseCsvRows(text: string): string[][] {
     let row: string[] = [];
     let cell = '';
     let inQuotes = false;
+    let cells = 0;
 
     for (let i = 0; i < text.length; i++) {
         const ch = text[i];
@@ -140,16 +142,21 @@ function parseCsvRows(text: string): string[][] {
             inQuotes = true;
         } else if (ch === ',') {
             row.push(cell);
+            if (++cells > 100000 || row.length > 256) throw new Error('CSV exceeds preview limits.');
             cell = '';
         } else if (ch === '\r' && next === '\n') {
             row.push(cell);
+            if (++cells > 100000 || row.length > 256) throw new Error('CSV exceeds preview limits.');
             rows.push(row);
+            if (rows.length > 10000) throw new Error('CSV exceeds preview row limit.');
             row = [];
             cell = '';
             i++;
         } else if (ch === '\n') {
             row.push(cell);
+            if (++cells > 100000 || row.length > 256) throw new Error('CSV exceeds preview limits.');
             rows.push(row);
+            if (rows.length > 10000) throw new Error('CSV exceeds preview row limit.');
             row = [];
             cell = '';
         } else {
@@ -158,7 +165,9 @@ function parseCsvRows(text: string): string[][] {
     }
     if (cell.length > 0 || row.length > 0) {
         row.push(cell);
+            if (++cells > 100000 || row.length > 256) throw new Error('CSV exceeds preview limits.');
         rows.push(row);
+            if (rows.length > 10000) throw new Error('CSV exceeds preview row limit.');
     }
     return rows;
 }
@@ -304,6 +313,7 @@ export function DocumentPreviewModal({
         if (!open || !currentItem || !activeVersion) return;
 
         let activeUrl: string | null = null;
+        let pdfTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
         const controller = new AbortController();
 
         setLoading(true);
@@ -339,7 +349,10 @@ export function DocumentPreviewModal({
                     );
                 }
 
+                if (Number(resp.headers.get('Content-Length') || 0) > MAX_PREVIEW_BYTES) throw new Error('File exceeds preview size limit.');
                 const buf = await resp.arrayBuffer();
+                if (buf.byteLength > MAX_PREVIEW_BYTES) throw new Error('File exceeds preview size limit.');
+                if (category === 'docx' || (category === 'spreadsheet' && activeVersion.original_filename.toLowerCase().endsWith('.xlsx'))) assertBoundedOfficeArchive(buf);
                 if (controller.signal.aborted) return;
 
                 if (category === 'image') {
@@ -347,8 +360,10 @@ export function DocumentPreviewModal({
                     activeUrl = URL.createObjectURL(blob);
                     setBlobUrl(activeUrl);
                 } else if (category === 'pdf') {
-                    const task = pdfjsLib.getDocument({ data: new Uint8Array(buf) });
+                    const task = pdfjsLib.getDocument({ data: new Uint8Array(buf), enableXfa: false });
+                    pdfTask = task;
                     const loadedPdf = await task.promise;
+                    if (loadedPdf.numPages > 100) { await task.destroy(); throw new Error('PDF exceeds 100-page preview limit.'); }
                     if (controller.signal.aborted) return;
                     setPdfDoc(loadedPdf);
                     setPdfTotalPages(loadedPdf.numPages);
@@ -356,7 +371,7 @@ export function DocumentPreviewModal({
                 } else if (category === 'docx') {
                     const res = await mammoth.convertToHtml({ arrayBuffer: buf });
                     if (controller.signal.aborted) return;
-                    setDocxHtml(res.value);
+                    setDocxHtml(sanitizeDocumentHtml(res.value));
                 } else if (category === 'spreadsheet') {
                     const ext = activeVersion.original_filename.split('.').pop()?.toLowerCase() ?? '';
                     if (ext === 'csv' || activeVersion.mime_type.includes('csv')) {
@@ -367,6 +382,7 @@ export function DocumentPreviewModal({
                         setSheetPage(1);
                     } else {
                         const sheets = await readXlsxFile(buf);
+                        if (sheets.length > 20 || sheets.reduce((n, sheet) => n + sheet.data.reduce((m, row) => m + row.length, 0), 0) > 100000) throw new Error('Spreadsheet exceeds preview limits.');
                         if (controller.signal.aborted) return;
                         setXlsxSheets(sheets);
                         const names = sheets.map((s) => s.sheet);
@@ -394,6 +410,7 @@ export function DocumentPreviewModal({
 
         return () => {
             controller.abort();
+            void pdfTask?.destroy();
             if (activeUrl) {
                 URL.revokeObjectURL(activeUrl);
             }
@@ -404,6 +421,7 @@ export function DocumentPreviewModal({
     useEffect(() => {
         if (!pdfDoc || !pdfCanvasRef.current) return;
         let cancelled = false;
+        let renderTask: pdfjsLib.RenderTask | null = null;
 
         (async () => {
             const page = await pdfDoc.getPage(pdfPage);
@@ -415,11 +433,13 @@ export function DocumentPreviewModal({
             if (!ctx) return;
             canvas.height = viewport.height;
             canvas.width = viewport.width;
-            await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+            renderTask = page.render({ canvasContext: ctx, viewport, canvas });
+            await renderTask.promise.catch((error: Error) => { if (!cancelled) setErrorMsg(error.message); });
         })();
 
         return () => {
             cancelled = true;
+            renderTask?.cancel();
         };
     }, [pdfDoc, pdfPage, pdfScale]);
 

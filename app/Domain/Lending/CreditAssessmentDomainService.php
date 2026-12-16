@@ -3,6 +3,7 @@
 namespace App\Domain\Lending;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Collaboration\RecordSync;
 use App\Models\ComplianceScreening;
 use App\Models\CreditCommitteeReview;
 use App\Models\CreditInvestigation;
@@ -120,6 +121,9 @@ class CreditAssessmentDomainService
 
     public function recordCommitteeDecision(LoanApplication $app, array $data, User $actor): CreditCommitteeReview
     {
+        if (! $actor->isOperational() || ! $actor->can('credit-committee.decide')) {
+            throw new \LogicException('Credit approval authority is required.');
+        }
         if ($app->assigned_cro_id === $actor->id || $app->created_by === $actor->id) {
             throw new InvalidArgumentException('Segregation of duties: application creator or assigned CRO cannot decide committee review.');
         }
@@ -145,6 +149,8 @@ class CreditAssessmentDomainService
             }
 
             $this->auditLogger->log('credit_committee.decided', CreditCommitteeReview::class, $review->id, null, ['decision' => $review->decision], $actor);
+
+            RecordSync::queue($app, 'approval.decided');
 
             return $review;
         });

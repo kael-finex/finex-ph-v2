@@ -15,6 +15,7 @@ use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\WorkflowTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class CreditAssessmentTest extends TestCase
@@ -49,7 +50,14 @@ class CreditAssessmentTest extends TestCase
             'is_primary' => true,
             'is_active' => true,
         ]);
-        $user->assignRole($role);
+        if (in_array($role, ['Internal CAD Officer', 'Credit Analyst', 'Compliance Officer', 'Credit Committee Approver'], true)) {
+            $legacy = Role::findByName($role);
+            $canonical = Role::findOrCreate('Credit Assessment Department');
+            $canonical->givePermissionTo($legacy->permissions);
+            $user->assignRole($canonical);
+        } else {
+            $user->assignRole($role);
+        }
 
         return $user;
     }

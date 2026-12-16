@@ -8,13 +8,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ApplicationChecklistItem extends Model
 {
     protected $fillable = [
+        'applicability_status', 'pack_group', 'is_provisional', 'is_superseded',
         'loan_application_id', 'requirement_catalog_item_id', 'requirement_level',
         'status', 'document_id', 'reviewed_by', 'reviewed_at', 'notes',
     ];
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return ['reviewed_at' => 'datetime', 'is_provisional' => 'boolean', 'is_superseded' => 'boolean'];
     }
 
     public function catalogItem(): BelongsTo

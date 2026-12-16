@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Domain\Documents\PrivateDocumentService;
-use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\Lead;
 use App\Models\User;
@@ -61,9 +60,11 @@ class DocumentPreviewModalEndpointTest extends TestCase
         $svc = app(PrivateDocumentService::class);
         $doc = $svc->upload(UploadedFile::fake()->create('v1.txt', 2, 'text/plain'), $docType, 'lead', $leadA->id, null, 'Preview Test', $userA);
         $v1 = $doc->versions()->firstOrFail();
+        $v1->update(['scan_status' => 'clean']); // Synthetic scanner fixture only.
 
         $doc = $svc->upload(UploadedFile::fake()->create('v2.txt', 2, 'text/plain'), $docType, 'lead', $leadA->id, null, 'Preview Test', $userA, $doc);
         $v2 = $doc->versions()->orderByDesc('version_no')->firstOrFail();
+        $v2->update(['scan_status' => 'clean']); // Synthetic scanner fixture only.
 
         $this->actingAs($userA)
             ->get("/workflows/documents/{$doc->id}/preview?version_id={$v1->id}")

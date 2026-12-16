@@ -14,12 +14,12 @@ class RolePolicy
 
     public function create(User $actor): bool
     {
-        return $actor->can('roles.create');
+        return $actor->can('roles.create') || $actor->can('roles.manage');
     }
 
     public function update(User $actor, Role $role): bool
     {
-        return $actor->can('roles.update');
+        return $actor->can('roles.update') || $actor->can('roles.manage');
     }
 
     public function assign(User $actor): bool

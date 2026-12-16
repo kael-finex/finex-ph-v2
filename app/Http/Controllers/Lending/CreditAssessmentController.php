@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers\Lending;
 
+use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Lending\CreditAssessmentDomainService;
+use App\Domain\Lending\InvestigationSchedulingService;
 use App\Http\Controllers\Controller;
+use App\Models\CreditInvestigation;
 use App\Models\DepartmentHandoff;
+use App\Models\DocumentType;
 use App\Models\LoanApplication;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -52,6 +57,7 @@ class CreditAssessmentController extends Controller
 
     public function storeVerification(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('credit-verifications.manage'), 403);
 
         $validated = $request->validate([
@@ -69,6 +75,7 @@ class CreditAssessmentController extends Controller
 
     public function storeInvestigation(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('credit-investigations.manage'), 403);
 
         $validated = $request->validate([
@@ -87,6 +94,7 @@ class CreditAssessmentController extends Controller
 
     public function storeFinancialAssessment(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('financial-assessments.manage'), 403);
 
         $validated = $request->validate([
@@ -108,6 +116,7 @@ class CreditAssessmentController extends Controller
 
     public function storeComplianceScreening(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('compliance-screenings.manage'), 403);
 
         $validated = $request->validate([
@@ -128,6 +137,7 @@ class CreditAssessmentController extends Controller
 
     public function recordCommitteeDecision(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('credit-committee.decide'), 403);
 
         $validated = $request->validate([
@@ -149,6 +159,7 @@ class CreditAssessmentController extends Controller
 
     public function storeInsurance(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('insurance.manage'), 403);
 
         $validated = $request->validate([
@@ -168,6 +179,7 @@ class CreditAssessmentController extends Controller
 
     public function updateDocumentation(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         abort_unless($request->user()?->can('loan-documentation.manage'), 403);
 
         $validated = $request->validate([
@@ -187,8 +199,8 @@ class CreditAssessmentController extends Controller
         ]);
 
         if ($request->hasFile('contract_file')) {
-            $docType = \App\Models\DocumentType::query()->where('code', 'DOC-0006')->first()
-                ?? \App\Models\DocumentType::query()->firstOrCreate(
+            $docType = DocumentType::query()->where('code', 'DOC-0006')->first()
+                ?? DocumentType::query()->firstOrCreate(
                     ['code' => 'DOC-0006'],
                     [
                         'name' => 'Contract & Documentation',
@@ -202,7 +214,7 @@ class CreditAssessmentController extends Controller
                 ? 'Signed Loan Contract'
                 : 'Draft Loan Contract';
 
-            app(\App\Domain\Documents\PrivateDocumentService::class)->upload(
+            app(PrivateDocumentService::class)->upload(
                 file: $request->file('contract_file'),
                 docType: $docType,
                 subjectType: LoanApplication::class,
@@ -233,8 +245,9 @@ class CreditAssessmentController extends Controller
     public function scheduleInvestigation(
         Request $request,
         LoanApplication $loanApplication,
-        \App\Domain\Lending\InvestigationSchedulingService $service,
+        InvestigationSchedulingService $service,
     ): RedirectResponse {
+        Gate::forUser($request->user())->authorize('view', $loanApplication);
         $validated = $request->validate([
             'assigned_investigator_id' => ['required', 'integer', 'exists:users,id'],
             'scheduled_date' => ['required', 'date_format:Y-m-d'],
@@ -257,8 +270,8 @@ class CreditAssessmentController extends Controller
 
     public function rescheduleInvestigation(
         Request $request,
-        \App\Models\CreditInvestigation $investigation,
-        \App\Domain\Lending\InvestigationSchedulingService $service,
+        CreditInvestigation $investigation,
+        InvestigationSchedulingService $service,
     ): RedirectResponse {
         $validated = $request->validate([
             'assigned_investigator_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -281,8 +294,8 @@ class CreditAssessmentController extends Controller
 
     public function cancelInvestigation(
         Request $request,
-        \App\Models\CreditInvestigation $investigation,
-        \App\Domain\Lending\InvestigationSchedulingService $service,
+        CreditInvestigation $investigation,
+        InvestigationSchedulingService $service,
     ): RedirectResponse {
         $validated = $request->validate([
             'cancellation_reason' => ['required', 'string', 'max:1000'],
@@ -299,8 +312,8 @@ class CreditAssessmentController extends Controller
 
     public function completeInvestigation(
         Request $request,
-        \App\Models\CreditInvestigation $investigation,
-        \App\Domain\Lending\InvestigationSchedulingService $service,
+        CreditInvestigation $investigation,
+        InvestigationSchedulingService $service,
     ): RedirectResponse {
         $validated = $request->validate([
             'findings' => ['nullable', 'string', 'max:3000'],
@@ -310,7 +323,7 @@ class CreditAssessmentController extends Controller
 
         try {
             $service->completeInvestigation($investigation, $validated, $request->file('file'), $request->user());
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
 

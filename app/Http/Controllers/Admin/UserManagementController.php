@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Auth\TechnicalAccess;
 use App\Domain\Identity\AccountLifecycleService;
 use App\Enums\AccountStatus;
 use App\Http\Controllers\Controller;
@@ -67,7 +68,7 @@ class UserManagementController extends Controller
         return Inertia::render('admin/users/create', [
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'positions' => Position::query()->where('is_active', true)->orderBy('title')->get(['id', 'department_id', 'title']),
-            'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'roles' => Role::query()->where('is_active', true)->whereNull('archived_at')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -81,9 +82,11 @@ class UserManagementController extends Controller
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'position_id' => ['nullable', 'integer', 'exists:positions,id'],
             'roles' => ['array'],
-            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)->whereNull('archived_at')],
             'mfa_enforced' => ['boolean'],
         ]);
+
+        TechnicalAccess::assertRoleAssignment($request->user(), null, $validated['roles'] ?? []);
 
         $provisioned = DB::transaction(function () use ($validated, $request, $lifecycleService, $auditLogger): array {
             $result = $lifecycleService->provisionUser($validated, $request->user());
@@ -157,7 +160,7 @@ class UserManagementController extends Controller
                     'is_active' => $m->is_active,
                 ]),
             ],
-            'availableRoles' => Role::query()->where('is_active', true)->orderBy('name')->pluck('name'),
+            'availableRoles' => Role::query()->where('is_active', true)->whereNull('archived_at')->orderBy('name')->pluck('name'),
         ]);
     }
 
@@ -180,7 +183,7 @@ class UserManagementController extends Controller
             ],
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'positions' => Position::query()->where('is_active', true)->orderBy('title')->get(['id', 'department_id', 'title']),
-            'roles' => Role::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'roles' => Role::query()->where('is_active', true)->whereNull('archived_at')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -231,7 +234,7 @@ class UserManagementController extends Controller
 
         $validated = $request->validate([
             'roles' => ['array'],
-            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)],
+            'roles.*' => ['string', Rule::exists('roles', 'name')->where('is_active', true)->whereNull('archived_at')],
         ]);
 
         $newRoles = $validated['roles'] ?? [];
@@ -242,6 +245,7 @@ class UserManagementController extends Controller
             return back()->withErrors(['roles' => 'Cannot remove System Administrator role from the last active System Administrator.']);
         }
 
+        TechnicalAccess::assertRoleAssignment($request->user(), $user, $newRoles);
         $prevRoles = $user->getRoleNames()->values()->all();
         $user->syncRoles($newRoles);
 

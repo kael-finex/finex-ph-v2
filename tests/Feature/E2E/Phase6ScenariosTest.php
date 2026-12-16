@@ -10,7 +10,6 @@ use App\Events\WorkflowSynchronized;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\Department;
-use App\Models\ExtensionRequest;
 use App\Models\LegalCase;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
@@ -25,6 +24,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use LogicException;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class Phase6ScenariosTest extends TestCase
@@ -123,6 +123,7 @@ class Phase6ScenariosTest extends TestCase
         ]);
         $calcA = $this->createCalculation($appA, '120000.00');
 
+        EvidenceFixtures::readiness($appA, $cro);
         $servicing = app(LoanServicingService::class);
         $disb = $servicing->prepareDisbursement($appA, $calcA, 'E2E-DISB-A', $ldoc);
         $approvedDisb = $servicing->approveDisbursement($disb, $finance);

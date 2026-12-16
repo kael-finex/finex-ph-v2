@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Auth\TechnicalAccess;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class RoleController extends Controller
     ];
 
     public const DEV_FORBIDDEN_FINANCIAL_PERMISSIONS = [
+        'approvals.decide', 'approval-authority.configure', 'accounting.post',
         'loan-applications.approve',
         'credit-committee.decide',
         'disbursements.approve',
@@ -36,6 +38,7 @@ class RoleController extends Controller
         'extensions.decide',
         'gl.post',
     ];
+
     public function index(): Response
     {
         Gate::authorize('viewAny', Role::class);
@@ -79,6 +82,9 @@ class RoleController extends Controller
             return back()->withErrors(['permissions' => 'Developer role cannot be granted financial or credit approval permissions.']);
         }
 
+        if ($request->user()->hasRole('Developer') && ($validated['name'] !== 'Developer') && ! empty($validated['permissions'])) {
+            abort(403, 'Provision business role permissions from the approved role matrix.');
+        }
         $role = Role::query()->create(['name' => $validated['name'], 'guard_name' => 'web', 'is_active' => true]);
         if (! empty($validated['permissions']) && $request->user()?->can('permissions.manage')) {
             $role->syncPermissions($validated['permissions']);
@@ -113,7 +119,16 @@ class RoleController extends Controller
             return back()->withErrors(['permissions' => 'Developer role cannot be granted financial or credit approval permissions.']);
         }
 
+        if ($request->user()->hasRole('Developer')) {
+            $added = array_diff($validated['permissions'] ?? [], $role->permissions->pluck('name')->all());
+            abort_if($role->name !== 'Developer' && $added !== [], 403, 'Business permission increases require an approved role matrix.');
+            foreach ($added as $permission) {
+                abort_if(TechnicalAccess::denies($request->user(), $permission), 403, 'Technical administration cannot grant business authority.');
+            }
+        }
+
         $prev = ['name' => $role->name, 'permissions' => $role->permissions->pluck('name')->all()];
+        abort_unless($role->name === $validated['name'], 403, 'Official role identities cannot be renamed.');
         $role->update(['name' => $validated['name']]);
 
         if (array_key_exists('permissions', $validated) && $request->user()?->can('permissions.manage')) {

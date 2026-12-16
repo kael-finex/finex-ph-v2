@@ -3,6 +3,7 @@
 namespace App\Domain\Documents;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Collaboration\RecordSync;
 use App\Domain\Workflow\SubjectRegistry;
 use App\Models\Document;
 use App\Models\DocumentAccessLog;
@@ -13,6 +14,7 @@ use App\Models\User;
 use App\Models\WorkflowInstance;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -38,7 +40,11 @@ class PrivateDocumentService
         ?string $requirementUuid = null,
         ?int $checklistItemId = null,
     ): Document {
-        SubjectRegistry::resolve($subjectType);
+        if (class_exists($subjectType)) {
+            abort_unless(in_array($subjectType, SubjectRegistry::ALLOWED_SUBJECTS, true), 403);
+        } else {
+            SubjectRegistry::resolve($subjectType);
+        }
 
         $ext = strtolower($file->getClientOriginalExtension());
         if ($ext === '' || in_array($ext, self::FORBIDDEN_EXTENSIONS, true)) {
@@ -83,12 +89,27 @@ class PrivateDocumentService
             throw new LogicException('Failed to store document in private object storage.');
         }
 
+        $s3VersionId = null;
+        $cleanup = static function () use ($disk, $storedPath): void {
+            try {
+                if (Storage::disk($disk)->exists($storedPath) && ! Storage::disk($disk)->delete($storedPath)) {
+                    Log::error('Document rollback object cleanup failed.', ['disk' => $disk, 'object_key' => $storedPath]);
+                }
+            } catch (\Throwable $error) {
+                report($error);
+            }
+        };
         try {
+            if ($disk === 's3' && method_exists(Storage::disk($disk), 'getClient')) {
+                $s3VersionId = Storage::disk($disk)->getClient()->headObject(['Bucket' => $bucket, 'Key' => $storedPath])['VersionId'] ?? null;
+            }
+
             return DB::transaction(function () use (
                 $docType, $subjectType, $subjectId, $instance, $title, $actor, $existingDocument,
                 $file, $safeName, $storedPath, $actualMime, $sizeBytes, $sha256, $disk, $bucket,
-                $docUuid, $requirementUuid, $checklistItemId
+                $docUuid, $requirementUuid, $checklistItemId, $cleanup, $s3VersionId
             ): Document {
+                DB::afterRollBack($cleanup);
                 if ($existingDocument) {
                     $doc = $existingDocument;
                     $versionNo = $doc->current_version_no + 1;
@@ -119,6 +140,7 @@ class PrivateDocumentService
                     'storage_disk' => $disk,
                     'bucket' => $bucket,
                     'storage_path' => $storedPath,
+                    's3_version_id' => $s3VersionId,
                     'mime_type' => $actualMime,
                     'size_bytes' => $sizeBytes,
                     'sha256_hash' => $sha256,
@@ -142,41 +164,29 @@ class PrivateDocumentService
                     actor: $actor,
                 );
 
+                RecordSync::document($doc, 'document.uploaded');
+
                 return $doc->fresh(['versions', 'documentType']);
             });
         } catch (\Throwable $e) {
-            // Cleanup orphaned object if database transaction fails
-            try {
-                Storage::disk($disk)->delete($storedPath);
-            } catch (\Throwable) {
-                // Ignore secondary cleanup error
-            }
+            $cleanup();
             throw $e;
         }
     }
 
     public const SCAN_CLEAN = 'clean';
+
     public const SCAN_PENDING = 'pending';
+
     public const SCAN_QUARANTINED = 'quarantined';
+
     public const SCAN_FAILED = 'scan_failed';
+
     public const SCAN_UNAVAILABLE = 'scanner_unavailable';
 
     public function assertScanAllowsOperation(DocumentVersion $version, string $operation): void
     {
-        $status = (string) ($version->scan_status ?? self::SCAN_UNAVAILABLE);
-
-        if (in_array($status, [self::SCAN_QUARANTINED, self::SCAN_FAILED, self::SCAN_PENDING], true)) {
-            abort(403, "Document access blocked: scan status is [{$status}].");
-        }
-
-        if ($status === self::SCAN_UNAVAILABLE) {
-            $allowDevUnscanned = config('app.env') !== 'production'
-                && (bool) config('filesystems.allow_unscanned_in_dev', true);
-
-            if (! $allowDevUnscanned) {
-                abort(403, "Document {$operation} blocked: malware scanner is unavailable and unscanned access is disabled.");
-            }
-        }
+        abort_unless($version->scan_status === self::SCAN_CLEAN, 403, 'Document access requires a clean scan result.');
     }
 
     public function review(Document $document, User $reviewer, string $decision, ?string $remarks = null): Document
@@ -186,9 +196,7 @@ class PrivateDocumentService
         }
 
         $latestVersion = $document->versions()->firstOrFail();
-        if ($decision === 'verified') {
-            $this->assertScanAllowsOperation($latestVersion, 'verification');
-        }
+        $this->assertScanAllowsOperation($latestVersion, 'review');
 
         return DB::transaction(function () use ($document, $latestVersion, $reviewer, $decision, $remarks): Document {
             DocumentReview::query()->create([
@@ -211,6 +219,8 @@ class PrivateDocumentService
                 newValues: ['status' => $newStatus, 'remarks' => $remarks],
                 actor: $reviewer,
             );
+
+            RecordSync::document($document, 'document.reviewed');
 
             return $document->fresh(['reviews', 'versions']);
         });

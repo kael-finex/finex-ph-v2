@@ -3,6 +3,8 @@
 namespace App\Domain\LoanServicing;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Auth\TechnicalAccess;
+use App\Domain\Lending\DisbursementReadiness;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Models\DisbursementRequest;
 use App\Models\LoanAccount;
@@ -86,6 +88,10 @@ class LoanServicingService
         string $paymentReference,
         User $actor,
     ): LoanAccount {
+        if (! $actor->isOperational() || TechnicalAccess::denies($actor, 'disbursements.release')) {
+            throw new LogicException('Technical administration cannot release funds.');
+        }
+
         return DB::transaction(function () use ($request, $calculation, $paymentReference, $actor): LoanAccount {
             /** @var DisbursementRequest $lockedReq */
             $lockedReq = DisbursementRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
@@ -99,6 +105,7 @@ class LoanServicingService
             }
 
             $app = LoanApplication::query()->whereKey($lockedReq->loan_application_id)->lockForUpdate()->firstOrFail();
+            app(DisbursementReadiness::class)->assertReady($app);
             $schedule = $calculation->schedule_snapshot ?? [];
             $maturityDate = count($schedule) > 0 ? $schedule[count($schedule) - 1]['due_date'] : null;
 

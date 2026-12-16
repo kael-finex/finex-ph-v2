@@ -85,6 +85,7 @@ class ApprovalsDocumentsCollaborationSlaTest extends TestCase
         $this->assertSame('scanner_unavailable', $doc->versions->first()->scan_status);
         $this->assertSame(64, strlen($doc->versions->first()->sha256_hash));
 
+        $doc->versions()->update(['scan_status' => 'clean']); // Synthetic scanner fixture.
         app(PrivateDocumentService::class)->review($doc, $user, 'verified', 'Synthetic check passed');
         $this->assertSame('verified', $doc->fresh()->status);
     }

@@ -9,15 +9,18 @@ use App\Models\InsuranceRecord;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
+use App\Models\LoanDocumentation;
 use App\Models\User;
 use Database\Seeders\ChecklistCatalogSeeder;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
+use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class Phase7UnifiedLifecycleTest extends TestCase
@@ -33,7 +36,7 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
-        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
+        $this->seed(OfficialRolesSeeder::class);
         $this->seed(ChecklistCatalogSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
@@ -96,7 +99,7 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->actingAs($crecom)->post("/opportunities/{$opp->id}/transition", ['stage' => 'contracted', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
         $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'awaiting_insurance', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
 
-        \App\Models\LoanDocumentation::query()->create([
+        LoanDocumentation::query()->create([
             'loan_application_id' => $opp->id,
             'client_approval_status' => 'client_approved',
             'signing_status' => 'signed',
@@ -113,6 +116,7 @@ class Phase7UnifiedLifecycleTest extends TestCase
 
         // Confirm insurance policy -> transition to for_disbursement succeeds
         InsuranceRecord::query()->where('loan_application_id', $opp->id)->update(['status' => 'policy_confirmed', 'policy_number' => 'POL-2026-01']);
+        EvidenceFixtures::readiness($opp, $cad);
         $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'for_disbursement', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
         $this->assertSame('for_disbursement', $opp->fresh()->opportunity_stage);
 

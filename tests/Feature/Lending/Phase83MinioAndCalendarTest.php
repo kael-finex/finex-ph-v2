@@ -6,7 +6,6 @@ use App\Domain\Documents\PrivateDocumentService;
 use App\Models\Client;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
-use App\Models\DocumentVersion;
 use App\Models\Industry;
 use App\Models\Lead;
 use App\Models\LoanApplication;
@@ -91,6 +90,8 @@ class Phase83MinioAndCalendarTest extends TestCase
         $this->assertSame(2, $doc->fresh()->current_version_no);
         $this->assertSame(2, $doc->versions()->count());
 
+        // Synthetic scanner fixture; actual scanner availability is verified separately.
+        $doc->versions()->update(['scan_status' => 'clean']);
         // Authorized preview & download
         $this->actingAs($cro)->get(route('crm.leads.checklist-items.preview', [$lead, $item]))->assertOk();
         $this->actingAs($cro)->get(route('crm.leads.checklist-items.download', [$lead, $item]))->assertOk();
@@ -207,7 +208,8 @@ class Phase83MinioAndCalendarTest extends TestCase
             'end_time' => '10:00',
             'visit_type' => 'business',
             'location' => 'Makati City',
-        ])->assertSessionHas('error');
+        ])->assertForbidden();
+        $this->assertDatabaseMissing('credit_investigations', ['loan_application_id' => $opp1->id]);
 
         // CAD schedules opp1 -> automatically moves opp1 to 'scheduled'
         $this->actingAs($cad)->post(route('loan-applications.investigations.schedule', $opp1), [

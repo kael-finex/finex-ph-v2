@@ -19,10 +19,15 @@ use LogicException;
 class IndustryChecklistService
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_RECEIVED = 'received';
+
     public const STATUS_VERIFIED = 'verified';
+
     public const STATUS_NOT_APPLICABLE = 'not_applicable';
+
     public const STATUS_REJECTED = 'rejected';
+
     public const STATUS_RESUBMISSION_REQUIRED = 'resubmission_required';
 
     public const ALL_STATUSES = [
@@ -279,34 +284,43 @@ class IndustryChecklistService
             throw new LogicException('Justification remarks are required when marking a requirement Not Applicable.');
         }
 
-        $oldStatus = $item->status;
-        $updates = [
-            'status' => $status,
-            'remarks' => $remarks !== null ? trim($remarks) : $item->remarks,
-        ];
+        return DB::transaction(function () use ($lead, $item, $status, $remarks, $actor) {
+            if ($status === self::STATUS_VERIFIED) {
+                if (! $item->document) {
+                    throw new LogicException('Verification requires supporting evidence.');
+                }
+                $this->privateDocumentService->review($item->document, $actor, 'verified', $remarks);
+            }
 
-        if ($status === self::STATUS_RECEIVED) {
-            $updates['received_by'] = $actor->id;
-            $updates['received_at'] = now();
-        }
+            $oldStatus = $item->status;
+            $updates = [
+                'status' => $status,
+                'remarks' => $remarks !== null ? trim($remarks) : $item->remarks,
+            ];
 
-        if (in_array($status, [self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE, self::STATUS_REJECTED, self::STATUS_RESUBMISSION_REQUIRED], true)) {
-            $updates['verified_by'] = $actor->id;
-            $updates['verified_at'] = now();
-        }
+            if ($status === self::STATUS_RECEIVED) {
+                $updates['received_by'] = $actor->id;
+                $updates['received_at'] = now();
+            }
 
-        $item->update($updates);
+            if (in_array($status, [self::STATUS_VERIFIED, self::STATUS_NOT_APPLICABLE, self::STATUS_REJECTED, self::STATUS_RESUBMISSION_REQUIRED], true)) {
+                $updates['verified_by'] = $actor->id;
+                $updates['verified_at'] = now();
+            }
 
-        $this->auditLogger->log(
-            'crm_lead.checklist_item_updated',
-            LeadChecklistItem::class,
-            $item->id,
-            ['status' => $oldStatus],
-            ['status' => $status, 'item_code' => $item->item_code, 'lead_id' => $lead->id],
-            $actor,
-        );
+            $item->update($updates);
 
-        return $item->fresh(['document', 'receiver', 'verifier']);
+            $this->auditLogger->log(
+                'crm_lead.checklist_item_updated',
+                LeadChecklistItem::class,
+                $item->id,
+                ['status' => $oldStatus],
+                ['status' => $status, 'item_code' => $item->item_code, 'lead_id' => $lead->id],
+                $actor,
+            );
+
+            return $item->fresh(['document', 'receiver', 'verifier']);
+        });
     }
 
     public function uploadDocumentForChecklistItem(
@@ -328,55 +342,57 @@ class IndustryChecklistService
             throw new LogicException('Unauthorized to upload documents for lead checklist.');
         }
 
-        $docType = DocumentType::query()->where('code', 'DOC-0006')->first()
-            ?? DocumentType::query()->firstOrCreate(
-                ['code' => 'DOC-0006'],
-                [
-                    'name' => 'File Checklist',
-                    'category' => 'checklist',
-                    'allowed_mimes' => 'application/pdf,image/jpeg,image/png,text/plain',
-                    'max_size_kb' => 10240,
-                    'is_active' => true,
-                ],
+        return DB::transaction(function () use ($lead, $item, $file, $remarks, $actor) {
+            $docType = DocumentType::query()->where('code', 'DOC-0006')->first()
+                ?? DocumentType::query()->firstOrCreate(
+                    ['code' => 'DOC-0006'],
+                    [
+                        'name' => 'File Checklist',
+                        'category' => 'checklist',
+                        'allowed_mimes' => 'application/pdf,image/jpeg,image/png,text/plain',
+                        'max_size_kb' => 10240,
+                        'is_active' => true,
+                    ],
+                );
+
+            $existingDoc = $item->document_id ? $item->document : null;
+            if ($existingDoc && $existingDoc->status === 'verified') {
+                $existingDoc = null; // Create new document instead of overwriting verified document
+            }
+
+            $doc = $this->privateDocumentService->upload(
+                file: $file,
+                docType: $docType,
+                subjectType: 'lead',
+                subjectId: $lead->id,
+                instance: null,
+                title: "[{$item->item_code}] {$item->title}",
+                actor: $actor,
+                existingDocument: $existingDoc,
+                recordUuid: $lead->uuid,
+                requirementUuid: $item->item_code,
+                checklistItemId: $item->id,
             );
 
-        $existingDoc = $item->document_id ? $item->document : null;
-        if ($existingDoc && $existingDoc->status === 'verified') {
-            $existingDoc = null; // Create new document instead of overwriting verified document
-        }
+            $item->update([
+                'document_id' => $doc->id,
+                'status' => self::STATUS_RECEIVED,
+                'received_by' => $actor->id,
+                'received_at' => now(),
+                'remarks' => $remarks !== null && trim($remarks) !== '' ? trim($remarks) : $item->remarks,
+            ]);
 
-        $doc = $this->privateDocumentService->upload(
-            file: $file,
-            docType: $docType,
-            subjectType: 'lead',
-            subjectId: $lead->id,
-            instance: null,
-            title: "[{$item->item_code}] {$item->title}",
-            actor: $actor,
-            existingDocument: $existingDoc,
-            recordUuid: $lead->uuid,
-            requirementUuid: $item->item_code,
-            checklistItemId: $item->id,
-        );
+            $this->auditLogger->log(
+                'crm_lead.checklist_document_uploaded',
+                LeadChecklistItem::class,
+                $item->id,
+                null,
+                ['document_id' => $doc->id, 'item_code' => $item->item_code, 'lead_id' => $lead->id],
+                $actor,
+            );
 
-        $item->update([
-            'document_id' => $doc->id,
-            'status' => self::STATUS_RECEIVED,
-            'received_by' => $actor->id,
-            'received_at' => now(),
-            'remarks' => $remarks !== null && trim($remarks) !== '' ? trim($remarks) : $item->remarks,
-        ]);
-
-        $this->auditLogger->log(
-            'crm_lead.checklist_document_uploaded',
-            LeadChecklistItem::class,
-            $item->id,
-            null,
-            ['document_id' => $doc->id, 'item_code' => $item->item_code, 'lead_id' => $lead->id],
-            $actor,
-        );
-
-        return $item->fresh(['document', 'receiver', 'verifier']);
+            return $item->fresh(['document', 'receiver', 'verifier']);
+        });
     }
 
     /**
@@ -407,7 +423,8 @@ class IndustryChecklistService
                 self::STATUS_VERIFIED => 'verified',
                 self::STATUS_RECEIVED => 'submitted',
                 self::STATUS_NOT_APPLICABLE => 'not_applicable',
-                self::STATUS_REJECTED, self::STATUS_RESUBMISSION_REQUIRED => 'rejected',
+                self::STATUS_REJECTED => 'rejected',
+                self::STATUS_RESUBMISSION_REQUIRED => 'resubmission_required',
                 default => 'pending',
             };
 
@@ -418,6 +435,10 @@ class IndustryChecklistService
                 ],
                 [
                     'requirement_level' => $leadItem->requirement_level,
+                    'pack_group' => $leadItem->pack_group,
+                    'is_provisional' => $leadItem->is_provisional,
+                    'is_superseded' => $leadItem->is_superseded,
+                    'applicability_status' => $leadItem->applicability_status,
                     'status' => $mappedStatus,
                     'document_id' => $leadItem->document_id,
                     'reviewed_by' => $leadItem->verified_by ?? $leadItem->received_by,
@@ -449,9 +470,8 @@ class IndustryChecklistService
 
     private function isRestrictedLeadUser(User $user): bool
     {
-        return $user->hasRole('User')
+        return $user->hasAnyRole(['User', 'Client Relations Officer'])
             && ! $user->hasAnyRole([
-                'Client Relations Officer',
                 'Sales Manager',
                 'Chief Executive Officer',
                 'Chief Operating Officer',

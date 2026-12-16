@@ -18,6 +18,7 @@ use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\WorkflowTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LogicException;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class CollectionsAndExtensionsTest extends TestCase
@@ -73,6 +74,7 @@ class CollectionsAndExtensionsTest extends TestCase
             'schedule_snapshot' => $res['schedule'],
         ]);
 
+        EvidenceFixtures::readiness($app, $cro);
         $servicing = app(LoanServicingService::class);
         $disb = $servicing->prepareDisbursement($app, $calc, 'DISB-COL-1', $cro);
         $account = $servicing->releaseAndBookLoan($servicing->approveDisbursement($disb, $finMgr), $calc, 'FT-COL-1', $finMgr);

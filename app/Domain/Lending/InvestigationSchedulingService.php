@@ -3,16 +3,18 @@
 namespace App\Domain\Lending;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Collaboration\RecordSync;
 use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Pipeline\PipelineTransitionService;
-use App\Events\WorkflowSynchronized;
 use App\Enums\AccountStatus;
+use App\Events\WorkflowSynchronized;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
 use App\Models\LoanApplication;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use LogicException;
 
 class InvestigationSchedulingService
@@ -26,6 +28,7 @@ class InvestigationSchedulingService
     public function scheduleAppointment(LoanApplication $opportunity, array $data, User $actor): CreditInvestigation
     {
         $this->assertCanSchedule($actor);
+        Gate::forUser($actor)->authorize('view', $opportunity);
 
         $investigatorId = (int) $data['assigned_investigator_id'];
         $date = (string) $data['scheduled_date'];
@@ -40,6 +43,8 @@ class InvestigationSchedulingService
         }
 
         return DB::transaction(function () use ($opportunity, $data, $actor, $investigatorId, $date, $startTime, $endTime): CreditInvestigation {
+            $parent = LoanApplication::query()->whereKey($opportunity->id)->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('view', $parent);
             // Serialize concurrent bookings for the same investigator on MariaDB/InnoDB.
             User::query()->whereKey($investigatorId)->lockForUpdate()->firstOrFail();
 
@@ -105,10 +110,10 @@ class InvestigationSchedulingService
                     stageCode: 'scheduled',
                     timestamp: now('Asia/Manila')->toIso8601String(),
                 ));
-            });
+            }, 3);
 
             return $inv->fresh(['investigator', 'loanApplication']);
-        });
+        }, 3);
     }
 
     public function rescheduleAppointment(CreditInvestigation $appointment, array $data, User $actor): CreditInvestigation
@@ -129,6 +134,8 @@ class InvestigationSchedulingService
 
         return DB::transaction(function () use ($appointment, $data, $actor, $investigatorId, $date, $startTime, $endTime): CreditInvestigation {
             $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            $this->assertCanMutateAppointment($lockedAppt, $actor);
+            Gate::forUser($actor)->authorize('view', $lockedAppt->loanApplication);
             if ($lockedAppt->appointment_status !== 'scheduled') {
                 throw new LogicException('Only active scheduled appointments can be rescheduled.');
             }
@@ -167,8 +174,10 @@ class InvestigationSchedulingService
                 $actor,
             );
 
+            RecordSync::queue($replacement->loanApplication, 'investigation.rescheduled');
+
             return $replacement->fresh(['investigator', 'loanApplication']);
-        });
+        }, 3);
     }
 
     public function cancelAppointment(CreditInvestigation $appointment, string $reason, User $actor): CreditInvestigation
@@ -181,6 +190,8 @@ class InvestigationSchedulingService
 
         return DB::transaction(function () use ($appointment, $reason, $actor): CreditInvestigation {
             $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            $this->assertCanMutateAppointment($lockedAppt, $actor);
+            Gate::forUser($actor)->authorize('view', $lockedAppt->loanApplication);
             if ($lockedAppt->appointment_status !== 'scheduled') {
                 throw new LogicException('Only active scheduled appointments can be cancelled.');
             }
@@ -200,8 +211,10 @@ class InvestigationSchedulingService
                 $actor,
             );
 
+            RecordSync::queue($lockedAppt->loanApplication, 'investigation.cancelled');
+
             return $lockedAppt->fresh();
-        });
+        }, 3);
     }
 
     public function completeInvestigation(
@@ -214,6 +227,8 @@ class InvestigationSchedulingService
 
         return DB::transaction(function () use ($appointment, $data, $file, $actor): CreditInvestigation {
             $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            $this->assertCanMutateAppointment($lockedAppt, $actor);
+            Gate::forUser($actor)->authorize('view', $lockedAppt->loanApplication);
             if ($lockedAppt->appointment_status !== 'scheduled') {
                 throw new LogicException('Only active scheduled appointments can be marked completed.');
             }
@@ -267,15 +282,17 @@ class InvestigationSchedulingService
                 $actor,
             );
 
+            RecordSync::queue($appointment->loanApplication, 'investigation.completed');
+
             return $appointment->fresh(['investigator', 'loanApplication']);
-        });
+        }, 3);
     }
 
     private function assertCanSchedule(User $actor): void
     {
         if (
             ! $actor->can('credit-investigations.manage')
-            && ! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator', 'Developer'])
+            && ! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator'])
         ) {
             throw new LogicException('Only CAD or Credit Investigator may manage investigation appointments.');
         }
@@ -336,7 +353,7 @@ class InvestigationSchedulingService
             ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->where('start_time', '<', $endTime)
             ->where('end_time', '>', $startTime)
-            ->exists();
+            ->lockForUpdate()->first();
 
         if ($overlap) {
             throw new LogicException('Investigator already has an overlapping scheduled appointment during this time window.');

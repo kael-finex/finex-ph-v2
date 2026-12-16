@@ -3,8 +3,10 @@
 namespace App\Domain\Workflow;
 
 use App\Domain\Audit\AuditLogger;
+use App\Domain\Lending\DisbursementReadiness;
 use App\Events\WorkflowSynchronized;
 use App\Models\Document;
+use App\Models\LoanApplication;
 use App\Models\RecordComment;
 use App\Models\User;
 use App\Models\WorkflowApprovalRequest;
@@ -128,6 +130,9 @@ class WorkflowTransitionService
             }
 
             $toStep = $transition->toStep()->with('stage')->firstOrFail();
+            if (in_array($locked->subject_type, ['loan_application', LoanApplication::class], true) && $toStep->stage?->phase?->code === 'PHASE-F') {
+                app(DisbursementReadiness::class)->assertReady(LoanApplication::query()->whereKey($locked->subject_id)->lockForUpdate()->firstOrFail());
+            }
             $fromStepId = $locked->current_step_id;
             $isTerminal = (bool) $toStep->stage?->is_terminal && ! $toStep->outgoingTransitions()->exists();
 

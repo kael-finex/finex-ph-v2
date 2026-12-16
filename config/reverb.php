@@ -82,7 +82,7 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-                'allowed_origins' => array_filter(array_map('trim', explode(',', (string) env('REVERB_ALLOWED_ORIGINS', 'https://finex.test')))),
+                'allowed_origins' => array_values(array_filter(array_map(static fn ($origin) => str_contains(trim($origin), '://') ? parse_url(trim($origin), PHP_URL_HOST) : trim($origin), explode(',', (string) env('REVERB_ALLOWED_ORIGINS', env('APP_URL', 'https://finex.test')))))),
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

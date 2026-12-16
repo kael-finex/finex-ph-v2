@@ -7,7 +7,6 @@ use App\Models\AuditLog;
 use App\Models\Industry;
 use App\Models\IndustryChecklistTemplate;
 use App\Models\Lead;
-use App\Models\LeadChecklistItem;
 use App\Models\LoanApplication;
 use App\Models\RequirementCatalogItem;
 use App\Models\User;
@@ -20,6 +19,7 @@ use Database\Seeders\PipelineStageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\EvidenceFixtures;
 use Tests\TestCase;
 
 class IndustryChecklist75Test extends TestCase
@@ -202,6 +202,7 @@ class IndustryChecklist75Test extends TestCase
         ])->assertSessionHas('error');
         $this->assertSame('pending', $item->fresh()->status);
 
+        EvidenceFixtures::attach($item, $cro);
         // CAD can verify
         $this->actingAs($cad)->post(route('crm.leads.checklist-items.status', [$lead, $item]), [
             'status' => 'verified',
@@ -222,6 +223,7 @@ class IndustryChecklist75Test extends TestCase
         // Collect remaining core mandatory Endorsement Pack items (E02, E03, E26)
         foreach (['E02', 'E03', 'E26'] as $code) {
             $reqItem = $lead->checklistItems()->where('item_code', $code)->firstOrFail();
+            EvidenceFixtures::attach($reqItem, $cro);
             $this->actingAs($cro)->post(route('crm.leads.checklist-items.status', [$lead, $reqItem]), [
                 'status' => 'received',
             ])->assertSessionHas('status');

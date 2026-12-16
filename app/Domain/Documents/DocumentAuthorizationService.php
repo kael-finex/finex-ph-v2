@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents;
 
+use App\Domain\Lending\OpportunityAccess;
 use App\Domain\Workflow\SubjectRegistry;
 use App\Models\Client;
 use App\Models\Document;
@@ -14,14 +15,15 @@ use Illuminate\Support\Facades\Gate;
 
 class DocumentAuthorizationService
 {
-    public function authorizeSubject(User $user, string $subjectType, int $subjectId): void
+    public function authorizeSubject(User $user, string $subjectType, int $subjectId, int $depth = 0): void
     {
+        abort_if($depth > 5 || ! $user->isOperational() || $user->hasRole('Developer'), 403);
         $resolvedClass = class_exists($subjectType) ? $subjectType : SubjectRegistry::resolve($subjectType);
 
         if ($resolvedClass === Lead::class) {
             $lead = Lead::query()->findOrFail($subjectId);
             abort_unless($user->can('crm.view'), 403);
-            if ($this->isRestrictedLeadUser($user)) {
+            if ($this->isRestrictedLeadUser($user) || $user->hasRole('Client Relations Officer')) {
                 abort_unless((int) $lead->assigned_cro_id === (int) $user->id, 403, 'You may only access Leads assigned to you.');
             }
 
@@ -36,7 +38,7 @@ class DocumentAuthorizationService
         }
 
         if ($resolvedClass === Client::class) {
-            abort_unless($user->can('clients.view') || $user->can('crm.view'), 403);
+            Gate::forUser($user)->authorize('view', Client::query()->findOrFail($subjectId));
 
             return;
         }
@@ -44,12 +46,12 @@ class DocumentAuthorizationService
         if ($resolvedClass === WorkflowInstance::class) {
             $instance = WorkflowInstance::query()->findOrFail($subjectId);
             if ($instance->subject_type && $instance->subject_id && $instance->subject_type !== 'workflow_instance') {
-                $this->authorizeSubject($user, $instance->subject_type, (int) $instance->subject_id);
+                $this->authorizeSubject($user, $instance->subject_type, (int) $instance->subject_id, $depth + 1);
 
                 return;
             }
             abort_unless(
-                $user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department']),
+                $user->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department']),
                 403,
             );
 
@@ -61,86 +63,55 @@ class DocumentAuthorizationService
 
     public function authorizeDocument(User $user, Document $document): void
     {
-        if ($user->hasRole('Developer')) {
-            return;
-        }
-
-        if ($document->subject_type && $document->subject_id) {
-            $this->authorizeSubject($user, $document->subject_type, (int) $document->subject_id);
-
-            return;
-        }
-
-        if ($document->workflow_instance_id && $document->workflowInstance) {
-            $instance = $document->workflowInstance;
-            $this->authorizeSubject($user, $instance->subject_type, (int) $instance->subject_id);
-
-            return;
-        }
-
-        abort(403, 'Document lacks an authorized canonical subject.');
+        abort_if(! $user->isOperational() || $user->hasRole('Developer'), 403);
+        // List, metadata, history and content all use precisely the same predicate.
+        abort_unless($this->scopeDocumentsQuery(Document::query(), $user)->whereKey($document->id)->exists(), 403);
     }
 
-    /**
-     * Scope Document queries to records the user is authorized to view.
-     *
-     * @param  Builder<Document>  $query
-     * @return Builder<Document>
-     */
     public function scopeDocumentsQuery(Builder $query, User $user): Builder
     {
-        if ($user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager'])) {
-            return $query;
+        if (! $user->isOperational() || $user->hasRole('Developer') || ! ($user->can('documents.view') || $user->can('crm.view'))) {
+            return $query->whereRaw('1 = 0');
+        }
+        $apps = OpportunityAccess::scope(LoanApplication::query(), $user)->select('id');
+        $leads = Lead::query()->whereRaw('1 = 0');
+        if ($user->can('crm.view')) {
+            $leads = Lead::query();
+            if (! $user->hasRole('Sales Manager')) {
+                $leads->where('assigned_cro_id', $user->id);
+            }
+        }
+        $query->where(function ($q) use ($apps, $leads) {
+            $q->where(fn ($q) => $q->whereIn('subject_type', [Lead::class, 'lead'])->whereIn('subject_id', (clone $leads)->select('id')))
+                ->orWhere(fn ($q) => $q->whereIn('subject_type', [LoanApplication::class, 'loan_application'])->whereIn('subject_id', clone $apps))
+                ->orWhere(function ($q) use ($apps) {
+                    // Both sides of conversion plus the actual carried checklist link must agree.
+                    $q->whereIn('subject_type', [Lead::class, 'lead'])
+                        ->whereExists(function ($link) use ($apps) {
+                            $link->selectRaw('1')->from('application_checklist_items as carried')
+                                ->join('loan_applications as app', 'app.id', '=', 'carried.loan_application_id')
+                                ->join('leads as origin', 'origin.id', '=', 'app.lead_id')
+                                ->whereColumn('carried.document_id', 'documents.id')
+                                ->whereColumn('app.lead_id', 'documents.subject_id')
+                                ->whereColumn('origin.converted_opportunity_id', 'app.id')
+                                ->whereIn('app.id', clone $apps);
+                        });
+                });
+        });
+        if (OpportunityAccess::limited($user)) {
+            if ($user->hasRole('Human Resources')) {
+                $query->where(fn ($q) => $q->whereIn('requirement_uuid', ['E06', 'insurance', 'policy'])->orWhereHas('documentType', fn ($q) => $q->where('category', 'insurance')));
+            }
+            if ($user->hasRole('Credit Investigator')) {
+                $query->where(fn ($q) => $q->where('requirement_uuid', 'like', 'ci-report-%')->orWhereIn('requirement_uuid', ['E19', 'C17', 'C18', 'C19', 'C20', 'C21'])->orWhereHas('documentType', fn ($q) => $q->where('category', 'investigation')));
+            }
         }
 
-        if ($user->hasRole('Credit Investigator')) {
-            $appIds = LoanApplication::query()
-                ->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id))
-                ->pluck('id');
-
-            return $query->whereIn('subject_type', [LoanApplication::class, 'loan_application'])
-                ->whereIn('subject_id', $appIds);
-        }
-
-        if ($user->hasRole('Human Resources')) {
-            $appIds = LoanApplication::query()
-                ->where(fn ($q) => $q
-                    ->where('opportunity_stage', 'awaiting_insurance')
-                    ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)))
-                ->pluck('id');
-
-            return $query->whereIn('subject_type', [LoanApplication::class, 'loan_application'])
-                ->whereIn('subject_id', $appIds);
-        }
-
-        if ($user->hasRole('Client Relations Officer')) {
-            $leadIds = Lead::query()->where('assigned_cro_id', $user->id)->pluck('id');
-            $appIds = LoanApplication::query()->where('assigned_cro_id', $user->id)->pluck('id');
-
-            return $query->where(fn ($q) => $q
-                ->where(fn ($lq) => $lq->whereIn('subject_type', [Lead::class, 'lead'])->whereIn('subject_id', $leadIds))
-                ->orWhere(fn ($aq) => $aq->whereIn('subject_type', [LoanApplication::class, 'loan_application'])->whereIn('subject_id', $appIds)));
-        }
-
-        if ($this->isRestrictedLeadUser($user)) {
-            $leadIds = Lead::query()->where('assigned_cro_id', $user->id)->pluck('id');
-
-            return $query->whereIn('subject_type', [Lead::class, 'lead'])
-                ->whereIn('subject_id', $leadIds);
-        }
-
-        return $query->whereRaw('1 = 0');
+        return $query;
     }
 
     private function isRestrictedLeadUser(User $user): bool
     {
-        return $user->hasRole('User')
-            && ! $user->hasAnyRole([
-                'Client Relations Officer',
-                'Sales Manager',
-                'Chief Executive Officer',
-                'Chief Operating Officer',
-                'Developer',
-            ]);
+        return $user->hasRole('User') && ! $user->hasRole('Sales Manager');
     }
 }
