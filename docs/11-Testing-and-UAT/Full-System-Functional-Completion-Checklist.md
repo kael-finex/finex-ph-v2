@@ -1,7 +1,7 @@
 # Full-System Functional Completion Checklist
 
 Branch: `feature/full-system-functional-completion`  
-Latest verified commit: `712ad7b4399d1bf2b068064af9ebb6402b3cbc35`
+Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6da`
 
 ## Completed
 
@@ -21,6 +21,11 @@ Latest verified commit: `712ad7b4399d1bf2b068064af9ebb6402b3cbc35`
 - [x] Receivable/payable payment allocation forms with over-allocation guards
 - [x] Bank statement CSV import with duplicate hash protection
 - [x] Bank statement line amount/account matching endpoint
+- [x] Reversal reporting includes both the original entry and posted contra entry; regression covered in `AccountingEnterpriseTest`
+- [x] Archived chart accounts remain visible in historical trial balances
+- [x] Synthetic loan principal journal maps to control account `1110`; interest accrual maps to `1120`; focused test reconciles PHP 2,100,000 to PHP 2,100,000 with zero variance on isolated SQLite
+- [x] Demo seeder no longer backfills unrelated contacts or fabricates verified documents and missing file versions
+- [x] Proposed impairment rules use a distinct allowance control account; rerunning the Accounting seeder preserves approved posting rules and rejects conflicting account-code identities
 
 ## In progress
 
@@ -29,6 +34,8 @@ Latest verified commit: `712ad7b4399d1bf2b068064af9ebb6402b3cbc35`
 - [ ] Expense/asset/budget posting, revision and disposal workflows
 - [ ] Remaining accounting configuration and reporting actions
 - [ ] Guarded twelve-month demo generation and isolated reconciliation
+- [ ] Demo bank, fee, repayment, fixed-asset, and trade control balances require event-level posting and independent reconciliation; the focused principal check does not establish overall financial integrity
+- [ ] Approved lending accounting policies, configurable control-account mappings, tax applicability, PFRS framework, and official printable templates
 - [ ] Full non-accounting CRUD/lifecycle completion
 - [ ] Security role matrix and Phase 8.3.2 integration verification
 - [ ] Browser, MinIO/scanner, WebSocket, concurrency and external integration evidence
@@ -36,3 +43,5 @@ Latest verified commit: `712ad7b4399d1bf2b068064af9ebb6402b3cbc35`
 ## Not claimed as passed
 
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
+
+Latest financial integrity evidence: full isolated PHPUnit run passed 170 tests (159 passed, 11 skipped; 1,198 assertions) after the seeder-mapping regression. `graphify update` rebuilt the local code graph with 4,891 nodes and 14,201 edges.

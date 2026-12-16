@@ -29,14 +29,13 @@ class FinancialReportingService
      */
     public function trialBalance(?string $from = null, ?string $to = null): array
     {
-        $accounts = ChartOfAccount::query()
-            ->where('is_active', true)
-            ->orderBy('account_code')
-            ->get();
+        // Archived accounts still carry historical balances and must remain in reports.
+        $accounts = ChartOfAccount::query()->orderBy('account_code')->get();
 
         $lineSums = DB::table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
-            ->where('je.status', 'posted')
+            // A reversed entry remains part of history; its posted contra entry offsets it.
+            ->whereIn('je.status', ['posted', 'reversed'])
             ->when($from, fn ($q) => $q->whereDate('je.entry_date', '>=', $from))
             ->when($to, fn ($q) => $q->whereDate('je.entry_date', '<=', $to))
             ->groupBy('jel.chart_of_account_id')

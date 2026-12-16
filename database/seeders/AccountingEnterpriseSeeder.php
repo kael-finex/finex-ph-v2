@@ -14,6 +14,7 @@ use App\Models\Accounting\TaxRate;
 use App\Models\ChartOfAccount;
 use App\Models\Department;
 use Illuminate\Database\Seeder;
+use LogicException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -153,6 +154,7 @@ class AccountingEnterpriseSeeder extends Seeder
             ['1130', 'Accounts Receivable — Trade', 'asset', 'current_asset', 'debit', false, true, true],
             ['1140', 'Advances to Officers & Employees', 'asset', 'current_asset', 'debit', false, false, true],
             ['1150', 'Prepaid Expenses', 'asset', 'current_asset', 'debit', false, false, true],
+            ['1190', 'Allowance for Credit Losses', 'asset', 'contra_asset', 'credit', true, true, false],
             ['1210', 'Input VAT / Tax Credits', 'asset', 'current_asset', 'debit', false, false, true],
             ['1510', 'Property, Equipment & Fixed Assets', 'asset', 'non_current_asset', 'debit', false, false, true],
             ['1590', 'Accumulated Depreciation', 'asset', 'contra_asset', 'credit', false, false, true],
@@ -192,7 +194,7 @@ class AccountingEnterpriseSeeder extends Seeder
 
         $accountsByCode = [];
         foreach ($coaRows as [$code, $name, $type, $class, $normal, $reconcilable, $control, $direct]) {
-            $accountsByCode[$code] = ChartOfAccount::query()->updateOrCreate(
+            $accountsByCode[$code] = ChartOfAccount::query()->firstOrCreate(
                 ['account_code' => $code],
                 [
                     'account_name' => $name,
@@ -206,6 +208,10 @@ class AccountingEnterpriseSeeder extends Seeder
                     'config_status' => 'pending_accounting_policy',
                 ],
             );
+            $account = $accountsByCode[$code];
+            if ($account->account_name !== $name || $account->account_type !== $type || $account->account_classification !== $class || $account->normal_balance !== $normal) {
+                throw new LogicException("Chart account code {$code} is already assigned to a different account; Accounting migration review is required.");
+            }
         }
 
         // 5. Journals
@@ -244,14 +250,14 @@ class AccountingEnterpriseSeeder extends Seeder
             ['loan_processing_fee', 'Loan Processing Fee Recognition', 'LJ', '1020', '4020'],
             ['loan_service_fee', 'Loan Service Fee Recognition', 'LJ', '1020', '4030'],
             ['loan_penalty', 'Loan Penalty Collection', 'CRJ', '1020', '4040'],
-            ['loan_provision', 'Loan Loss Provision', 'AJ', '5120', '1110'],
-            ['loan_write_off', 'Approved Loan Write-Off', 'AJ', '5120', '1110'],
+            ['loan_provision', 'Loan Loss Provision', 'AJ', '5120', '1190'],
+            ['loan_write_off', 'Approved Loan Write-Off', 'AJ', '1190', '1110'],
             ['loan_recovery', 'Written-Off Loan Recovery', 'CRJ', '1020', '4090'],
             ['fixed_asset_depreciation', 'Monthly Fixed Asset Depreciation', 'AJ', '5110', '1590'],
         ];
 
         foreach ($rules as [$eventCode, $eventName, $jCode, $drCode, $crCode]) {
-            AccountingPostingRule::query()->updateOrCreate(
+            AccountingPostingRule::query()->firstOrCreate(
                 ['event_code' => $eventCode],
                 [
                     'event_name' => $eventName,

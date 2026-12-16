@@ -18,6 +18,7 @@ use App\Models\Accounting\TaxCode;
 use App\Models\AuditLog;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
+use App\Models\Industry;
 use App\Models\LoanAccount;
 use App\Models\LoanApplication;
 use App\Models\User;
@@ -26,6 +27,7 @@ use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
+use Database\Seeders\SyntheticDemoDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use LogicException;
@@ -53,6 +55,45 @@ class AccountingEnterpriseTest extends TestCase
         $b = Money::fromDecimal('200.20');
         $this->assertSame('300.30', $a->add($b)->toDecimal());
         $this->assertSame(30030, $a->add($b)->centavos());
+    }
+
+    public function test_synthetic_loan_principal_reconciles_to_its_posted_control_account(): void
+    {
+        User::factory()->create(['account_status' => 'active']);
+        Industry::query()->create(['code' => 'IND-DEMO-TEST', 'name' => 'Synthetic test industry', 'is_active' => true]);
+        $this->seed(SyntheticDemoDataSeeder::class);
+
+        $reconciliation = app(LendingAccountingService::class)->reconcileSubledgerVsGl();
+        $this->assertSame('2100000.00', $reconciliation['subledger_principal']);
+        $this->assertSame('2100000.00', $reconciliation['gl_principal']);
+        $this->assertSame('0.00', $reconciliation['variance']);
+        $this->assertDatabaseCount('documents', 0);
+
+        $this->assertDatabaseHas('journal_entry_lines', [
+            'journal_entry_id' => \App\Models\JournalEntry::query()->where('entry_number', 'JE-DEMO-0003')->value('id'),
+            'chart_of_account_id' => ChartOfAccount::query()->where('account_code', '1120')->value('id'),
+            'debit_amount' => '26250.00',
+        ]);
+
+        $this->seed(SyntheticDemoDataSeeder::class);
+        $this->assertSame(4, \App\Models\JournalEntry::query()->where('entry_number', 'like', 'JE-DEMO-%')->count());
+        $this->assertSame('0.00', app(LendingAccountingService::class)->reconcileSubledgerVsGl()['variance']);
+    }
+
+    public function test_accounting_seeder_preserves_approved_rules_and_rejects_account_code_collisions(): void
+    {
+        $provision = AccountingPostingRule::query()->where('event_code', 'loan_provision')->firstOrFail();
+        $allowance = ChartOfAccount::query()->where('account_code', '1190')->firstOrFail();
+        $this->assertSame($allowance->id, $provision->credit_account_id);
+
+        $provision->update(['config_status' => 'approved']);
+        $this->seed(AccountingEnterpriseSeeder::class);
+        $this->assertSame('approved', $provision->fresh()->config_status);
+
+        $cash = ChartOfAccount::query()->where('account_code', '1020')->firstOrFail();
+        $cash->update(['account_name' => 'Different historical account']);
+        $this->expectException(LogicException::class);
+        $this->seed(AccountingEnterpriseSeeder::class);
     }
 
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
@@ -110,6 +151,9 @@ class AccountingEnterpriseTest extends TestCase
         // Checker posts entry
         $posted = $engine->postDirectly($je, $checker);
         $this->assertSame('posted', $posted->status);
+        $income->update(['is_active' => false]);
+        $this->assertSame('500.00', app(FinancialReportingService::class)->trialBalance()['total_credit']);
+        $income->update(['is_active' => true]);
 
         // Posted entry is immutable
         try {
@@ -123,6 +167,9 @@ class AccountingEnterpriseTest extends TestCase
         $reversal = $engine->reverseJournalEntry($posted, 'Posted to wrong period', $checker);
         $this->assertSame('posted', $reversal->status);
         $this->assertSame('reversed', $posted->fresh()->status);
+        $trialBalance = app(FinancialReportingService::class)->trialBalance();
+        $this->assertSame('0.00', $trialBalance['total_debit']);
+        $this->assertSame('0.00', $trialBalance['total_credit']);
 
         // Locked period rejects new postings
         $period = AccountingPeriod::query()->where('code', '2026-06')->firstOrFail();

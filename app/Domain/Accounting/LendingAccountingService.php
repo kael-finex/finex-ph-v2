@@ -140,15 +140,13 @@ class LendingAccountingService
     public function reconcileSubledgerVsGl(): array
     {
         $subledgerPrincipal = Money::fromDecimal((string) LoanAccount::query()->sum('principal_outstanding'));
-        $glPrincipalCentavos = (int) round(((float) DB::table('journal_entry_lines as jel')
+        $glPrincipal = Money::fromDecimal((string) DB::table('journal_entry_lines as jel')
             ->join('journal_entries as je', 'je.id', '=', 'jel.journal_entry_id')
             ->join('chart_of_accounts as coa', 'coa.id', '=', 'jel.chart_of_account_id')
-            ->where('je.status', 'posted')
+            ->whereIn('je.status', ['posted', 'reversed'])
             ->where('coa.account_code', '1110')
             ->selectRaw('COALESCE(SUM(jel.debit_amount - jel.credit_amount), 0) as net')
-            ->value('net')) * 100);
-
-        $glPrincipal = Money::fromCentavos($glPrincipalCentavos);
+            ->value('net'));
         $variance = $subledgerPrincipal->subtract($glPrincipal);
 
         return [

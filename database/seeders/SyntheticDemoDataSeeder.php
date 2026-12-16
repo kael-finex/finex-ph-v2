@@ -16,10 +16,6 @@ use App\Models\CreditApprovalMemo;
 use App\Models\CreditInvestigation;
 use App\Models\Department;
 use App\Models\DisbursementRequest;
-use App\Models\Document;
-use App\Models\DocumentFolder;
-use App\Models\DocumentType;
-use App\Models\DocumentVersion;
 use App\Models\IndividualBorrower;
 use App\Models\Industry;
 use App\Models\InsuranceRecord;
@@ -51,18 +47,6 @@ class SyntheticDemoDataSeeder extends Seeder
         $salesDept = Department::query()->where('code', 'DEPT-SALES')->first();
         $cadDept = Department::query()->where('code', 'DEPT-CAD')->first();
         $industries = Industry::query()->where('is_active', true)->take(6)->get();
-        $docType = DocumentType::query()->first() ?? DocumentType::query()->create([
-            'code' => 'GEN-DOC',
-            'name' => 'General Business Document',
-            'category' => 'General Documents',
-            'is_active' => true,
-        ]);
-
-        // Backfill contact phone/email on existing clients if empty
-        Client::query()->whereNull('phone')->update([
-            'phone' => '+639175550100',
-            'email' => 'contact@synthetic-demo.finex.local',
-        ]);
 
         // 1. Synthetic Corporate & Individual Contacts
         $corpContacts = [
@@ -198,7 +182,7 @@ class SyntheticDemoDataSeeder extends Seeder
                 ['application_no' => $spec['no']],
                 [
                     'primary_client_id' => $spec['client']->id,
-                    'industry_id' => $industries[$idx % max(1, $industries->count())]?->id,
+                    'industry_id' => $industries->get($idx % max(1, $industries->count()))?->id,
                     'loan_product_name' => 'SME Term Loan',
                     'requested_amount' => $spec['amount'],
                     'requested_term_months' => 12,
@@ -422,87 +406,23 @@ class SyntheticDemoDataSeeder extends Seeder
             CommunicationTemplate::query()->firstOrCreate(['code' => $t['code']], [...$t, 'status' => 'draft', 'created_by' => $dev?->id]);
         }
 
-        // 6. General Folder & Sample Documents for File Explorer
-        if ($dev) {
-            $folder = DocumentFolder::query()->firstOrCreate(
-                ['name' => 'Company Policies & Templates'],
-                ['scope' => 'general', 'created_by' => $dev->id],
-            );
-
-            foreach ($demoApps as $idx => $app) {
-                if ($idx > 2) {
-                    break;
-                }
-                $ref = 'DOC-DEMO-00'.($idx + 1);
-                $doc = Document::query()->firstOrCreate(
-                    ['reference_no' => $ref],
-                    [
-                        'document_type_id' => $docType->id,
-                        'subject_type' => LoanApplication::class,
-                        'subject_id' => $app->id,
-                        'title' => "Supporting Pack — {$app->application_no}",
-                        'status' => $idx === 0 ? 'verified' : 'submitted',
-                        'current_version_no' => 1,
-                        'uploaded_by' => $cad?->id ?? $dev->id,
-                    ],
-                );
-                DocumentVersion::query()->firstOrCreate(
-                    ['document_id' => $doc->id, 'version_no' => 1],
-                    [
-                        'original_filename' => strtolower($app->application_no).'-pack.pdf',
-                        'safe_filename' => strtolower($app->application_no).'-pack.pdf',
-                        'storage_disk' => 'local',
-                        'storage_path' => 'private/demo/'.strtolower($app->application_no).'-pack.pdf',
-                        'mime_type' => 'application/pdf',
-                        'size_bytes' => 245760,
-                        'sha256_hash' => hash('sha256', $ref),
-                        'scan_status' => 'scanner_unavailable',
-                        'uploaded_by' => $cad?->id ?? $dev->id,
-                    ],
-                );
-            }
-
-            $genDoc = Document::query()->firstOrCreate(
-                ['reference_no' => 'DOC-DEMO-GEN1'],
-                [
-                    'document_type_id' => $docType->id,
-                    'subject_type' => LoanApplication::class,
-                    'subject_id' => $demoApps[0]->id ?? 1,
-                    'virtual_folder_id' => $folder->id,
-                    'title' => 'FINEX Standard Lending Checklist Guide',
-                    'status' => 'verified',
-                    'current_version_no' => 1,
-                    'uploaded_by' => $dev->id,
-                ],
-            );
-            DocumentVersion::query()->firstOrCreate(
-                ['document_id' => $genDoc->id, 'version_no' => 1],
-                [
-                    'original_filename' => 'finex-checklist-guide.pdf',
-                    'safe_filename' => 'finex-checklist-guide.pdf',
-                    'storage_disk' => 'local',
-                    'storage_path' => 'private/demo/finex-checklist-guide.pdf',
-                    'mime_type' => 'application/pdf',
-                    'size_bytes' => 102400,
-                    'sha256_hash' => hash('sha256', 'DOC-DEMO-GEN1'),
-                    'scan_status' => 'scanner_unavailable',
-                    'uploaded_by' => $dev->id,
-                ],
-            );
-        }
+        // Documents require real stored bytes and scanner evidence. The demo seeder must not
+        // fabricate verified versions or storage paths for files that do not exist.
 
         // 7. Connected Accounting: Banks, Budgets (auto-deducted), Customers, Suppliers, Payments, Fixed Assets & Journal Entries
         $journal = DB::table('accounting_journals')->first();
         $period = DB::table('accounting_periods')->first();
         $fiscalYear = DB::table('fiscal_years')->first();
         $assetCategory = DB::table('asset_categories')->first();
-        $cashAcc = ChartOfAccount::query()->first();
-        $loanAcc = ChartOfAccount::query()->skip(1)->first() ?? $cashAcc;
-        $incomeAcc = ChartOfAccount::query()->skip(2)->first() ?? $cashAcc;
-        $expenseAcc = ChartOfAccount::query()->skip(3)->first() ?? $cashAcc;
+        $cashAcc = ChartOfAccount::query()->where('account_code', '1020')->first();
+        $loanAcc = ChartOfAccount::query()->where('account_code', '1110')->first();
+        $interestReceivableAcc = ChartOfAccount::query()->where('account_code', '1120')->first();
+        $incomeAcc = ChartOfAccount::query()->where('account_code', '4010')->first();
+        $feeIncomeAcc = ChartOfAccount::query()->where('account_code', '4020')->first();
+        $expenseAcc = ChartOfAccount::query()->where('account_code', '5050')->first();
 
-        if ($journal && $period && $cashAcc && $loanAcc && $dev) {
-            DB::transaction(function () use ($journal, $period, $fiscalYear, $assetCategory, $cashAcc, $loanAcc, $incomeAcc, $expenseAcc, $dev, $ceo, $cadDept, $createdClients) {
+        if ($journal && $period && $cashAcc && $loanAcc && $interestReceivableAcc && $incomeAcc && $feeIncomeAcc && $expenseAcc && $dev) {
+            DB::transaction(function () use ($journal, $period, $fiscalYear, $assetCategory, $cashAcc, $loanAcc, $interestReceivableAcc, $incomeAcc, $feeIncomeAcc, $expenseAcc, $dev, $ceo, $cadDept, $createdClients) {
                 // Bank Accounts reflecting ₱2,100,000 loan disbursement + ₱145,000 expense deduction + ₱68,250 fee inflow
                 $bdoId = DB::table('bank_accounts')->where('account_code', 'BNK-BDO-01')->value('id');
                 if (! $bdoId) {
@@ -614,8 +534,8 @@ class SyntheticDemoDataSeeder extends Seeder
                 // Posted Journal Entries (Disbursement, Fee Income, Interest Accrual, Operating Expense)
                 $jeSpecs = [
                     ['no' => 'JE-DEMO-0001', 'type' => 'disbursement', 'ref' => 'DISB-DEMO-001', 'desc' => 'Loan Principal Disbursement (LN-DEMO-001 — Metro Luzon Logistics)', 'amt' => 2100000.00, 'dr' => $loanAcc->id, 'cr' => $cashAcc->id],
-                    ['no' => 'JE-DEMO-0002', 'type' => 'lending_fee', 'ref' => 'FEE-DEMO-001', 'desc' => 'Processing & Service Fee Recognition (LN-DEMO-001)', 'amt' => 68250.00, 'dr' => $cashAcc->id, 'cr' => $incomeAcc->id],
-                    ['no' => 'JE-DEMO-0003', 'type' => 'interest_accrual', 'ref' => 'INT-DEMO-001', 'desc' => 'Monthly Loan Interest Accrual (LN-DEMO-001)', 'amt' => 26250.00, 'dr' => $loanAcc->id, 'cr' => $incomeAcc->id],
+                    ['no' => 'JE-DEMO-0002', 'type' => 'lending_fee', 'ref' => 'FEE-DEMO-001', 'desc' => 'Processing & Service Fee Recognition (LN-DEMO-001)', 'amt' => 68250.00, 'dr' => $cashAcc->id, 'cr' => $feeIncomeAcc->id],
+                    ['no' => 'JE-DEMO-0003', 'type' => 'interest_accrual', 'ref' => 'INT-DEMO-001', 'desc' => 'Monthly Loan Interest Accrual (LN-DEMO-001)', 'amt' => 26250.00, 'dr' => $interestReceivableAcc->id, 'cr' => $incomeAcc->id],
                     ['no' => 'JE-DEMO-0004', 'type' => 'operating_expense', 'ref' => 'EXP-DEMO-001', 'desc' => 'Branch Operations & Credit Investigation Expense', 'amt' => 145000.00, 'dr' => $expenseAcc->id, 'cr' => $cashAcc->id],
                 ];
 
