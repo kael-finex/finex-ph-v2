@@ -24,7 +24,7 @@ export function AppSidebarHeader({
         router.post('/context/department', { department_id: departmentId }, { preserveScroll: true });
     };
 
-    const pageTitle = breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].title : 'FINEX';
+    const pageTitle = breadcrumbs.length > 0 ? breadcrumbs[breadcrumbs.length - 1].title : '';
 
     return (
         <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 md:px-6">
@@ -33,11 +33,11 @@ export function AppSidebarHeader({
                 <div className="min-w-0">
                     {breadcrumbs.length > 1 ? (
                         <Breadcrumbs breadcrumbs={breadcrumbs} />
-                    ) : (
+                    ) : pageTitle ? (
                         <h1 className="truncate text-lg font-semibold tracking-tight text-foreground md:text-xl">
                             {pageTitle}
                         </h1>
-                    )}
+                    ) : null}
                 </div>
             </div>
 
