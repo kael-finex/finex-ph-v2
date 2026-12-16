@@ -61,3 +61,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
 
 Latest financial integrity evidence: full isolated PHPUnit run passed 176 tests (165 passed, 11 skipped; 1,247 assertions) after the tax and period seeder regression. `npm run types:check` and `npm run build` passed for the latest frontend changes. `graphify update` rebuilt the local code graph with 4,901 nodes and 14,243 edges.
+
+## Exact next task
+
+Correct `AccountingOperationsService::recordPayment`: it currently mutates bank/cash and invoice/bill balances without a linked posted GL journal. Implement a configurable, versioned and approved (or explicitly demo-only) receipt/payment posting rule for bank against trade receivable/payable; reject financial posting when required account mapping or policy is unavailable. Keep loan repayment in its canonical servicing ledger. Add closed-period, idempotency, duplicate/concurrent submission, maker-checker, unauthorized action and rollback regression coverage. Verify bank, trade subledger and GL balances in an isolated database before marking payment allocation complete. Then continue the other unchecked work above, including full twelve-month synthetic operations and browser/infrastructure UAT.
