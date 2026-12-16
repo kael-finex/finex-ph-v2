@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/comp
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatPhp, formatStatusLabel } from '@/lib/format';
+import { useState } from 'react';
 
 interface Account {
     id: number;
@@ -14,6 +15,8 @@ interface Account {
     account_name: string;
     account_type: string;
     config_status: string;
+    account_classification?: string | null;
+    is_active?: boolean;
 }
 
 interface JournalLine {
@@ -48,7 +51,10 @@ export default function AccountingIndex({
         account_code: '',
         account_name: '',
         account_type: 'asset',
+        account_classification: '',
     });
+    const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+    const editAccountForm = useForm({ account_name: '', account_type: 'asset', account_classification: '', parent_id: '' });
 
     const entryForm = useForm({
         entry_date: new Date().toISOString().slice(0, 10),
@@ -77,6 +83,11 @@ export default function AccountingIndex({
         });
     };
 
+    const beginEditAccount = (account: Account) => {
+        setEditingAccount(account);
+        editAccountForm.setData({ account_name: account.account_name, account_type: account.account_type, account_classification: account.account_classification ?? '', parent_id: '' });
+    };
+
     return (
         <PageContainer width="wide" className="space-y-6 p-6">
             <Head title="Accounting & GL" />
@@ -102,6 +113,10 @@ export default function AccountingIndex({
                                     <div>
                                         <Label htmlFor="account_code">Code</Label>
                                         <Input id="account_code" value={accountForm.data.account_code} onChange={(e) => accountForm.setData('account_code', e.target.value)} placeholder="1010" required />
+                                    </div>
+                                    <div>
+                                        <Label htmlFor="account_classification">Classification</Label>
+                                        <Input id="account_classification" value={accountForm.data.account_classification} onChange={(e) => accountForm.setData('account_classification', e.target.value)} placeholder="current_asset" />
                                     </div>
                                     <div>
                                         <Label htmlFor="account_name">Account Name</Label>
@@ -213,9 +228,28 @@ export default function AccountingIndex({
                                 sortValue: (a) => a.config_status,
                                 render: (a) => <Badge variant={a.config_status === 'approved' ? 'default' : 'secondary'}>{formatStatusLabel(a.config_status)}</Badge>,
                             },
+                            {
+                                key: 'actions',
+                                header: 'Actions',
+                                render: (a) => canPost ? <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => beginEditAccount(a)}>Edit</Button><Button size="sm" variant="ghost" onClick={() => router.post(`/accounting/accounts/${a.id}/archive`)}>Archive</Button></div> : null,
+                            },
                         ] satisfies DataTableColumn<Account>[]}
                         printable
                     />
+
+                    {editingAccount && canPost && (
+                        <Card>
+                            <CardHeader><CardTitle>Edit {editingAccount.account_code}</CardTitle><CardDescription>Referenced accounts cannot change type; archival is audited.</CardDescription></CardHeader>
+                            <CardContent>
+                                <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); editAccountForm.patch(`/accounting/accounts/${editingAccount.id}`, { onSuccess: () => setEditingAccount(null) }); }}>
+                                    <Label>Name<Input value={editAccountForm.data.account_name} onChange={(e) => editAccountForm.setData('account_name', e.target.value)} required /></Label>
+                                    <Label>Type<select value={editAccountForm.data.account_type} onChange={(e) => editAccountForm.setData('account_type', e.target.value)} className="h-9 rounded-md border px-2 text-sm"><option value="asset">Asset</option><option value="liability">Liability</option><option value="equity">Equity</option><option value="income">Income</option><option value="expense">Expense</option></select></Label>
+                                    <Label>Classification<Input value={editAccountForm.data.account_classification} onChange={(e) => editAccountForm.setData('account_classification', e.target.value)} /></Label>
+                                    <div className="flex gap-2"><Button type="submit" disabled={editAccountForm.processing}>Save changes</Button><Button type="button" variant="ghost" onClick={() => setEditingAccount(null)}>Cancel</Button></div>
+                                </form>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     <Card>
                         <CardHeader><CardTitle>Journal Entries ({entries.length})</CardTitle></CardHeader>

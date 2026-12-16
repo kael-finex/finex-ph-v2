@@ -39,10 +39,45 @@ class AccountingGovernanceService
         });
     }
 
+    public function updateAccount(ChartOfAccount $account, array $data, User $actor): ChartOfAccount
+    {
+        return DB::transaction(function () use ($account, $data, $actor): ChartOfAccount {
+            if ($account->lines()->exists() && isset($data['account_type']) && $data['account_type'] !== $account->account_type) {
+                throw new InvalidArgumentException('An account referenced by journal lines cannot change classification type.');
+            }
+
+            $before = $account->only(['account_name', 'account_type', 'account_classification', 'parent_id', 'is_active']);
+            $account->fill([
+                'account_name' => $data['account_name'],
+                'account_type' => $data['account_type'],
+                'account_classification' => $data['account_classification'] ?? $account->account_classification,
+                'parent_id' => $data['parent_id'] ?? null,
+            ])->save();
+
+            $this->auditLogger->log('accounting.account.updated', 'chart_of_account', $account->id, $before, $account->only(array_keys($before)), $actor);
+
+            return $account->fresh();
+        });
+    }
+
+    public function archiveAccount(ChartOfAccount $account, User $actor): ChartOfAccount
+    {
+        if ($account->lines()->exists()) {
+            throw new InvalidArgumentException('An account referenced by financial transactions cannot be deleted; archive it only after an approved replacement mapping exists.');
+        }
+
+        return DB::transaction(function () use ($account, $actor): ChartOfAccount {
+            $account->update(['is_active' => false, 'archived_at' => now()]);
+            $this->auditLogger->log('accounting.account.archived', 'chart_of_account', $account->id, ['is_active' => true], ['is_active' => false], $actor);
+
+            return $account->fresh();
+        });
+    }
+
     /**
      * Create a balanced double-entry journal entry in integer centavos.
      *
-     * @param array<int, array{chart_of_account_id:int, debit_amount:string|int|float, credit_amount:string|int|float, memo?:string|null}> $lines
+     * @param  array<int, array{chart_of_account_id:int, debit_amount:string|int|float, credit_amount:string|int|float, memo?:string|null}>  $lines
      */
     public function createJournalEntry(array $header, array $lines, User $actor): JournalEntry
     {
@@ -94,7 +129,7 @@ class AccountingGovernanceService
 
         return DB::transaction(function () use ($header, $normalizedLines, $totalDebitCentavos, $totalCreditCentavos, $actor) {
             $entry = JournalEntry::query()->create([
-                'entry_number' => $header['entry_number'] ?? ('JE-' . now()->format('Ymd') . '-' . strtoupper(Str::random(6))),
+                'entry_number' => $header['entry_number'] ?? ('JE-'.now()->format('Ymd').'-'.strtoupper(Str::random(6))),
                 'loan_account_id' => $header['loan_account_id'] ?? null,
                 'disbursement_request_id' => $header['disbursement_request_id'] ?? null,
                 'payment_receipt_id' => $header['payment_receipt_id'] ?? null,

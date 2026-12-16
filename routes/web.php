@@ -303,6 +303,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::prefix('accounting')->group(function () {
         Route::get('/', [OperationsController::class, 'accountingIndex'])->name('accounting.index');
         Route::post('accounts', [OperationsController::class, 'storeAccount'])->name('accounting.accounts.store');
+        Route::patch('accounts/{account}', [OperationsController::class, 'updateAccount'])->name('accounting.accounts.update');
+        Route::post('accounts/{account}/archive', [OperationsController::class, 'archiveAccount'])->name('accounting.accounts.archive');
         Route::post('entries', [OperationsController::class, 'storeJournalEntry'])->name('accounting.entries.store');
         Route::post('entries/{journalEntry}/post', [OperationsController::class, 'postJournalEntry'])->name('accounting.entries.post');
         Route::post('entries/{journalEntry}/transition', [AccountingWorkspaceController::class, 'transitionEntry'])->name('accounting.entries.transition');

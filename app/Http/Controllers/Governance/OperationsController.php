@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class OperationsController extends Controller
 {
@@ -50,13 +51,44 @@ class OperationsController extends Controller
         $validated = $request->validate([
             'account_code' => ['required', 'string', 'max:32', 'unique:chart_of_accounts,account_code'],
             'account_name' => ['required', 'string', 'max:255'],
-            'account_type' => ['required', 'in:asset,liability,equity,revenue,expense'],
+            'account_type' => ['required', 'in:asset,liability,equity,revenue,expense,income'],
+            'account_classification' => ['nullable', 'string', 'max:64'],
             'parent_id' => ['nullable', 'exists:chart_of_accounts,id'],
         ]);
 
         $this->accountingService->createAccount($validated, $request->user());
 
         return back()->with('success', 'Chart of Account record created (pending accounting policy approval).');
+    }
+
+    public function updateAccount(Request $request, ChartOfAccount $account): RedirectResponse
+    {
+        abort_unless($request->user()->can('accounting.post'), 403);
+        $validated = $request->validate([
+            'account_name' => ['required', 'string', 'max:255'],
+            'account_type' => ['required', 'in:asset,liability,equity,revenue,expense,income'],
+            'account_classification' => ['nullable', 'string', 'max:64'],
+            'parent_id' => ['nullable', 'exists:chart_of_accounts,id', 'not_in:'.$account->id],
+        ]);
+        try {
+            $this->accountingService->updateAccount($account, $validated, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['account' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Chart of Account updated.');
+    }
+
+    public function archiveAccount(Request $request, ChartOfAccount $account): RedirectResponse
+    {
+        abort_unless($request->user()->can('accounting.post'), 403);
+        try {
+            $this->accountingService->archiveAccount($account, $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['account' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Chart of Account archived.');
     }
 
     public function storeJournalEntry(Request $request): RedirectResponse
@@ -113,7 +145,7 @@ class OperationsController extends Controller
 
         $case = DB::transaction(function () use ($validated, $request) {
             $record = LegalCase::query()->create([
-                'case_number' => 'LEG-' . now()->format('Ymd') . '-' . strtoupper(Str::random(5)),
+                'case_number' => 'LEG-'.now()->format('Ymd').'-'.strtoupper(Str::random(5)),
                 'client_id' => $validated['client_id'],
                 'loan_account_id' => $validated['loan_account_id'] ?? null,
                 'case_type' => $validated['case_type'],
@@ -186,7 +218,7 @@ class OperationsController extends Controller
         ]);
 
         $report = RegulatoryReport::query()->create([
-            'report_code' => $validated['report_type'] . '-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+            'report_code' => $validated['report_type'].'-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
             'report_type' => $validated['report_type'],
             'period_label' => $validated['period_label'],
             'status' => 'draft',
@@ -220,7 +252,7 @@ class OperationsController extends Controller
             && LegalCase::query()->where('client_id', $validated['client_id'])->where('is_legal_hold', true)->exists();
 
         $privacyRequest = PrivacyRequest::query()->create([
-            'request_number' => 'DPO-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+            'request_number' => 'DPO-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
             'client_id' => $validated['client_id'] ?? null,
             'request_type' => $validated['request_type'],
             'status' => $hasLegalHold && $validated['request_type'] === 'erasure' ? 'blocked_legal_hold' : 'open',
@@ -299,7 +331,7 @@ class OperationsController extends Controller
         ]);
 
         $campaign = MarketingCampaign::query()->create([
-            'campaign_code' => 'MKT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+            'campaign_code' => 'MKT-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
             ...$validated,
             'owner_id' => $request->user()->id,
         ]);
@@ -320,7 +352,7 @@ class OperationsController extends Controller
         ]);
 
         $ticket = ItTicket::query()->create([
-            'ticket_number' => 'IT-' . now()->format('Ymd') . '-' . strtoupper(Str::random(4)),
+            'ticket_number' => 'IT-'.now()->format('Ymd').'-'.strtoupper(Str::random(4)),
             ...$validated,
             'status' => 'open',
             'requester_id' => $request->user()->id,
