@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -116,7 +116,7 @@ export default function ExpensesAssetsBudgetsPage({
                     { key: 'acquisition_cost', header: 'Cost', align: 'right', render: (a: any) => <span className="tabular-nums">{formatPhp(a.acquisition_cost)}</span> },
                     { key: 'accumulated_depreciation', header: 'Accum. Dep.', align: 'right', render: (a: any) => <span className="tabular-nums">{formatPhp(a.accumulated_depreciation)}</span> },
                     { key: 'net_book_value', header: 'NBV', align: 'right', render: (a: any) => <span className="font-semibold tabular-nums">{formatPhp(a.net_book_value)}</span> },
-                    { key: 'status', header: 'Status', render: (a: any) => <Badge variant="outline">{a.status}</Badge> },
+                    { key: 'status', header: 'Status', render: (a: any) => <div className="flex items-center gap-2"><Badge variant="outline">{a.status}</Badge>{can('accounting.assets.manage') && a.status === 'active' && <Button size="sm" variant="ghost" onClick={() => router.post(`/accounting/fixed-assets/${a.id}/retire`, { reason: 'Authorized asset retirement' })}>Retire</Button>}</div> },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />
@@ -131,7 +131,7 @@ export default function ExpensesAssetsBudgetsPage({
                     { key: 'department', header: 'Department', render: (e: any) => e.department?.name ?? 'Corporate' },
                     { key: 'expense_date', header: 'Date', render: (e: any) => String(e.expense_date ?? '').slice(0, 10) },
                     { key: 'amount', header: 'Amount', align: 'right', render: (e: any) => <span className="font-semibold tabular-nums">{formatPhp(e.amount)}</span> },
-                    { key: 'status', header: 'Status', render: (e: any) => <Badge variant="outline">{e.status}</Badge> },
+                    { key: 'status', header: 'Status', render: (e: any) => <div className="flex items-center gap-2"><Badge variant="outline">{e.status}</Badge>{can('accounting.transactions.approve') && e.status === 'submitted' && <><Button size="sm" variant="ghost" onClick={() => router.post(`/accounting/expenses/${e.id}/decision`, { decision: 'rejected' })}>Reject</Button><Button size="sm" variant="outline" onClick={() => router.post(`/accounting/expenses/${e.id}/decision`, { decision: 'approved' })}>Approve</Button></>}</div> },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />
@@ -152,7 +152,7 @@ export default function ExpensesAssetsBudgetsPage({
                         {budgets.map((b) => (
                             <div key={b.id} className="flex items-center justify-between rounded border px-3 py-2 text-xs">
                                 <span><strong>{b.budget_code}</strong> — {b.name} ({b.department?.name ?? 'Corporate'})</span>
-                                <span className="font-semibold tabular-nums">{formatPhp(b.total_allocated)}</span>
+                                <span className="flex items-center gap-2"><Badge variant="outline">{b.status}</Badge><span className="font-semibold tabular-nums">{formatPhp(b.total_allocated)}</span>{can('accounting.budgets.manage') && b.status === 'draft' && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/budgets/${b.id}/approve`)}>Approve</Button>}</span>
                             </div>
                         ))}
                     </CardContent>

@@ -399,6 +399,20 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Operating expense submitted.');
     }
 
+    public function decideExpense(Request $request, AccountingExpense $expense): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+        $validated = $request->validate(['decision' => ['required', 'in:approved,rejected']]);
+        if (! in_array($expense->status, ['submitted', 'for_review'], true)) {
+            return back()->withErrors(['expense' => 'Only submitted expenses can be decided.']);
+        }
+        $before = $expense->status;
+        $expense->update(['status' => $validated['decision'], 'approved_by' => $validated['decision'] === 'approved' ? $request->user()->id : null]);
+        $this->auditLogger->log('accounting.expense.decided', AccountingExpense::class, $expense->id, ['status' => $before], ['status' => $expense->status], $request->user());
+
+        return back()->with('status', "Expense {$expense->expense_number} {$validated['decision']}.");
+    }
+
     public function storeFixedAsset(Request $request): RedirectResponse
     {
         abort_unless($request->user()?->can('accounting.assets.manage'), 403);
@@ -445,6 +459,19 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', "Depreciation processed for {$count} active asset(s).");
     }
 
+    public function retireAsset(Request $request, FixedAsset $asset): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.assets.manage'), 403);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        if ($asset->status !== 'active') {
+            return back()->withErrors(['asset' => 'Only active assets can be retired.']);
+        }
+        $asset->update(['status' => 'retired']);
+        $this->auditLogger->log('accounting.asset.retired', FixedAsset::class, $asset->id, ['status' => 'active'], ['status' => 'retired', 'reason' => $validated['reason']], $request->user());
+
+        return back()->with('status', "Asset {$asset->asset_code} retired.");
+    }
+
     public function storeBudget(Request $request): RedirectResponse
     {
         abort_unless($request->user()?->can('accounting.budgets.manage'), 403);
@@ -475,6 +502,18 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         return back()->with('status', 'Budget created.');
+    }
+
+    public function approveBudget(Request $request, Budget $budget): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.budgets.manage'), 403);
+        if ($budget->status !== 'draft') {
+            return back()->withErrors(['budget' => 'Only draft budgets can be approved.']);
+        }
+        $budget->update(['status' => 'approved', 'approved_by' => $request->user()->id]);
+        $this->auditLogger->log('accounting.budget.approved', Budget::class, $budget->id, ['status' => 'draft'], ['status' => 'approved'], $request->user());
+
+        return back()->with('status', "Budget {$budget->budget_code} approved.");
     }
 
     public function taxAndOperations(Request $request): Response

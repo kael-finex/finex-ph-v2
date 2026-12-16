@@ -340,9 +340,12 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         // Expenses, Fixed Assets & Budgets
         Route::get('expenses-assets', [AccountingWorkspaceController::class, 'expensesAssetsBudgets'])->name('accounting.expenses-assets');
         Route::post('expenses', [AccountingWorkspaceController::class, 'storeExpense'])->name('accounting.expenses.store');
+        Route::post('expenses/{expense}/decision', [AccountingWorkspaceController::class, 'decideExpense'])->name('accounting.expenses.decision');
         Route::post('fixed-assets', [AccountingWorkspaceController::class, 'storeFixedAsset'])->name('accounting.fixed-assets.store');
         Route::post('depreciation/run', [AccountingWorkspaceController::class, 'runDepreciation'])->name('accounting.depreciation.run');
+        Route::post('fixed-assets/{asset}/retire', [AccountingWorkspaceController::class, 'retireAsset'])->name('accounting.fixed-assets.retire');
         Route::post('budgets', [AccountingWorkspaceController::class, 'storeBudget'])->name('accounting.budgets.store');
+        Route::post('budgets/{budget}/approve', [AccountingWorkspaceController::class, 'approveBudget'])->name('accounting.budgets.approve');
 
         // Tax, Periods, Lending GL & Financial Statements
         Route::get('tax-operations', [AccountingWorkspaceController::class, 'taxAndOperations'])->name('accounting.tax-operations');
