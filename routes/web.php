@@ -322,11 +322,13 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('customers', [AccountingWorkspaceController::class, 'storeCustomer'])->name('accounting.customers.store');
         Route::post('invoices', [AccountingWorkspaceController::class, 'storeInvoice'])->name('accounting.invoices.store');
         Route::post('invoices/{invoice}/approve', [AccountingWorkspaceController::class, 'approveInvoice'])->name('accounting.invoices.approve');
+        Route::patch('invoices/{invoice}', [AccountingWorkspaceController::class, 'updateInvoice'])->name('accounting.invoices.update');
 
         Route::get('payables', [AccountingWorkspaceController::class, 'payables'])->name('accounting.payables');
         Route::post('suppliers', [AccountingWorkspaceController::class, 'storeSupplier'])->name('accounting.suppliers.store');
         Route::post('bills', [AccountingWorkspaceController::class, 'storeBill'])->name('accounting.bills.store');
         Route::post('bills/{bill}/approve', [AccountingWorkspaceController::class, 'approveBill'])->name('accounting.bills.approve');
+        Route::patch('bills/{bill}', [AccountingWorkspaceController::class, 'updateBill'])->name('accounting.bills.update');
 
         // Treasury, Bank, Petty Cash & Advances
         Route::get('treasury', [AccountingWorkspaceController::class, 'treasury'])->name('accounting.treasury');

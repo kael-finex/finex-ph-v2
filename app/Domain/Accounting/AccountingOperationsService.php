@@ -3,15 +3,9 @@
 namespace App\Domain\Accounting;
 
 use App\Domain\Audit\AuditLogger;
-use App\Models\Accounting\AccountingCustomer;
-use App\Models\Accounting\AccountingExpense;
 use App\Models\Accounting\AccountingPayment;
 use App\Models\Accounting\AccountingPeriod;
-use App\Models\Accounting\AccountingSupplier;
 use App\Models\Accounting\BankAccount;
-use App\Models\Accounting\BankReconciliation;
-use App\Models\Accounting\BankStatementImport;
-use App\Models\Accounting\BankStatementLine;
 use App\Models\Accounting\BankTransaction;
 use App\Models\Accounting\CashAccount;
 use App\Models\Accounting\CustomerInvoice;
@@ -74,7 +68,7 @@ class AccountingOperationsService
             $total = $subtotal->add($taxTotal);
 
             $invoice = CustomerInvoice::query()->create([
-                'invoice_number' => $data['invoice_number'] ?? ('INV-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'invoice_number' => $data['invoice_number'] ?? ('INV-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5))),
                 'accounting_customer_id' => (int) $data['accounting_customer_id'],
                 'department_id' => $data['department_id'] ?? null,
                 'invoice_date' => $data['invoice_date'],
@@ -163,6 +157,32 @@ class AccountingOperationsService
         });
     }
 
+    public function updateDraftCustomerInvoice(CustomerInvoice $invoice, array $data, User $actor): CustomerInvoice
+    {
+        if ($invoice->status !== 'draft') {
+            throw new InvalidArgumentException('Only draft invoices can be edited after creation.');
+        }
+
+        return DB::transaction(function () use ($invoice, $data, $actor): CustomerInvoice {
+            $locked = CustomerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->with('lines')->firstOrFail();
+            $line = $locked->lines->first();
+            if (! $line) {
+                throw new InvalidArgumentException('Invoice has no editable line item.');
+            }
+            $qty = (float) $data['quantity'];
+            $unit = Money::fromDecimal($data['unit_price']);
+            $subtotal = Money::fromCentavos((int) round($qty * $unit->centavos()));
+            $tax = Money::fromCentavos((int) round($subtotal->centavos() * ((float) ($data['tax_rate'] ?? 0) / 100)));
+            $total = $subtotal->add($tax);
+            $before = $locked->only(['invoice_date', 'due_date', 'total_amount']);
+            $locked->update(['invoice_date' => $data['invoice_date'], 'due_date' => $data['due_date'], 'subtotal' => $subtotal->toDecimal(), 'tax_amount' => $tax->toDecimal(), 'total_amount' => $total->toDecimal(), 'balance_due' => $total->toDecimal()]);
+            $line->update(['description' => $data['description'], 'quantity' => number_format($qty, 2, '.', ''), 'unit_price' => $unit->toDecimal(), 'tax_rate' => number_format((float) ($data['tax_rate'] ?? 0), 2, '.', ''), 'tax_amount' => $tax->toDecimal(), 'line_total' => $total->toDecimal()]);
+            $this->auditLogger->log('accounting.invoice.updated', CustomerInvoice::class, $locked->id, $before, $locked->only(array_keys($before)), $actor);
+
+            return $locked->fresh('lines', 'customer');
+        });
+    }
+
     public function createSupplierBill(array $data, array $lines, User $actor): SupplierBill
     {
         if (count($lines) === 0) {
@@ -215,7 +235,7 @@ class AccountingOperationsService
             $total = $subtotal->add($taxTotal)->subtract($ewtTotal);
 
             $bill = SupplierBill::query()->create([
-                'bill_number' => $data['bill_number'] ?? ('BILL-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'bill_number' => $data['bill_number'] ?? ('BILL-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5))),
                 'supplier_invoice_no' => $data['supplier_invoice_no'] ?? null,
                 'accounting_supplier_id' => (int) $data['accounting_supplier_id'],
                 'department_id' => $data['department_id'] ?? null,
@@ -307,6 +327,32 @@ class AccountingOperationsService
         });
     }
 
+    public function updateDraftSupplierBill(SupplierBill $bill, array $data, User $actor): SupplierBill
+    {
+        if ($bill->status !== 'draft') {
+            throw new InvalidArgumentException('Only draft supplier bills can be edited after creation.');
+        }
+
+        return DB::transaction(function () use ($bill, $data, $actor): SupplierBill {
+            $locked = SupplierBill::query()->whereKey($bill->id)->lockForUpdate()->with('lines')->firstOrFail();
+            $line = $locked->lines->first();
+            if (! $line) {
+                throw new InvalidArgumentException('Supplier bill has no editable line item.');
+            }
+            $qty = (float) $data['quantity'];
+            $unit = Money::fromDecimal($data['unit_price']);
+            $subtotal = Money::fromCentavos((int) round($qty * $unit->centavos()));
+            $tax = Money::fromCentavos((int) round($subtotal->centavos() * ((float) ($data['tax_rate'] ?? 0) / 100)));
+            $total = $subtotal->add($tax);
+            $before = $locked->only(['bill_date', 'due_date', 'total_amount']);
+            $locked->update(['bill_date' => $data['bill_date'], 'due_date' => $data['due_date'], 'supplier_invoice_no' => $data['supplier_invoice_no'] ?? $locked->supplier_invoice_no, 'subtotal' => $subtotal->toDecimal(), 'tax_amount' => $tax->toDecimal(), 'total_amount' => $total->toDecimal(), 'balance_due' => $total->toDecimal()]);
+            $line->update(['description' => $data['description'], 'quantity' => number_format($qty, 2, '.', ''), 'unit_price' => $unit->toDecimal(), 'tax_rate' => number_format((float) ($data['tax_rate'] ?? 0), 2, '.', ''), 'tax_amount' => $tax->toDecimal(), 'line_total' => $total->toDecimal()]);
+            $this->auditLogger->log('accounting.bill.updated', SupplierBill::class, $locked->id, $before, $locked->only(array_keys($before)), $actor);
+
+            return $locked->fresh('lines', 'supplier');
+        });
+    }
+
     public function recordPayment(array $data, User $actor): AccountingPayment
     {
         if (! empty($data['idempotency_key'])) {
@@ -324,7 +370,7 @@ class AccountingOperationsService
         return DB::transaction(function () use ($data, $amount, $actor): AccountingPayment {
             $direction = $data['direction']; // inflow | outflow
             $payment = AccountingPayment::query()->create([
-                'payment_number' => $data['payment_number'] ?? ('PAY-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'payment_number' => $data['payment_number'] ?? ('PAY-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5))),
                 'direction' => $direction,
                 'payment_category' => $data['payment_category'],
                 'counterparty_type' => $data['counterparty_type'] ?? null,
@@ -437,7 +483,7 @@ class AccountingOperationsService
             }
 
             $transfer = InternalTransfer::query()->create([
-                'transfer_number' => 'TRF-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5)),
+                'transfer_number' => 'TRF-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)),
                 'from_bank_account_id' => $data['from_bank_account_id'] ?? null,
                 'to_bank_account_id' => $data['to_bank_account_id'] ?? null,
                 'from_cash_account_id' => $data['from_cash_account_id'] ?? null,

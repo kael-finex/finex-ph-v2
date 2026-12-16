@@ -40,6 +40,7 @@ use App\Models\ChartOfAccount;
 use App\Models\Department;
 use App\Models\JournalEntry;
 use App\Models\LoanAccount;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -86,7 +87,7 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         AccountingCustomer::query()->create([
-            'customer_code' => 'CUS-' . strtoupper(Str::random(6)),
+            'customer_code' => 'CUS-'.strtoupper(Str::random(6)),
             ...$validated,
             'payment_terms_days' => $validated['payment_terms_days'] ?? 30,
         ]);
@@ -133,6 +134,19 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Customer invoice approved and posted.');
     }
 
+    public function updateInvoice(Request $request, CustomerInvoice $invoice): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['invoice_date' => ['required', 'date'], 'due_date' => ['required', 'date', 'after_or_equal:invoice_date'], 'description' => ['required', 'string', 'max:255'], 'quantity' => ['required', 'numeric', 'min:0.01'], 'unit_price' => ['required', 'numeric', 'min:0.01'], 'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100']]);
+        try {
+            $this->operations->updateDraftCustomerInvoice($invoice, $validated, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Draft customer invoice updated.');
+    }
+
     public function payables(Request $request): Response
     {
         abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
@@ -161,7 +175,7 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         AccountingSupplier::query()->create([
-            'supplier_code' => 'SUP-' . strtoupper(Str::random(6)),
+            'supplier_code' => 'SUP-'.strtoupper(Str::random(6)),
             ...$validated,
         ]);
 
@@ -214,6 +228,19 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Supplier bill approved for payment.');
     }
 
+    public function updateBill(Request $request, SupplierBill $bill): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['supplier_invoice_no' => ['nullable', 'string', 'max:64'], 'bill_date' => ['required', 'date'], 'due_date' => ['required', 'date', 'after_or_equal:bill_date'], 'description' => ['required', 'string', 'max:255'], 'quantity' => ['required', 'numeric', 'min:0.01'], 'unit_price' => ['required', 'numeric', 'min:0.01'], 'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100']]);
+        try {
+            $this->operations->updateDraftSupplierBill($bill, $validated, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['bill' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Draft supplier bill updated.');
+    }
+
     public function treasury(Request $request): Response
     {
         abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
@@ -244,10 +271,10 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         $raw = preg_replace('/\s+/', '', $validated['account_number']);
-        $masked = str_repeat('*', max(0, strlen($raw) - 4)) . substr($raw, -4);
+        $masked = str_repeat('*', max(0, strlen($raw) - 4)).substr($raw, -4);
 
         BankAccount::query()->create([
-            'account_code' => 'BNK-' . strtoupper(Str::random(5)),
+            'account_code' => 'BNK-'.strtoupper(Str::random(5)),
             'bank_name' => $validated['bank_name'],
             'account_name' => $validated['account_name'],
             'account_number_encrypted' => $raw,
@@ -338,7 +365,7 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         AccountingExpense::query()->create([
-            'expense_number' => 'EXP-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5)),
+            'expense_number' => 'EXP-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)),
             ...$validated,
             'status' => 'submitted',
             'created_by' => $request->user()->id,
@@ -363,7 +390,7 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         FixedAsset::query()->create([
-            'asset_code' => 'FA-' . strtoupper(Str::random(6)),
+            'asset_code' => 'FA-'.strtoupper(Str::random(6)),
             ...$validated,
             'residual_value' => $validated['residual_value'] ?? 0,
             'depreciation_method' => 'straight_line',
@@ -406,7 +433,7 @@ class AccountingWorkspaceController extends Controller
         ]);
 
         $budget = Budget::query()->create([
-            'budget_code' => 'BUD-' . strtoupper(Str::random(6)),
+            'budget_code' => 'BUD-'.strtoupper(Str::random(6)),
             'name' => $validated['name'],
             'fiscal_year_id' => $validated['fiscal_year_id'],
             'department_id' => $validated['department_id'] ?? null,
@@ -548,7 +575,7 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', "Posting rule {$postingRule->event_code} approved and enabled.");
     }
 
-    private function assertCanApprovePolicy(?\App\Models\User $user): void
+    private function assertCanApprovePolicy(?User $user): void
     {
         abort_unless($user !== null && $user->isOperational(), 403);
         abort_if(
