@@ -9,13 +9,18 @@ use App\Models\Client;
 use App\Models\CommunicationMessage;
 use App\Models\CommunicationTemplate;
 use App\Models\Conversation;
+use App\Models\IntegrationSetting;
 use App\Models\Lead;
 use App\Models\LoanApplication;
+use App\Models\MobileDevice;
+use App\Models\MobileDeviceCommand;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -178,8 +183,36 @@ class ConversationsController extends Controller
 
         $status = $validated['channel'] === 'sms' ? 'queued' : 'sent';
         $direction = $validated['channel'] === 'note' ? 'internal' : 'outbound';
+        $failureReason = null;
 
-        DB::transaction(function () use ($conversation, $user, $validated, $status, $direction, $auditLogger) {
+        if ($validated['channel'] === 'email') {
+            $emailSetting = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
+            if ($emailSetting && $emailSetting->is_enabled && ! empty($conversation->contact_email)) {
+                try {
+                    $meta = $emailSetting->public_metadata ?? [];
+                    $enc = $emailSetting->encrypted_config ?? [];
+                    Config::set('mail.mailers.finex_smtp', [
+                        'transport' => 'smtp',
+                        'host' => $meta['smtp_host'] ?? '',
+                        'port' => (int) ($meta['smtp_port'] ?? 587),
+                        'encryption' => $meta['smtp_encryption'] ?? 'tls',
+                        'username' => $enc['smtp_username'] ?? '',
+                        'password' => $enc['smtp_password'] ?? '',
+                    ]);
+                    Mail::mailer('finex_smtp')->raw($validated['body'], function ($m) use ($conversation, $validated, $meta) {
+                        $m->from($meta['from_address'] ?? config('mail.from.address'), $meta['account_name'] ?? 'FINEX.PH')
+                            ->to($conversation->contact_email)
+                            ->subject($validated['subject'] ?: 'FINEX.PH Update');
+                    });
+                    $status = 'sent';
+                } catch (\Throwable $e) {
+                    $status = 'failed';
+                    $failureReason = mb_substr($e->getMessage(), 0, 450);
+                }
+            }
+        }
+
+        DB::transaction(function () use ($conversation, $user, $validated, $status, $direction, $failureReason, $auditLogger) {
             $message = CommunicationMessage::query()->create([
                 'conversation_id' => $conversation->id,
                 'sender_user_id' => $user->id,
@@ -188,9 +221,28 @@ class ConversationsController extends Controller
                 'subject' => $validated['subject'] ?? null,
                 'body' => $validated['body'],
                 'status' => $status,
+                'failure_reason' => $failureReason,
                 'idempotency_key' => $validated['idempotency_key'] ?? null,
                 'occurred_at' => now(),
             ]);
+
+            if ($validated['channel'] === 'sms' && ! empty($conversation->contact_phone)) {
+                $device = MobileDevice::query()->where('is_active', true)->orderByDesc('last_heartbeat_at')->first();
+                if ($device) {
+                    MobileDeviceCommand::query()->create([
+                        'mobile_device_id' => $device->id,
+                        'conversation_id' => $conversation->id,
+                        'communication_message_id' => $message->id,
+                        'command_type' => 'sms',
+                        'recipient_number' => $conversation->contact_phone,
+                        'payload' => ['body' => $validated['body']],
+                        'status' => 'queued',
+                        'idempotency_key' => $validated['idempotency_key'] ?? null,
+                        'expires_at' => now()->addHours(24),
+                        'created_by' => $user->id,
+                    ]);
+                }
+            }
 
             $conversation->update([
                 'channel' => $validated['channel'] === 'note' ? $conversation->channel : $validated['channel'],
@@ -211,6 +263,68 @@ class ConversationsController extends Controller
         DB::afterCommit(fn () => event(new WorkflowSynchronized($conversation->uuid, $conversation->assigned_department_id, $conversation->assigned_user_id, 'conversation.message_created', $conversation->status, now()->toIso8601String())));
 
         return back()->with('status', $validated['channel'] === 'sms' ? 'SMS queued for Mobile Gateway.' : 'Message recorded.');
+    }
+
+    public function requestCall(Request $request, AuditLogger $auditLogger): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm.update') || $user->can('chatter.comment')), 403);
+
+        $validated = $request->validate([
+            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'phone_number' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $client = Client::query()->with(['individualBorrower', 'corporateClient'])->findOrFail((int) $validated['client_id']);
+        $phone = $validated['phone_number'] ?: ($client->individualBorrower?->phone ?? $client->corporateClient?->phone);
+        abort_unless(! empty($phone), 422, 'No phone number available for this contact.');
+
+        $conversation = Conversation::query()->firstOrCreate(
+            ['client_id' => $client->id],
+            [
+                'contact_label' => $client->display_name,
+                'contact_phone' => $phone,
+                'assigned_user_id' => $client->assigned_cro_id ?? $user->id,
+                'channel' => 'call',
+                'status' => 'open',
+            ],
+        );
+
+        DB::transaction(function () use ($conversation, $phone, $user, $auditLogger) {
+            $message = CommunicationMessage::query()->create([
+                'conversation_id' => $conversation->id,
+                'sender_user_id' => $user->id,
+                'channel' => 'call',
+                'direction' => 'outbound',
+                'body' => "Cellular call requested to {$phone}",
+                'status' => 'queued',
+                'occurred_at' => now(),
+            ]);
+
+            $device = MobileDevice::query()->where('is_active', true)->orderByDesc('last_heartbeat_at')->first();
+            if ($device) {
+                MobileDeviceCommand::query()->create([
+                    'mobile_device_id' => $device->id,
+                    'conversation_id' => $conversation->id,
+                    'communication_message_id' => $message->id,
+                    'command_type' => 'call',
+                    'recipient_number' => $phone,
+                    'payload' => ['dial_number' => $phone],
+                    'status' => 'queued',
+                    'expires_at' => now()->addMinutes(15),
+                    'created_by' => $user->id,
+                ]);
+            }
+
+            $conversation->update([
+                'last_message_preview' => "Outbound call requested ({$phone})",
+                'last_message_at' => now(),
+            ]);
+
+            $auditLogger->log('communication.call_requested', Conversation::class, $conversation->id, null, ['phone' => $phone], $user);
+        });
+
+        return back()->with('status', "Call request queued for {$phone}.");
     }
 
     public function updateStatus(Request $request, Conversation $conversation, AuditLogger $auditLogger): RedirectResponse

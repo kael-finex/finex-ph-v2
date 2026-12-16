@@ -15,7 +15,7 @@ import {
     Send,
     User,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,8 @@ export function Contact360Workspace({
     history = [],
     templates = [],
     canCommunicate = false,
+    initialAction = 'note',
+    fullHeight = false,
     onMessageSent,
 }: {
     client: any;
@@ -51,18 +53,27 @@ export function Contact360Workspace({
     history?: Array<any>;
     templates?: Array<any>;
     canCommunicate?: boolean;
+    initialAction?: 'sms' | 'email' | 'note' | 'call';
+    fullHeight?: boolean;
     onMessageSent?: () => void;
 }) {
     const [activeSection, setActiveSection] = useState<string>('Overview');
     const [rightOpen, setRightOpen] = useState<boolean>(true);
     const [commFilter, setCommFilter] = useState<'all' | 'sms' | 'email' | 'call' | 'note'>('all');
-    const [channel, setChannel] = useState<'sms' | 'email' | 'note'>('note');
+    const [inboxSearch, setInboxSearch] = useState<string>('');
+    const [channel, setChannel] = useState<'sms' | 'email' | 'note'>(initialAction === 'sms' || initialAction === 'email' ? initialAction : 'note');
     const [subject, setSubject] = useState('');
     const [body, setBody] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+
+    useEffect(() => {
+        if (initialAction === 'sms' || initialAction === 'email' || initialAction === 'note') {
+            setChannel(initialAction);
+        }
+    }, [initialAction]);
 
     const allMessages = useMemo(() => {
         const msgs: Array<any> = [];
@@ -71,10 +82,12 @@ export function Contact360Workspace({
                 msgs.push({ ...m, conversation_uuid: conv.uuid });
             }
         }
+        const q = inboxSearch.trim().toLowerCase();
         return msgs
             .filter((m) => commFilter === 'all' || m.channel === commFilter)
+            .filter((m) => !q || String(m.body ?? '').toLowerCase().includes(q) || String(m.subject ?? '').toLowerCase().includes(q))
             .sort((a, b) => String(b.occurred_at ?? '').localeCompare(String(a.occurred_at ?? '')));
-    }, [conversations, commFilter]);
+    }, [conversations, commFilter, inboxSearch]);
 
     const galleryItems = useMemo<GalleryDocumentItem[]>(() => {
         return documents.map((d) => ({
@@ -128,9 +141,9 @@ export function Contact360Workspace({
         .toUpperCase();
 
     return (
-        <div className="space-y-4">
+        <div className={fullHeight ? 'flex min-h-0 flex-1 flex-col gap-4' : 'space-y-4'}>
             {/* Header */}
-            <div className="rounded-xl border border-border bg-card p-4">
+            <div className="shrink-0 rounded-xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-subtle text-sm font-bold text-primary">
@@ -161,10 +174,24 @@ export function Contact360Workspace({
                             variant="outline"
                             className="h-8 gap-1.5 text-xs"
                             disabled={!canCommunicate || !contactPhone}
+                            title={!canCommunicate ? 'Read-only access' : !contactPhone ? 'No phone number on record' : 'Request cellular call via Contact Hub Mobile'}
+                            onClick={() => {
+                                router.post('/conversations/call', { client_id: client.id, phone_number: contactPhone }, { preserveScroll: true, onSuccess: () => onMessageSent?.() });
+                            }}
+                        >
+                            <Phone className="h-3.5 w-3.5" />
+                            Call
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5 text-xs"
+                            disabled={!canCommunicate || !contactPhone}
                             title={!canCommunicate ? 'Read-only access' : !contactPhone ? 'No phone number on record' : 'Send SMS'}
                             onClick={() => setChannel('sms')}
                         >
-                            <Phone className="h-3.5 w-3.5" />
+                            <MessageSquare className="h-3.5 w-3.5" />
                             SMS
                         </Button>
                         <Button
@@ -194,9 +221,9 @@ export function Contact360Workspace({
             </div>
 
             {/* 3-Panel GoHighLevel-Style Workspace */}
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+            <div className={fullHeight ? 'flex min-h-0 flex-1 flex-col gap-4 xl:flex-row xl:items-stretch' : 'flex flex-col gap-4 xl:flex-row xl:items-start'}>
                 {/* Left Panel — Contact Information */}
-                <aside className="w-full shrink-0 space-y-3 rounded-xl border border-border bg-card p-3 xl:w-64">
+                <aside className={`w-full shrink-0 space-y-3 rounded-xl border border-border bg-card p-3 xl:w-64 ${fullHeight ? 'xl:h-full xl:overflow-y-auto' : ''}`}>
                     <div className="flex flex-wrap gap-1 xl:flex-col">
                         {LEFT_SECTIONS.map((sec) => {
                             const Icon = sec.icon;
@@ -357,29 +384,37 @@ export function Contact360Workspace({
                 </aside>
 
                 {/* Center Panel — Unified Conversations */}
-                <main className="flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-4">
+                <main className={`flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-4 ${fullHeight ? 'min-h-[420px] xl:h-full' : ''}`}>
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                         <div className="flex items-center gap-2">
                             <MessageSquare className="h-4 w-4 text-primary" />
-                            <h3 className="text-sm font-semibold">Unified Conversations</h3>
+                            <h3 className="text-sm font-semibold">Unified Contact Inbox</h3>
                         </div>
-                        <div className="flex flex-wrap gap-1">
-                            {(['all', 'sms', 'email', 'call', 'note'] as const).map((pill) => (
-                                <button
-                                    key={pill}
-                                    type="button"
-                                    onClick={() => setCommFilter(pill)}
-                                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
-                                        commFilter === pill ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
-                                    }`}
-                                >
-                                    {pill === 'all' ? 'All' : pill.toUpperCase()}
-                                </button>
-                            ))}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                                value={inboxSearch}
+                                onChange={(e) => setInboxSearch(e.target.value)}
+                                placeholder="Search inbox..."
+                                className="h-7 w-36 text-xs"
+                            />
+                            <div className="flex flex-wrap gap-1">
+                                {(['all', 'sms', 'email', 'call', 'note'] as const).map((pill) => (
+                                    <button
+                                        key={pill}
+                                        type="button"
+                                        onClick={() => setCommFilter(pill)}
+                                        className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                                            commFilter === pill ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
+                                        }`}
+                                    >
+                                        {pill === 'all' ? 'All' : pill.toUpperCase()}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
 
-                    <div className="max-h-96 min-h-[220px] flex-1 space-y-2.5 overflow-y-auto pr-1">
+                    <div className={fullHeight ? 'min-h-[220px] flex-1 space-y-2.5 overflow-y-auto pr-1' : 'max-h-96 min-h-[220px] flex-1 space-y-2.5 overflow-y-auto pr-1'}>
                         {allMessages.length === 0 ? (
                             <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
                                 No communications recorded for this contact yet.
@@ -490,7 +525,7 @@ export function Contact360Workspace({
 
                 {/* Right Panel — Relationship Summary */}
                 {rightOpen && (
-                    <aside className="w-full shrink-0 space-y-3 rounded-xl border border-border bg-card p-4 xl:w-72">
+                    <aside className={`w-full shrink-0 space-y-3 rounded-xl border border-border bg-card p-4 xl:w-72 ${fullHeight ? 'xl:h-full xl:overflow-y-auto' : ''}`}>
                         <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Relationship Summary</h3>
                         <div className="grid grid-cols-3 gap-2 text-center">
                             <div className="rounded-lg bg-muted/50 p-2">

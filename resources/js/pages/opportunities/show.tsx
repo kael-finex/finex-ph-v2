@@ -597,22 +597,6 @@ export default function OpportunityShow({
                         </Card>
                     )}
 
-                    {activeTab === 'Communications' && (
-                        <Card>
-                            <CardHeader><CardTitle className="text-sm">Communication Logs ({communications.length})</CardTitle></CardHeader>
-                            <CardContent className="space-y-3">
-                                <form onSubmit={(e) => { e.preventDefault(); commForm.post('/operations/communications', { onSuccess: () => commForm.reset('summary') }); }} className="grid gap-2 sm:grid-cols-4">
-                                    <select value={commForm.data.channel} onChange={(e) => commForm.setData('channel', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
-                                        <option value="phone">Phone</option><option value="email">Email</option><option value="sms">SMS</option><option value="field_visit">Field Visit</option>
-                                    </select>
-                                    <Input value={commForm.data.summary} onChange={(e) => commForm.setData('summary', e.target.value)} placeholder="Log interaction..." className="sm:col-span-2" required />
-                                    <Button type="submit" size="sm" disabled={commForm.processing}>Log Interaction</Button>
-                                </form>
-                                {communications.map((c: any) => <div key={c.id} className="rounded border p-2 text-xs"><p className="font-semibold uppercase">{c.channel} ({c.direction})</p><p>{c.summary}</p></div>)}
-                            </CardContent>
-                        </Card>
-                    )}
-
                     {activeTab === 'History' && (
                         <Card>
                             <CardHeader><CardTitle className="text-sm">Handoffs ({handoffs.length}) &amp; Immutable Audit Trail ({history.length})</CardTitle></CardHeader>

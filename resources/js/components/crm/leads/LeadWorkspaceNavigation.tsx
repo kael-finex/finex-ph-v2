@@ -34,7 +34,6 @@ export const LEAD_NAV_GROUPS = [
         label: 'Sales & History',
         items: [
             { id: 'Follow-Ups', label: 'Follow-Ups', icon: CalendarClock },
-            { id: 'Communications', label: 'Communications', icon: MessageSquare },
             { id: 'Activity History', label: 'Activity History', icon: History },
         ],
     },

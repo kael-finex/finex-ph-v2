@@ -10,6 +10,7 @@ import {
     Phone,
     Plus,
     Search,
+    Trash2,
     User,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -29,6 +30,7 @@ export default function ContactsDirectoryPage({
     cros = [],
     filters,
     canCreate = false,
+    canDelete = false,
 }: {
     clients: {
         data: Array<any>;
@@ -40,6 +42,7 @@ export default function ContactsDirectoryPage({
     cros: Array<{ id: number; name: string }>;
     filters: Record<string, any>;
     canCreate?: boolean;
+    canDelete?: boolean;
 }) {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
         if (typeof window === 'undefined') return 'grid';
@@ -53,6 +56,10 @@ export default function ContactsDirectoryPage({
     const [modalFullscreen, setModalFullscreen] = useState(false);
     const [modalLoading, setModalLoading] = useState(false);
     const [modalData, setModalData] = useState<any | null>(null);
+    const [modalAction, setModalAction] = useState<'sms' | 'email' | 'note' | 'call'>('note');
+    const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const createForm = useForm({
         client_type: 'corporate',
@@ -79,19 +86,9 @@ export default function ContactsDirectoryPage({
         router.get('/lending/clients', clean, { preserveState: true, preserveScroll: true });
     };
 
-    const openContact360Modal = async (clientId: number) => {
-        setModalOpen(true);
-        setModalLoading(true);
-        try {
-            const res = await fetch(`/lending/clients/${clientId}/workspace`, {
-                headers: { Accept: 'application/json' },
-            });
-            if (res.ok) {
-                setModalData(await res.json());
-            }
-        } finally {
-            setModalLoading(false);
-        }
+    const openContactPage = (clientId: number, action?: 'sms' | 'email' | 'call') => {
+        const url = action ? `/lending/clients/${clientId}?action=${action}` : `/lending/clients/${clientId}`;
+        router.visit(url);
     };
 
     return (
@@ -201,8 +198,8 @@ export default function ContactsDirectoryPage({
                                 key={c.id}
                                 role="button"
                                 tabIndex={0}
-                                onClick={() => openContact360Modal(c.id)}
-                                onKeyDown={(e) => e.key === 'Enter' && openContact360Modal(c.id)}
+                                onClick={() => openContactPage(c.id)}
+                                onKeyDown={(e) => e.key === 'Enter' && openContactPage(c.id)}
                                 className="flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-4 transition hover:border-primary/60"
                             >
                                 <div className="space-y-2.5">
@@ -273,7 +270,7 @@ export default function ContactsDirectoryPage({
                                 const phone = c.individual_borrower?.phone ?? c.corporate_client?.phone ?? '';
                                 const email = c.individual_borrower?.email ?? c.corporate_client?.email ?? '';
                                 return (
-                                    <tr key={c.id} onClick={() => openContact360Modal(c.id)} className="cursor-pointer hover:bg-muted/40">
+                                    <tr key={c.id} onClick={() => openContactPage(c.id)} className="cursor-pointer hover:bg-muted/40">
                                         <td className="px-3 py-2.5">
                                             <p className="font-semibold text-foreground">{c.display_name}</p>
                                             <p className="font-mono text-[10px] text-muted-foreground">{c.client_code}</p>
@@ -292,9 +289,29 @@ export default function ContactsDirectoryPage({
                                             {c.last_communication_at ? formatDateTimeManila(c.last_communication_at) : '—'}
                                         </td>
                                         <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                                            <Link href={`/lending/clients/${c.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
-                                                Open <ExternalLink className="h-3 w-3" />
-                                            </Link>
+                                            <div className="inline-flex items-center gap-1">
+                                                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'sms')}>SMS</Button>
+                                                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'email')}>Email</Button>
+                                                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'call')}>Call</Button>
+                                                <Link href={`/lending/clients/${c.id}`} className="inline-flex h-7 items-center gap-1 rounded px-2 text-primary hover:bg-muted">
+                                                    Open <ExternalLink className="h-3 w-3" />
+                                                </Link>
+                                                {canDelete && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-7 px-2 text-destructive hover:text-destructive"
+                                                        aria-label={`Delete ${c.display_name}`}
+                                                        onClick={() => {
+                                                            setDeleteError(null);
+                                                            setDeleteTarget(c);
+                                                        }}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -328,61 +345,40 @@ export default function ContactsDirectoryPage({
                 </div>
             )}
 
-            {/* Contact 360° Modal (95vw x 92dvh on desktop, fullscreen on mobile) */}
-            <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent
-                    className={
-                        modalFullscreen
-                            ? 'h-dvh w-screen max-w-none sm:max-w-none rounded-none p-4 sm:p-6 overflow-y-auto'
-                            : 'h-[95dvh] w-[96vw] max-w-[95vw] sm:max-w-[95vw] sm:h-[92dvh] p-4 sm:p-6 overflow-y-auto'
-                    }
-                >
-                    <DialogHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-3 pr-8">
-                        <div>
-                            <DialogTitle className="text-base">Contact 360° Workspace</DialogTitle>
-                            <DialogDescription className="text-xs">
-                                {modalData?.client?.client_code ?? 'Loading contact profile...'}
-                            </DialogDescription>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                            {modalData?.client?.id && (
-                                <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
-                                    <Link href={`/lending/clients/${modalData.client.id}`}>
-                                        Full Page
-                                        <ExternalLink className="h-3 w-3" />
-                                    </Link>
-                                </Button>
-                            )}
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 w-7 p-0"
-                                onClick={() => setModalFullscreen((v) => !v)}
-                                aria-label="Toggle fullscreen"
-                            >
-                                {modalFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-                            </Button>
-                        </div>
+            {/* Delete / Archive Contact Confirmation Dialog */}
+            <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+                <DialogContent className="w-[95vw] max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Archive / Delete Contact</DialogTitle>
+                        <DialogDescription>
+                            Are you sure you want to archive <strong>{deleteTarget?.display_name}</strong> ({deleteTarget?.client_code})? Contacts with protected lending, conversation, or document records cannot be deleted.
+                        </DialogDescription>
                     </DialogHeader>
-
-                    {modalLoading || !modalData?.client ? (
-                        <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
-                            Loading Contact 360° workspace...
-                        </div>
-                    ) : (
-                        <Contact360Workspace
-                            client={modalData.client}
-                            leads={modalData.leads}
-                            loanAccounts={modalData.loanAccounts}
-                            conversations={modalData.conversations}
-                            documents={modalData.documents}
-                            history={modalData.history}
-                            templates={modalData.templates}
-                            canCommunicate={modalData.canCommunicate}
-                            onMessageSent={() => openContact360Modal(modalData.client.id)}
-                        />
-                    )}
+                    {deleteError && <p className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">{deleteError}</p>}
+                    <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={deleting}
+                            onClick={() => {
+                                if (!deleteTarget) return;
+                                setDeleting(true);
+                                setDeleteError(null);
+                                router.delete(`/lending/clients/${deleteTarget.id}`, {
+                                    preserveScroll: true,
+                                    onSuccess: () => setDeleteTarget(null),
+                                    onError: (errors) => {
+                                        const msg = Object.values(errors)[0];
+                                        setDeleteError(typeof msg === 'string' ? msg : 'Unable to delete contact.');
+                                    },
+                                    onFinish: () => setDeleting(false),
+                                });
+                            }}
+                        >
+                            {deleting ? 'Processing...' : 'Confirm Delete'}
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 

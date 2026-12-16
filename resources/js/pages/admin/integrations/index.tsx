@@ -43,12 +43,18 @@ export default function IntegrationsAdminPage({
 
     const emailProvider = providers.find((p) => p.provider_key === 'email_smtp_imap');
     const emailForm = useForm({
+        account_name: emailProvider?.public_metadata?.account_name ?? 'FINEX Mail',
         smtp_host: emailProvider?.public_metadata?.smtp_host ?? '',
         smtp_port: String(emailProvider?.public_metadata?.smtp_port ?? '587'),
+        smtp_encryption: emailProvider?.public_metadata?.smtp_encryption ?? 'tls',
         smtp_username: '',
         smtp_password: '',
         from_address: emailProvider?.public_metadata?.from_address ?? '',
         imap_host: emailProvider?.public_metadata?.imap_host ?? '',
+        imap_port: String(emailProvider?.public_metadata?.imap_port ?? '993'),
+        imap_encryption: emailProvider?.public_metadata?.imap_encryption ?? 'ssl',
+        imap_username: '',
+        imap_password: '',
         is_enabled: Boolean(emailProvider?.is_enabled),
     });
 
@@ -95,9 +101,9 @@ export default function IntegrationsAdminPage({
                         <Badge variant="secondary" className="mt-2 text-[10px]">Contact Hub Mobile</Badge>
                     </div>
                     <div className="rounded-xl border border-border bg-card p-4">
-                        <p className="text-xs text-muted-foreground">Queued / Failed SMS</p>
-                        <p className="mt-1 text-2xl font-bold">{overview.queued_sms ?? 0} / {overview.failed_sms ?? 0}</p>
-                        <Badge variant="outline" className="mt-2 text-[10px]">SMS Bridge</Badge>
+                        <p className="text-xs text-muted-foreground">Pending / Failed Commands</p>
+                        <p className="mt-1 text-2xl font-bold">{overview.pending_commands ?? 0} / {overview.failed_commands ?? 0}</p>
+                        <Badge variant="outline" className="mt-2 text-[10px]">SMS &amp; Call Bridge</Badge>
                     </div>
                     <div className="rounded-xl border border-border bg-card p-4">
                         <p className="text-xs text-muted-foreground">Private MinIO S3</p>
@@ -243,7 +249,11 @@ export default function IntegrationsAdminPage({
                             <Input value={emailForm.data.imap_host} onChange={(e) => emailForm.setData('imap_host', e.target.value)} />
                         </div>
                     </div>
-                    <Button type="submit" size="sm" disabled={emailForm.processing}>Save Encrypted Email Settings</Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button type="submit" size="sm" disabled={emailForm.processing}>Save Encrypted Email Settings</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => router.post('/admin/integrations/email/test/smtp')}>Test SMTP</Button>
+                        <Button type="button" size="sm" variant="outline" onClick={() => router.post('/admin/integrations/email/test/imap')}>Test IMAP</Button>
+                    </div>
                 </form>
             )}
 

@@ -92,6 +92,13 @@ export function OpportunityRecordHeader({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {opportunity.primary_client_id && (
+                            <Link href={`/lending/clients/${opportunity.primary_client_id}`}>
+                                <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
+                                    Open Contact Inbox
+                                </Button>
+                            </Link>
+                        )}
                         <Link href={`/lending/applications/${opportunity.id}/forms`}>
                             <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
                                 <FileText className="h-3.5 w-3.5" />

@@ -86,6 +86,17 @@ export function LeadRecordHeader({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                            href={
+                                lead.converted_client_id
+                                    ? `/lending/clients/${lead.converted_client_id}`
+                                    : `/lending/clients?search=${encodeURIComponent(lead.company_or_name ?? '')}`
+                            }
+                        >
+                            <Button type="button" size="sm" variant="outline" className="h-8 text-xs">
+                                Open Contact Inbox
+                            </Button>
+                        </Link>
                         {lead.stage !== 'converted' && (
                             <select
                                 aria-label="Lead stage"

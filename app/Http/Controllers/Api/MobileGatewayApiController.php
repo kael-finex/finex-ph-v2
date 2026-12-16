@@ -11,6 +11,7 @@ use App\Models\Conversation;
 use App\Models\DevicePairingRequest;
 use App\Models\Lead;
 use App\Models\MobileDevice;
+use App\Models\MobileDeviceCommand;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -107,31 +108,84 @@ class MobileGatewayApiController extends Controller
             'app_version' => $validated['app_version'] ?? $device->app_version,
         ]);
 
-        $queued = DB::transaction(function () {
-            $msgs = CommunicationMessage::query()
-                ->with('conversation:id,contact_phone')
-                ->where('channel', 'sms')
-                ->where('direction', 'outbound')
+        $queued = DB::transaction(function () use ($device) {
+            MobileDeviceCommand::query()
+                ->where('mobile_device_id', $device->id)
                 ->where('status', 'queued')
+                ->where('expires_at', '<=', now())
+                ->update(['status' => 'expired']);
+
+            $commands = MobileDeviceCommand::query()
+                ->where('mobile_device_id', $device->id)
+                ->where('status', 'queued')
+                ->where('expires_at', '>', now())
+                ->orderBy('id')
                 ->lockForUpdate()
                 ->limit(10)
                 ->get();
 
-            foreach ($msgs as $msg) {
-                $msg->update(['status' => 'dispatched']);
+            foreach ($commands as $cmd) {
+                $cmd->update(['status' => 'dispatched', 'dispatched_at' => now()]);
+                if ($cmd->communication_message_id) {
+                    CommunicationMessage::query()->whereKey($cmd->communication_message_id)->update(['status' => 'dispatched']);
+                }
             }
 
-            return $msgs;
+            return $commands;
         });
 
         return response()->json([
             'status' => 'ok',
-            'commands' => $queued->map(fn ($m) => [
-                'message_id' => $m->id,
-                'to' => $m->conversation?->contact_phone,
-                'body' => $m->body,
+            'commands' => $queued->map(fn ($cmd) => [
+                'command_uuid' => $cmd->command_uuid,
+                'command_type' => $cmd->command_type,
+                'message_id' => $cmd->communication_message_id,
+                'to' => $cmd->recipient_number,
+                'payload' => $cmd->payload,
+                'expires_at' => $cmd->expires_at?->toIso8601String(),
             ])->values(),
         ]);
+    }
+
+    public function ackCommand(Request $request, string $commandUuid, AuditLogger $auditLogger): JsonResponse
+    {
+        $device = $this->resolveAuthorizedDevice($request);
+
+        $command = MobileDeviceCommand::query()->where('command_uuid', $commandUuid)->firstOrFail();
+        abort_unless((int) $command->mobile_device_id === (int) $device->id, 403, 'Command belongs to another device.');
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:acknowledged,completed,failed'],
+            'failure_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($command, $validated, $device, $auditLogger) {
+            $command->update([
+                'status' => $validated['status'],
+                'acknowledged_at' => $command->acknowledged_at ?? now(),
+                'completed_at' => in_array($validated['status'], ['completed', 'failed'], true) ? now() : null,
+                'failure_reason' => $validated['failure_reason'] ?? null,
+            ]);
+
+            if ($command->communication_message_id) {
+                $msgStatus = match ($validated['status']) {
+                    'completed' => 'sent',
+                    'failed' => 'failed',
+                    default => 'dispatched',
+                };
+                CommunicationMessage::query()->whereKey($command->communication_message_id)->update([
+                    'status' => $msgStatus,
+                    'failure_reason' => $validated['failure_reason'] ?? null,
+                ]);
+            }
+
+            $auditLogger->log('mobile_device.command_acked', MobileDeviceCommand::class, $command->id, null, [
+                'device_uid' => $device->device_uid,
+                'status' => $validated['status'],
+            ]);
+        });
+
+        return response()->json(['status' => $command->fresh()->status]);
     }
 
     public function inboundSms(Request $request, AuditLogger $auditLogger): JsonResponse

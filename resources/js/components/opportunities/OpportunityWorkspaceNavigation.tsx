@@ -49,7 +49,6 @@ export const OPPORTUNITY_NAV_GROUPS = [
         items: [
             { id: 'Tasks', label: 'Tasks', icon: CheckSquare },
             { id: 'Activities', label: 'Activities', icon: Clock },
-            { id: 'Communications', label: 'Communications', icon: MessageSquare },
             { id: 'History', label: 'History', icon: History },
         ],
     },

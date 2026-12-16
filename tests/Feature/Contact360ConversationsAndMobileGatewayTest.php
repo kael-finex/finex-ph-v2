@@ -87,13 +87,27 @@ class Contact360ConversationsAndMobileGatewayTest extends TestCase
 
         $this->assertSame(1, CommunicationMessage::query()->where('idempotency_key', 'idem-sms-001')->count());
 
-        // CEO can view /conversations but cannot send messages
-        $this->actingAs($ceo)->get('/conversations')->assertOk();
+        // CEO is redirected from legacy /conversations to /lending/clients and cannot send messages
+        $this->actingAs($ceo)->get('/conversations')->assertRedirect('/lending/clients');
         $this->actingAs($ceo)->post('/conversations/send', [
             'client_id' => $client->id,
             'channel' => 'note',
             'body' => 'Blocked executive send',
         ])->assertForbidden();
+
+        // Protected contact (has conversation) cannot be deleted
+        $this->actingAs($cro)->delete("/lending/clients/{$client->id}")->assertSessionHasErrors('delete');
+        $this->assertDatabaseHas('clients', ['id' => $client->id, 'deleted_at' => null]);
+
+        // Unlinked contact can be soft-deleted (archived)
+        $disposable = Client::query()->create([
+            'client_type' => 'individual',
+            'display_name' => 'Disposable Contact',
+            'assigned_cro_id' => $cro->id,
+            'created_by' => $cro->id,
+        ]);
+        $this->actingAs($cro)->delete("/lending/clients/{$disposable->id}")->assertRedirect();
+        $this->assertSoftDeleted('clients', ['id' => $disposable->id]);
     }
 
     public function test_package_d_and_e_device_pairing_single_use_sms_call_sync_and_revocation(): void
@@ -131,11 +145,43 @@ class Contact360ConversationsAndMobileGatewayTest extends TestCase
             'company_number' => '+639171234567',
         ])->assertStatus(422);
 
-        // Heartbeat returns queued outbound SMS
-        $this->withToken($token)->postJson('/api/v1/mobile/heartbeat', [
+        // Heartbeat dispatches queued SMS & Call commands to owning device only
+        $cro = $this->makeUser('Client Relations Officer');
+        $client = Client::query()->create([
+            'client_type' => 'corporate',
+            'display_name' => 'Gateway Command Corp',
+            'assigned_cro_id' => $cro->id,
+            'created_by' => $cro->id,
+        ]);
+        $this->actingAs($cro)->post('/conversations/call', [
+            'client_id' => $client->id,
+            'phone_number' => '+639178888888',
+        ])->assertRedirect();
+
+        $hb = $this->withToken($token)->postJson('/api/v1/mobile/heartbeat', [
             'battery_level' => 88,
             'network_type' => '5G',
-        ])->assertOk();
+        ])->assertOk()->json();
+
+        $this->assertCount(1, $hb['commands']);
+        $cmdUuid = $hb['commands'][0]['command_uuid'];
+
+        // Owning device acks command -> completed
+        $this->withToken($token)->postJson("/api/v1/mobile/commands/{$cmdUuid}/ack", [
+            'status' => 'completed',
+        ])->assertOk()->assertJsonPath('status', 'completed');
+
+        // Another device cannot ack this command (403)
+        $otherDevice = MobileDevice::query()->create([
+            'device_uid' => 'CHM-OTHER',
+            'name' => 'Other Phone',
+            'company_number' => '+639170000000',
+            'is_active' => true,
+            'token_hash' => hash('sha256', 'other-secret-token'),
+        ]);
+        $this->withToken('other-secret-token')->postJson("/api/v1/mobile/commands/{$cmdUuid}/ack", [
+            'status' => 'failed',
+        ])->assertForbidden();
 
         // Inbound SMS deduplicates by provider_event_id
         $this->withToken($token)->postJson('/api/v1/mobile/sms/inbound', [

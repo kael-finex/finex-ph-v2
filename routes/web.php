@@ -122,6 +122,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
             Route::post('devices/{device}/toggle', [IntegrationsAdminController::class, 'toggleDevice'])->name('devices.toggle');
             Route::post('devices/{device}/revoke', [IntegrationsAdminController::class, 'revokeDevice'])->name('devices.revoke');
             Route::post('email', [IntegrationsAdminController::class, 'saveEmailConfig'])->name('email.save');
+            Route::post('email/test/{protocol}', [IntegrationsAdminController::class, 'testEmailConnection'])
+                ->whereIn('protocol', ['smtp', 'imap'])
+                ->name('email.test');
         });
     });
 
@@ -174,8 +177,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     });
 
     Route::prefix('conversations')->name('conversations.')->group(function () {
-        Route::get('/', [ConversationsController::class, 'index'])->name('index');
+        Route::get('/', fn () => redirect('/lending/clients'))->name('index');
         Route::post('send', [ConversationsController::class, 'send'])->name('send');
+        Route::post('call', [ConversationsController::class, 'requestCall'])->name('call');
         Route::post('{conversation}/status', [ConversationsController::class, 'updateStatus'])->name('status');
     });
 
@@ -235,6 +239,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
         Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
         Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
+        Route::delete('clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy');
         Route::get('clients/{client}/workspace', [ClientController::class, 'workspace'])->name('clients.workspace');
         Route::post('clients/{client}/review-duplicate', [ClientController::class, 'reviewDuplicate'])->name('clients.review-duplicate');
 
@@ -379,6 +384,7 @@ Route::prefix('api/v1/mobile')
     ->group(function () {
         Route::post('pair', [MobileGatewayApiController::class, 'pair'])->middleware('throttle:10,1');
         Route::post('heartbeat', [MobileGatewayApiController::class, 'heartbeat']);
+        Route::post('commands/{commandUuid}/ack', [MobileGatewayApiController::class, 'ackCommand']);
         Route::post('sms/inbound', [MobileGatewayApiController::class, 'inboundSms']);
         Route::post('sms/status', [MobileGatewayApiController::class, 'smsStatus']);
         Route::post('calls/sync', [MobileGatewayApiController::class, 'syncCall']);

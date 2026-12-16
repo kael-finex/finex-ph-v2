@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Lending;
 
+use App\Domain\Audit\AuditLogger;
 use App\Domain\Clients\ClientService;
 use App\Domain\Documents\DocumentAuthorizationService;
 use App\Http\Controllers\Controller;
@@ -83,6 +84,7 @@ class ClientController extends Controller
                 'dir' => $dir,
             ],
             'canCreate' => $request->user()?->can('clients.create') ?? false,
+            'canDelete' => $request->user()?->can('clients.update') || $request->user()?->hasAnyRole(['Developer', 'Sales Manager']),
         ]);
     }
 
@@ -132,6 +134,31 @@ class ClientController extends Controller
         $this->authorize('view', $client);
 
         return response()->json($this->buildClientWorkspacePayload($request->user(), $client, $docAuth));
+    }
+
+    public function destroy(Request $request, Client $client, AuditLogger $auditLogger): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('clients.update') || $user->hasAnyRole(['Developer', 'Sales Manager'])), 403);
+        $this->authorize('view', $client);
+
+        $hasProtectedDeps = $client->loanApplications()->exists()
+            || Lead::query()->where('converted_client_id', $client->id)->exists()
+            || Conversation::query()->where('client_id', $client->id)->exists()
+            || Document::query()->whereIn('subject_type', [Client::class, 'client'])->where('subject_id', $client->id)->exists();
+
+        if ($hasProtectedDeps) {
+            return back()->withErrors([
+                'delete' => "Cannot delete [{$client->display_name}]: contact has protected lending, conversation, or document records.",
+            ]);
+        }
+
+        $client->forceFill(['archived_by' => $user->id])->save();
+        $client->delete();
+
+        $auditLogger->log('client.archived', Client::class, $client->id, null, ['client_code' => $client->client_code], $user);
+
+        return back()->with('status', "Contact [{$client->display_name}] archived.");
     }
 
     public function reviewDuplicate(Request $request, Client $client, ClientService $service): RedirectResponse
