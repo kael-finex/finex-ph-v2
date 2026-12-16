@@ -1,0 +1,267 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Domain\Accounting\AccountingEngineService;
+use App\Domain\Accounting\AccountingOperationsService;
+use App\Domain\Accounting\FinancialReportingService;
+use App\Domain\Accounting\LendingAccountingService;
+use App\Domain\Accounting\Money;
+use App\Models\Accounting\AccountingCustomer;
+use App\Models\Accounting\AccountingPeriod;
+use App\Models\Accounting\AccountingSupplier;
+use App\Models\Accounting\AssetCategory;
+use App\Models\Accounting\BankAccount;
+use App\Models\Accounting\FixedAsset;
+use App\Models\ChartOfAccount;
+use App\Models\LoanAccount;
+use App\Models\User;
+use Database\Seeders\AccountingEnterpriseSeeder;
+use Database\Seeders\EnterpriseOrgAndRbacSeeder;
+use Database\Seeders\OfficialRolesSeeder;
+use Database\Seeders\Phase4PermissionSeeder;
+use Database\Seeders\Phase5PermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use InvalidArgumentException;
+use LogicException;
+use Tests\TestCase;
+
+class AccountingEnterpriseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed([
+            Phase4PermissionSeeder::class,
+            Phase5PermissionSeeder::class,
+            EnterpriseOrgAndRbacSeeder::class,
+            OfficialRolesSeeder::class,
+            AccountingEnterpriseSeeder::class,
+        ]);
+    }
+
+    public function test_money_value_object_uses_exact_centavos(): void
+    {
+        $a = Money::fromDecimal('100.10');
+        $b = Money::fromDecimal('200.20');
+        $this->assertSame('300.30', $a->add($b)->toDecimal());
+        $this->assertSame(30030, $a->add($b)->centavos());
+    }
+
+    public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $checker = User::factory()->create(['account_status' => 'active']);
+        $cash = ChartOfAccount::query()->where('account_code', '1020')->firstOrFail();
+        $income = ChartOfAccount::query()->where('account_code', '4010')->firstOrFail();
+
+        /** @var AccountingEngineService $engine */
+        $engine = app(AccountingEngineService::class);
+
+        // Unbalanced entry rejected
+        try {
+            $engine->createJournalEntry([
+                'entry_date' => '2026-06-15',
+                'description' => 'Unbalanced test',
+            ], [
+                ['chart_of_account_id' => $cash->id, 'debit_amount' => '100.00'],
+                ['chart_of_account_id' => $income->id, 'credit_amount' => '90.00'],
+            ], $maker);
+            $this->fail('Expected InvalidArgumentException for unbalanced entry');
+        } catch (InvalidArgumentException) {
+            $this->assertTrue(true);
+        }
+
+        // Balanced entry created with idempotency
+        $je = $engine->createJournalEntry([
+            'entry_date' => '2026-06-15',
+            'description' => 'Interest collection',
+            'idempotency_key' => 'test-je-1',
+        ], [
+            ['chart_of_account_id' => $cash->id, 'debit_amount' => '500.00'],
+            ['chart_of_account_id' => $income->id, 'credit_amount' => '500.00'],
+        ], $maker);
+
+        $dup = $engine->createJournalEntry([
+            'entry_date' => '2026-06-15',
+            'description' => 'Interest collection',
+            'idempotency_key' => 'test-je-1',
+        ], [
+            ['chart_of_account_id' => $cash->id, 'debit_amount' => '500.00'],
+            ['chart_of_account_id' => $income->id, 'credit_amount' => '500.00'],
+        ], $maker);
+        $this->assertSame($je->id, $dup->id);
+
+        // Maker cannot post own entry
+        try {
+            $engine->postDirectly($je, $maker);
+            $this->fail('Expected LogicException for maker posting own entry');
+        } catch (LogicException) {
+            $this->assertTrue(true);
+        }
+
+        // Checker posts entry
+        $posted = $engine->postDirectly($je, $checker);
+        $this->assertSame('posted', $posted->status);
+
+        // Posted entry is immutable
+        try {
+            $engine->transitionJournalEntry($posted, 'for_review', $checker);
+            $this->fail('Expected LogicException when mutating posted entry');
+        } catch (LogicException) {
+            $this->assertTrue(true);
+        }
+
+        // Reversal creates equal & opposite posted entry
+        $reversal = $engine->reverseJournalEntry($posted, 'Posted to wrong period', $checker);
+        $this->assertSame('posted', $reversal->status);
+        $this->assertSame('reversed', $posted->fresh()->status);
+
+        // Locked period rejects new postings
+        $period = AccountingPeriod::query()->where('code', '2026-06')->firstOrFail();
+        app(AccountingOperationsService::class)->closePeriod($period, $checker);
+
+        $this->expectException(LogicException::class);
+        $engine->createJournalEntry([
+            'entry_date' => '2026-06-20',
+            'description' => 'Blocked locked period entry',
+        ], [
+            ['chart_of_account_id' => $cash->id, 'debit_amount' => '100.00'],
+            ['chart_of_account_id' => $income->id, 'credit_amount' => '100.00'],
+        ], $maker);
+    }
+
+    public function test_receivables_payables_duplicate_protection_internal_transfers_and_depreciation(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $approver = User::factory()->create(['account_status' => 'active']);
+        /** @var AccountingOperationsService $ops */
+        $ops = app(AccountingOperationsService::class);
+        /** @var FinancialReportingService $reporting */
+        $reporting = app(FinancialReportingService::class);
+
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-T1', 'name' => 'Test Corp']);
+        $incomeAcct = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+        $inv = $ops->createCustomerInvoice([
+            'accounting_customer_id' => $customer->id,
+            'invoice_date' => '2026-05-01',
+            'due_date' => '2026-05-31',
+        ], [[
+            'chart_of_account_id' => $incomeAcct->id,
+            'description' => 'Processing Fee',
+            'quantity' => 1,
+            'unit_price' => '1000.00',
+        ]], $maker);
+        $inv = $ops->approveCustomerInvoice($inv, $approver);
+        $this->assertSame('approved', $inv->status);
+
+        $supplier = AccountingSupplier::query()->create(['supplier_code' => 'SUP-T1', 'name' => 'Vendor Co']);
+        $expAcct = ChartOfAccount::query()->where('account_code', '5050')->firstOrFail();
+        $bill = $ops->createSupplierBill([
+            'accounting_supplier_id' => $supplier->id,
+            'supplier_invoice_no' => 'SI-9001',
+            'bill_date' => '2026-05-02',
+            'due_date' => '2026-06-01',
+        ], [[
+            'chart_of_account_id' => $expAcct->id,
+            'description' => 'Office Supplies',
+            'quantity' => 1,
+            'unit_price' => '400.00',
+        ]], $maker);
+        $ops->approveSupplierBill($bill, $approver);
+
+        // Duplicate supplier invoice rejected
+        try {
+            $ops->createSupplierBill([
+                'accounting_supplier_id' => $supplier->id,
+                'supplier_invoice_no' => 'SI-9001',
+                'bill_date' => '2026-05-03',
+                'due_date' => '2026-06-02',
+            ], [[
+                'chart_of_account_id' => $expAcct->id,
+                'description' => 'Duplicate',
+                'quantity' => 1,
+                'unit_price' => '400.00',
+            ]], $maker);
+            $this->fail('Expected duplicate supplier invoice exception');
+        } catch (InvalidArgumentException) {
+            $this->assertTrue(true);
+        }
+
+        // Internal transfer does not inflate cash inflow/outflow
+        $b1 = BankAccount::query()->create(['account_code' => 'BNK-1', 'bank_name' => 'BPI', 'account_name' => 'Main', 'account_number_masked' => '****1111', 'opening_balance' => '5000.00', 'book_balance' => '5000.00', 'available_balance' => '5000.00']);
+        $b2 = BankAccount::query()->create(['account_code' => 'BNK-2', 'bank_name' => 'BDO', 'account_name' => 'Ops', 'account_number_masked' => '****2222', 'opening_balance' => '1000.00', 'book_balance' => '1000.00', 'available_balance' => '1000.00']);
+        $ops->recordInternalTransfer([
+            'from_bank_account_id' => $b1->id,
+            'to_bank_account_id' => $b2->id,
+            'transfer_date' => '2026-05-10',
+            'amount' => '1500.00',
+        ], $maker);
+        $this->assertSame('3500.00', $b1->fresh()->book_balance);
+        $this->assertSame('2500.00', $b2->fresh()->book_balance);
+        $cf = $reporting->cashFlowStatement();
+        $this->assertSame('0.00', $cf['total_inflow']);
+        $this->assertSame('0.00', $cf['total_outflow']);
+
+        // Fixed asset depreciation is idempotent per period
+        $cat = AssetCategory::query()->firstOrFail();
+        $asset = FixedAsset::query()->create([
+            'asset_code' => 'FA-TEST1',
+            'name' => 'Laptop',
+            'asset_category_id' => $cat->id,
+            'acquisition_date' => '2026-05-01',
+            'acquisition_cost' => '36000.00',
+            'residual_value' => '0.00',
+            'useful_life_months' => 36,
+            'net_book_value' => '36000.00',
+        ]);
+        $period = AccountingPeriod::query()->where('code', '2026-05')->firstOrFail();
+        $this->assertSame(1, $ops->runDepreciationForPeriod($period, $approver));
+        $this->assertSame(0, $ops->runDepreciationForPeriod($period, $approver));
+        $this->assertSame('1000.00', $asset->fresh()->accumulated_depreciation);
+
+        // Trial Balance is balanced and Ratios handle zero denominators safely
+        $tb = $reporting->trialBalance();
+        $this->assertTrue($tb['is_balanced']);
+        $ratios = $reporting->financialRatios();
+        $this->assertNull($ratios['delinquency_ratio']['value']);
+    }
+
+    public function test_ceo_and_coo_have_accounting_visibility_without_acc_membership_and_cro_is_blocked(): void
+    {
+        $ceo = User::factory()->create([
+            'account_status' => 'active',
+            'mfa_enforced' => true,
+            'must_change_password' => false,
+            'two_factor_secret' => encrypt('TESTSECRET'),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $ceo->assignRole('Chief Executive Officer');
+
+        $coo = User::factory()->create([
+            'account_status' => 'active',
+            'mfa_enforced' => true,
+            'must_change_password' => false,
+            'two_factor_secret' => encrypt('TESTSECRET'),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $coo->assignRole('Chief Operating Officer');
+
+        $cro = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false]);
+        $cro->assignRole('Client Relations Officer');
+
+        foreach ([$ceo, $coo] as $exec) {
+            $this->actingAs($exec)->get('/accounting/dashboard')->assertOk();
+            $this->actingAs($exec)->get('/executive/financial-intelligence')->assertOk();
+            $this->actingAs($exec)->get('/accounting/reports')->assertOk();
+            $this->actingAs($exec)->get('/accounting/reports/trial-balance.csv')->assertOk();
+        }
+
+        // Unauthorized role rejected
+        $this->actingAs($cro)->get('/accounting/dashboard')->assertForbidden();
+        $this->actingAs($cro)->get('/accounting/reports')->assertForbidden();
+        $this->actingAs($cro)->get('/executive/financial-intelligence')->assertForbidden();
+    }
+}

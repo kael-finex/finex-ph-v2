@@ -2,6 +2,8 @@
 
 use App\Domain\Auth\EnterpriseAuthorizationService;
 use App\Http\Controllers\Admin\AccessDiagnosticsController;
+use App\Http\Controllers\Accounting\AccountingDashboardController;
+use App\Http\Controllers\Accounting\AccountingWorkspaceController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AppSettingController;
 use App\Http\Controllers\Admin\AuditLogController;
@@ -161,6 +163,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     // Executive & Board Governance
     Route::prefix('executive')->group(function () {
         Route::get('dashboard', [ExecutiveDashboardController::class, 'index'])->name('executive.dashboard');
+        Route::get('financial-intelligence', [AccountingDashboardController::class, 'executiveIntelligence'])->name('executive.financial-intelligence');
         Route::post('authority-rules/{rule}', [ExecutiveDashboardController::class, 'updateAuthorityRule'])->name('executive.authority-rules.update');
     });
 
@@ -252,6 +255,45 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('accounts', [OperationsController::class, 'storeAccount'])->name('accounting.accounts.store');
         Route::post('entries', [OperationsController::class, 'storeJournalEntry'])->name('accounting.entries.store');
         Route::post('entries/{journalEntry}/post', [OperationsController::class, 'postJournalEntry'])->name('accounting.entries.post');
+        Route::post('entries/{journalEntry}/transition', [AccountingWorkspaceController::class, 'transitionEntry'])->name('accounting.entries.transition');
+        Route::post('entries/{journalEntry}/reverse', [AccountingWorkspaceController::class, 'reverseEntry'])->name('accounting.entries.reverse');
+
+        // Overview & Intelligence
+        Route::get('dashboard', [AccountingDashboardController::class, 'dashboard'])->name('accounting.dashboard');
+        Route::get('analytics', [AccountingDashboardController::class, 'analytics'])->name('accounting.analytics');
+        Route::get('forecasting', [AccountingDashboardController::class, 'forecasting'])->name('accounting.forecasting');
+        Route::post('forecasting', [AccountingDashboardController::class, 'storeForecast'])->name('accounting.forecasting.store');
+
+        // Receivables & Payables
+        Route::get('receivables', [AccountingWorkspaceController::class, 'receivables'])->name('accounting.receivables');
+        Route::post('customers', [AccountingWorkspaceController::class, 'storeCustomer'])->name('accounting.customers.store');
+        Route::post('invoices', [AccountingWorkspaceController::class, 'storeInvoice'])->name('accounting.invoices.store');
+        Route::post('invoices/{invoice}/approve', [AccountingWorkspaceController::class, 'approveInvoice'])->name('accounting.invoices.approve');
+
+        Route::get('payables', [AccountingWorkspaceController::class, 'payables'])->name('accounting.payables');
+        Route::post('suppliers', [AccountingWorkspaceController::class, 'storeSupplier'])->name('accounting.suppliers.store');
+        Route::post('bills', [AccountingWorkspaceController::class, 'storeBill'])->name('accounting.bills.store');
+        Route::post('bills/{bill}/approve', [AccountingWorkspaceController::class, 'approveBill'])->name('accounting.bills.approve');
+
+        // Treasury, Bank, Petty Cash & Advances
+        Route::get('treasury', [AccountingWorkspaceController::class, 'treasury'])->name('accounting.treasury');
+        Route::post('bank-accounts', [AccountingWorkspaceController::class, 'storeBankAccount'])->name('accounting.bank-accounts.store');
+        Route::post('payments', [AccountingWorkspaceController::class, 'storePayment'])->name('accounting.payments.store');
+        Route::post('transfers', [AccountingWorkspaceController::class, 'storeInternalTransfer'])->name('accounting.transfers.store');
+
+        // Expenses, Fixed Assets & Budgets
+        Route::get('expenses-assets', [AccountingWorkspaceController::class, 'expensesAssetsBudgets'])->name('accounting.expenses-assets');
+        Route::post('expenses', [AccountingWorkspaceController::class, 'storeExpense'])->name('accounting.expenses.store');
+        Route::post('fixed-assets', [AccountingWorkspaceController::class, 'storeFixedAsset'])->name('accounting.fixed-assets.store');
+        Route::post('depreciation/run', [AccountingWorkspaceController::class, 'runDepreciation'])->name('accounting.depreciation.run');
+        Route::post('budgets', [AccountingWorkspaceController::class, 'storeBudget'])->name('accounting.budgets.store');
+
+        // Tax, Periods, Lending GL & Financial Statements
+        Route::get('tax-operations', [AccountingWorkspaceController::class, 'taxAndOperations'])->name('accounting.tax-operations');
+        Route::post('periods/{period}/close', [AccountingWorkspaceController::class, 'closePeriod'])->name('accounting.periods.close');
+        Route::post('periods/{period}/reopen', [AccountingWorkspaceController::class, 'reopenPeriod'])->name('accounting.periods.reopen');
+        Route::get('reports', [AccountingDashboardController::class, 'statements'])->name('accounting.reports');
+        Route::get('reports/trial-balance.csv', [AccountingDashboardController::class, 'exportTrialBalanceCsv'])->name('accounting.reports.trial-balance.csv');
     });
 
     Route::prefix('legal')->group(function () {

@@ -1,0 +1,582 @@
+<?php
+
+namespace App\Domain\Accounting;
+
+use App\Domain\Audit\AuditLogger;
+use App\Models\Accounting\AccountingCustomer;
+use App\Models\Accounting\AccountingExpense;
+use App\Models\Accounting\AccountingPayment;
+use App\Models\Accounting\AccountingPeriod;
+use App\Models\Accounting\AccountingSupplier;
+use App\Models\Accounting\BankAccount;
+use App\Models\Accounting\BankReconciliation;
+use App\Models\Accounting\BankStatementImport;
+use App\Models\Accounting\BankStatementLine;
+use App\Models\Accounting\BankTransaction;
+use App\Models\Accounting\CashAccount;
+use App\Models\Accounting\CustomerInvoice;
+use App\Models\Accounting\CustomerInvoiceLine;
+use App\Models\Accounting\DepreciationSchedule;
+use App\Models\Accounting\FixedAsset;
+use App\Models\Accounting\InternalTransfer;
+use App\Models\Accounting\PaymentAllocation;
+use App\Models\Accounting\SupplierBill;
+use App\Models\Accounting\SupplierBillLine;
+use App\Models\ChartOfAccount;
+use App\Models\JournalEntry;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use LogicException;
+
+class AccountingOperationsService
+{
+    public function __construct(
+        private readonly AccountingEngineService $engine,
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
+    public function createCustomerInvoice(array $data, array $lines, User $actor): CustomerInvoice
+    {
+        if (count($lines) === 0) {
+            throw new InvalidArgumentException('Invoice requires at least one line item.');
+        }
+
+        return DB::transaction(function () use ($data, $lines, $actor): CustomerInvoice {
+            $subtotal = Money::zero();
+            $taxTotal = Money::zero();
+            $computedLines = [];
+
+            foreach ($lines as $l) {
+                $qty = (float) ($l['quantity'] ?? 1);
+                $unit = Money::fromDecimal($l['unit_price']);
+                $lineNet = Money::fromCentavos((int) round($qty * $unit->centavos()));
+                $taxRate = (float) ($l['tax_rate'] ?? 0);
+                $lineTax = Money::fromCentavos((int) round($lineNet->centavos() * ($taxRate / 100)));
+                $lineTotal = $lineNet->add($lineTax);
+
+                $subtotal = $subtotal->add($lineNet);
+                $taxTotal = $taxTotal->add($lineTax);
+
+                $computedLines[] = [
+                    'chart_of_account_id' => (int) $l['chart_of_account_id'],
+                    'description' => $l['description'],
+                    'quantity' => number_format($qty, 2, '.', ''),
+                    'unit_price' => $unit->toDecimal(),
+                    'discount_amount' => '0.00',
+                    'tax_rate' => number_format($taxRate, 2, '.', ''),
+                    'tax_amount' => $lineTax->toDecimal(),
+                    'line_total' => $lineTotal->toDecimal(),
+                ];
+            }
+
+            $total = $subtotal->add($taxTotal);
+
+            $invoice = CustomerInvoice::query()->create([
+                'invoice_number' => $data['invoice_number'] ?? ('INV-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'accounting_customer_id' => (int) $data['accounting_customer_id'],
+                'department_id' => $data['department_id'] ?? null,
+                'invoice_date' => $data['invoice_date'],
+                'due_date' => $data['due_date'],
+                'status' => 'draft',
+                'subtotal' => $subtotal->toDecimal(),
+                'discount_amount' => '0.00',
+                'tax_amount' => $taxTotal->toDecimal(),
+                'withholding_tax_amount' => '0.00',
+                'total_amount' => $total->toDecimal(),
+                'paid_amount' => '0.00',
+                'balance_due' => $total->toDecimal(),
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor->id,
+            ]);
+
+            foreach ($computedLines as $cl) {
+                CustomerInvoiceLine::query()->create([
+                    'customer_invoice_id' => $invoice->id,
+                    ...$cl,
+                ]);
+            }
+
+            $this->auditLogger->log('accounting.invoice.created', CustomerInvoice::class, $invoice->id, null, [
+                'invoice_number' => $invoice->invoice_number,
+                'total_amount' => $invoice->total_amount,
+            ], $actor);
+
+            return $invoice->fresh('lines', 'customer');
+        });
+    }
+
+    public function approveCustomerInvoice(CustomerInvoice $invoice, User $actor): CustomerInvoice
+    {
+        if ((int) $invoice->created_by === (int) $actor->id) {
+            throw new LogicException('Segregation of duties: invoice creator cannot approve their own invoice.');
+        }
+
+        return DB::transaction(function () use ($invoice, $actor): CustomerInvoice {
+            $locked = CustomerInvoice::query()->whereKey($invoice->id)->lockForUpdate()->with('lines', 'customer')->firstOrFail();
+            if (! in_array($locked->status, ['draft', 'for_review'], true)) {
+                throw new InvalidArgumentException("Invoice [{$locked->invoice_number}] cannot be approved from [{$locked->status}].");
+            }
+
+            $arAccount = $locked->customer?->receivable_account_id
+                ? ChartOfAccount::query()->find($locked->customer->receivable_account_id)
+                : ChartOfAccount::query()->where('account_code', '1130')->first();
+
+            $jeId = null;
+            if ($arAccount && $locked->lines->isNotEmpty()) {
+                $jeLines = [
+                    ['chart_of_account_id' => $arAccount->id, 'debit_amount' => $locked->total_amount, 'memo' => $locked->invoice_number],
+                ];
+                foreach ($locked->lines as $line) {
+                    $jeLines[] = [
+                        'chart_of_account_id' => $line->chart_of_account_id,
+                        'credit_amount' => $line->line_total,
+                        'memo' => $line->description,
+                    ];
+                }
+                $je = $this->engine->createJournalEntry([
+                    'journal_type' => 'sales',
+                    'entry_date' => $locked->invoice_date->toDateString(),
+                    'reference_number' => $locked->invoice_number,
+                    'source_module' => 'receivables',
+                    'source_type' => CustomerInvoice::class,
+                    'source_id' => $locked->id,
+                    'department_id' => $locked->department_id,
+                    'description' => "Customer Invoice {$locked->invoice_number}",
+                    'idempotency_key' => "inv-post-{$locked->id}",
+                ], $jeLines, $actor);
+                $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
+                $jeId = $je->id;
+            }
+
+            $locked->update([
+                'status' => 'approved',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'journal_entry_id' => $jeId,
+            ]);
+
+            $this->auditLogger->log('accounting.invoice.approved', CustomerInvoice::class, $locked->id, null, ['status' => 'approved'], $actor);
+
+            return $locked->fresh('lines', 'customer');
+        });
+    }
+
+    public function createSupplierBill(array $data, array $lines, User $actor): SupplierBill
+    {
+        if (count($lines) === 0) {
+            throw new InvalidArgumentException('Supplier bill requires at least one line item.');
+        }
+
+        if (! empty($data['supplier_invoice_no'])) {
+            $dup = SupplierBill::query()
+                ->where('accounting_supplier_id', (int) $data['accounting_supplier_id'])
+                ->where('supplier_invoice_no', $data['supplier_invoice_no'])
+                ->exists();
+            if ($dup) {
+                throw new InvalidArgumentException('Duplicate supplier invoice detected for this supplier.');
+            }
+        }
+
+        return DB::transaction(function () use ($data, $lines, $actor): SupplierBill {
+            $subtotal = Money::zero();
+            $taxTotal = Money::zero();
+            $ewtTotal = Money::zero();
+            $computedLines = [];
+
+            foreach ($lines as $l) {
+                $qty = (float) ($l['quantity'] ?? 1);
+                $unit = Money::fromDecimal($l['unit_price']);
+                $lineNet = Money::fromCentavos((int) round($qty * $unit->centavos()));
+                $taxRate = (float) ($l['tax_rate'] ?? 0);
+                $ewtRate = (float) ($l['ewt_rate'] ?? 0);
+                $lineTax = Money::fromCentavos((int) round($lineNet->centavos() * ($taxRate / 100)));
+                $lineEwt = Money::fromCentavos((int) round($lineNet->centavos() * ($ewtRate / 100)));
+                $lineTotal = $lineNet->add($lineTax);
+
+                $subtotal = $subtotal->add($lineNet);
+                $taxTotal = $taxTotal->add($lineTax);
+                $ewtTotal = $ewtTotal->add($lineEwt);
+
+                $computedLines[] = [
+                    'chart_of_account_id' => (int) $l['chart_of_account_id'],
+                    'description' => $l['description'],
+                    'quantity' => number_format($qty, 2, '.', ''),
+                    'unit_price' => $unit->toDecimal(),
+                    'tax_rate' => number_format($taxRate, 2, '.', ''),
+                    'tax_amount' => $lineTax->toDecimal(),
+                    'ewt_rate' => number_format($ewtRate, 2, '.', ''),
+                    'ewt_amount' => $lineEwt->toDecimal(),
+                    'line_total' => $lineTotal->toDecimal(),
+                ];
+            }
+
+            $total = $subtotal->add($taxTotal)->subtract($ewtTotal);
+
+            $bill = SupplierBill::query()->create([
+                'bill_number' => $data['bill_number'] ?? ('BILL-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'supplier_invoice_no' => $data['supplier_invoice_no'] ?? null,
+                'accounting_supplier_id' => (int) $data['accounting_supplier_id'],
+                'department_id' => $data['department_id'] ?? null,
+                'bill_date' => $data['bill_date'],
+                'due_date' => $data['due_date'],
+                'status' => 'draft',
+                'subtotal' => $subtotal->toDecimal(),
+                'tax_amount' => $taxTotal->toDecimal(),
+                'withholding_tax_amount' => $ewtTotal->toDecimal(),
+                'total_amount' => $total->toDecimal(),
+                'paid_amount' => '0.00',
+                'balance_due' => $total->toDecimal(),
+                'notes' => $data['notes'] ?? null,
+                'created_by' => $actor->id,
+            ]);
+
+            foreach ($computedLines as $cl) {
+                SupplierBillLine::query()->create([
+                    'supplier_bill_id' => $bill->id,
+                    ...$cl,
+                ]);
+            }
+
+            $this->auditLogger->log('accounting.bill.created', SupplierBill::class, $bill->id, null, [
+                'bill_number' => $bill->bill_number,
+                'total_amount' => $bill->total_amount,
+            ], $actor);
+
+            return $bill->fresh('lines', 'supplier');
+        });
+    }
+
+    public function approveSupplierBill(SupplierBill $bill, User $actor): SupplierBill
+    {
+        if ((int) $bill->created_by === (int) $actor->id) {
+            throw new LogicException('Segregation of duties: bill creator cannot approve their own bill.');
+        }
+
+        return DB::transaction(function () use ($bill, $actor): SupplierBill {
+            $locked = SupplierBill::query()->whereKey($bill->id)->lockForUpdate()->with('lines', 'supplier')->firstOrFail();
+            if (! in_array($locked->status, ['draft', 'for_review'], true)) {
+                throw new InvalidArgumentException("Supplier bill [{$locked->bill_number}] cannot be approved from [{$locked->status}].");
+            }
+
+            $apAccount = $locked->supplier?->payable_account_id
+                ? ChartOfAccount::query()->find($locked->supplier->payable_account_id)
+                : ChartOfAccount::query()->where('account_code', '2010')->first();
+
+            $jeId = null;
+            if ($apAccount && $locked->lines->isNotEmpty()) {
+                $jeLines = [];
+                foreach ($locked->lines as $line) {
+                    $jeLines[] = [
+                        'chart_of_account_id' => $line->chart_of_account_id,
+                        'debit_amount' => $line->line_total,
+                        'memo' => $line->description,
+                    ];
+                }
+                $jeLines[] = [
+                    'chart_of_account_id' => $apAccount->id,
+                    'credit_amount' => $locked->total_amount,
+                    'memo' => $locked->bill_number,
+                ];
+                $je = $this->engine->createJournalEntry([
+                    'journal_type' => 'purchase',
+                    'entry_date' => $locked->bill_date->toDateString(),
+                    'reference_number' => $locked->bill_number,
+                    'source_module' => 'payables',
+                    'source_type' => SupplierBill::class,
+                    'source_id' => $locked->id,
+                    'department_id' => $locked->department_id,
+                    'description' => "Supplier Bill {$locked->bill_number}",
+                    'idempotency_key' => "bill-post-{$locked->id}",
+                ], $jeLines, $actor);
+                $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
+                $jeId = $je->id;
+            }
+
+            $locked->update([
+                'status' => 'for_payment',
+                'approved_by' => $actor->id,
+                'approved_at' => now(),
+                'journal_entry_id' => $jeId,
+            ]);
+
+            $this->auditLogger->log('accounting.bill.approved', SupplierBill::class, $locked->id, null, ['status' => 'for_payment'], $actor);
+
+            return $locked->fresh('lines', 'supplier');
+        });
+    }
+
+    public function recordPayment(array $data, User $actor): AccountingPayment
+    {
+        if (! empty($data['idempotency_key'])) {
+            $existing = AccountingPayment::query()->where('idempotency_key', $data['idempotency_key'])->first();
+            if ($existing) {
+                return $existing;
+            }
+        }
+
+        $amount = Money::fromDecimal($data['amount']);
+        if (! $amount->isPositive()) {
+            throw new InvalidArgumentException('Payment amount must be positive.');
+        }
+
+        return DB::transaction(function () use ($data, $amount, $actor): AccountingPayment {
+            $direction = $data['direction']; // inflow | outflow
+            $payment = AccountingPayment::query()->create([
+                'payment_number' => $data['payment_number'] ?? ('PAY-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5))),
+                'direction' => $direction,
+                'payment_category' => $data['payment_category'],
+                'counterparty_type' => $data['counterparty_type'] ?? null,
+                'counterparty_id' => $data['counterparty_id'] ?? null,
+                'counterparty_name' => $data['counterparty_name'] ?? null,
+                'payment_date' => $data['payment_date'],
+                'payment_method' => $data['payment_method'] ?? 'bank_transfer',
+                'bank_account_id' => $data['bank_account_id'] ?? null,
+                'cash_account_id' => $data['cash_account_id'] ?? null,
+                'amount' => $amount->toDecimal(),
+                'reference_no' => $data['reference_no'] ?? null,
+                'status' => 'posted',
+                'is_internal_transfer' => false,
+                'idempotency_key' => $data['idempotency_key'] ?? null,
+                'created_by' => $actor->id,
+                'released_by' => $direction === 'outflow' ? $actor->id : null,
+                'released_at' => $direction === 'outflow' ? now() : null,
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            if (! empty($data['bank_account_id'])) {
+                $bank = BankAccount::query()->whereKey($data['bank_account_id'])->lockForUpdate()->firstOrFail();
+                $cur = Money::fromDecimal((string) $bank->book_balance);
+                $next = $direction === 'inflow' ? $cur->add($amount) : $cur->subtract($amount);
+                $bank->update(['book_balance' => $next->toDecimal(), 'available_balance' => $next->toDecimal()]);
+
+                BankTransaction::query()->create([
+                    'bank_account_id' => $bank->id,
+                    'transaction_date' => $data['payment_date'],
+                    'transaction_type' => $direction === 'inflow' ? 'deposit' : 'withdrawal',
+                    'amount' => $amount->toDecimal(),
+                    'reference_no' => $data['reference_no'] ?? $payment->payment_number,
+                    'description' => $data['notes'] ?? "Payment {$payment->payment_number}",
+                    'accounting_payment_id' => $payment->id,
+                ]);
+            }
+
+            if (! empty($data['cash_account_id'])) {
+                $cash = CashAccount::query()->whereKey($data['cash_account_id'])->lockForUpdate()->firstOrFail();
+                $cur = Money::fromDecimal((string) $cash->current_balance);
+                $next = $direction === 'inflow' ? $cur->add($amount) : $cur->subtract($amount);
+                $cash->update(['current_balance' => $next->toDecimal()]);
+            }
+
+            // Optional allocation to CustomerInvoice or SupplierBill
+            if (! empty($data['allocatable_type']) && ! empty($data['allocatable_id'])) {
+                PaymentAllocation::query()->create([
+                    'accounting_payment_id' => $payment->id,
+                    'allocatable_type' => $data['allocatable_type'],
+                    'allocatable_id' => (int) $data['allocatable_id'],
+                    'allocated_amount' => $amount->toDecimal(),
+                ]);
+
+                if ($data['allocatable_type'] === 'customer_invoice') {
+                    $inv = CustomerInvoice::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                    $paid = Money::fromDecimal((string) $inv->paid_amount)->add($amount);
+                    $bal = Money::fromDecimal((string) $inv->total_amount)->subtract($paid);
+                    $inv->update([
+                        'paid_amount' => $paid->toDecimal(),
+                        'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',
+                        'status' => $bal->centavos() <= 0 ? 'paid' : 'partially_paid',
+                    ]);
+                } elseif ($data['allocatable_type'] === 'supplier_bill') {
+                    $bill = SupplierBill::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                    $paid = Money::fromDecimal((string) $bill->paid_amount)->add($amount);
+                    $bal = Money::fromDecimal((string) $bill->total_amount)->subtract($paid);
+                    $bill->update([
+                        'paid_amount' => $paid->toDecimal(),
+                        'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',
+                        'status' => $bal->centavos() <= 0 ? 'paid' : 'partially_paid',
+                    ]);
+                }
+            }
+
+            $this->auditLogger->log('accounting.payment.recorded', AccountingPayment::class, $payment->id, null, [
+                'payment_number' => $payment->payment_number,
+                'direction' => $direction,
+                'amount' => $amount->toDecimal(),
+            ], $actor);
+
+            return $payment;
+        });
+    }
+
+    public function recordInternalTransfer(array $data, User $actor): InternalTransfer
+    {
+        $amount = Money::fromDecimal($data['amount']);
+        if (! $amount->isPositive()) {
+            throw new InvalidArgumentException('Internal transfer amount must be positive.');
+        }
+
+        return DB::transaction(function () use ($data, $amount, $actor): InternalTransfer {
+            if (! empty($data['from_bank_account_id'])) {
+                $from = BankAccount::query()->whereKey($data['from_bank_account_id'])->lockForUpdate()->firstOrFail();
+                $next = Money::fromDecimal((string) $from->book_balance)->subtract($amount);
+                $from->update(['book_balance' => $next->toDecimal(), 'available_balance' => $next->toDecimal()]);
+            }
+            if (! empty($data['to_bank_account_id'])) {
+                $to = BankAccount::query()->whereKey($data['to_bank_account_id'])->lockForUpdate()->firstOrFail();
+                $next = Money::fromDecimal((string) $to->book_balance)->add($amount);
+                $to->update(['book_balance' => $next->toDecimal(), 'available_balance' => $next->toDecimal()]);
+            }
+            if (! empty($data['from_cash_account_id'])) {
+                $fromC = CashAccount::query()->whereKey($data['from_cash_account_id'])->lockForUpdate()->firstOrFail();
+                $fromC->update(['current_balance' => Money::fromDecimal((string) $fromC->current_balance)->subtract($amount)->toDecimal()]);
+            }
+            if (! empty($data['to_cash_account_id'])) {
+                $toC = CashAccount::query()->whereKey($data['to_cash_account_id'])->lockForUpdate()->firstOrFail();
+                $toC->update(['current_balance' => Money::fromDecimal((string) $toC->current_balance)->add($amount)->toDecimal()]);
+            }
+
+            $transfer = InternalTransfer::query()->create([
+                'transfer_number' => 'TRF-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5)),
+                'from_bank_account_id' => $data['from_bank_account_id'] ?? null,
+                'to_bank_account_id' => $data['to_bank_account_id'] ?? null,
+                'from_cash_account_id' => $data['from_cash_account_id'] ?? null,
+                'to_cash_account_id' => $data['to_cash_account_id'] ?? null,
+                'transfer_date' => $data['transfer_date'],
+                'amount' => $amount->toDecimal(),
+                'status' => 'posted',
+                'memo' => $data['memo'] ?? null,
+                'created_by' => $actor->id,
+            ]);
+
+            $this->auditLogger->log('accounting.internal_transfer.posted', InternalTransfer::class, $transfer->id, null, [
+                'transfer_number' => $transfer->transfer_number,
+                'amount' => $amount->toDecimal(),
+            ], $actor);
+
+            return $transfer;
+        });
+    }
+
+    public function runDepreciationForPeriod(AccountingPeriod $period, User $actor): int
+    {
+        if (in_array($period->status, ['closed', 'locked'], true)) {
+            throw new LogicException("Cannot run depreciation for {$period->status} period [{$period->code}].");
+        }
+
+        $assets = FixedAsset::query()->with('category')->where('status', 'active')->get();
+        $count = 0;
+
+        foreach ($assets as $asset) {
+            if (DepreciationSchedule::query()->where('fixed_asset_id', $asset->id)->where('accounting_period_id', $period->id)->exists()) {
+                continue; // Idempotent: prevent duplicate depreciation for same asset and period
+            }
+
+            $cost = Money::fromDecimal((string) $asset->acquisition_cost);
+            $residual = Money::fromDecimal((string) $asset->residual_value);
+            $accum = Money::fromDecimal((string) $asset->accumulated_depreciation);
+            $depreciable = $cost->subtract($residual);
+            $remaining = $depreciable->subtract($accum);
+
+            if (! $remaining->isPositive() || $asset->useful_life_months <= 0) {
+                continue;
+            }
+
+            $monthlyCentavos = intdiv($depreciable->centavos(), (int) $asset->useful_life_months);
+            $depCentavos = min($monthlyCentavos, $remaining->centavos());
+            if ($depCentavos <= 0) {
+                continue;
+            }
+
+            $dep = Money::fromCentavos($depCentavos);
+            $newAccum = $accum->add($dep);
+            $newNbv = $cost->subtract($newAccum);
+
+            DB::transaction(function () use ($asset, $period, $dep, $newAccum, $newNbv, $actor, &$count) {
+                $cat = $asset->category;
+                $jeId = null;
+                if ($cat?->dep_expense_account_id && $cat?->accumulated_dep_account_id) {
+                    $je = $this->engine->createJournalEntry([
+                        'journal_type' => 'adjustment',
+                        'accounting_period_id' => $period->id,
+                        'entry_date' => $period->end_date->toDateString(),
+                        'reference_number' => "{$asset->asset_code}-{$period->code}",
+                        'source_module' => 'fixed_assets',
+                        'source_type' => FixedAsset::class,
+                        'source_id' => $asset->id,
+                        'department_id' => $asset->department_id,
+                        'description' => "Depreciation {$asset->asset_code} ({$period->code})",
+                        'idempotency_key' => "dep-{$asset->id}-{$period->id}",
+                    ], [
+                        ['chart_of_account_id' => $cat->dep_expense_account_id, 'debit_amount' => $dep->toDecimal(), 'memo' => $asset->name],
+                        ['chart_of_account_id' => $cat->accumulated_dep_account_id, 'credit_amount' => $dep->toDecimal(), 'memo' => $asset->name],
+                    ], $actor);
+                    $je = $this->engine->postDirectly($je, $actor, enforceMakerChecker: false);
+                    $jeId = $je->id;
+                }
+
+                DepreciationSchedule::query()->create([
+                    'fixed_asset_id' => $asset->id,
+                    'accounting_period_id' => $period->id,
+                    'depreciation_amount' => $dep->toDecimal(),
+                    'accumulated_after' => $newAccum->toDecimal(),
+                    'nbv_after' => $newNbv->toDecimal(),
+                    'status' => 'posted',
+                    'journal_entry_id' => $jeId,
+                ]);
+
+                $asset->update([
+                    'accumulated_depreciation' => $newAccum->toDecimal(),
+                    'net_book_value' => $newNbv->toDecimal(),
+                ]);
+
+                $count++;
+            });
+        }
+
+        return $count;
+    }
+
+    public function closePeriod(AccountingPeriod $period, User $actor): AccountingPeriod
+    {
+        $unposted = JournalEntry::query()
+            ->where('accounting_period_id', $period->id)
+            ->whereIn('status', ['draft', 'for_review', 'approved'])
+            ->count();
+
+        if ($unposted > 0) {
+            throw new LogicException("Cannot close period [{$period->code}]: {$unposted} unposted journal entries remain.");
+        }
+
+        $period->update([
+            'status' => 'locked',
+            'closed_by' => $actor->id,
+            'closed_at' => now(),
+        ]);
+
+        $this->auditLogger->log('accounting.period.closed', AccountingPeriod::class, $period->id, null, ['status' => 'locked'], $actor);
+
+        return $period->fresh();
+    }
+
+    public function reopenPeriod(AccountingPeriod $period, string $reason, User $actor): AccountingPeriod
+    {
+        if (trim($reason) === '') {
+            throw new InvalidArgumentException('A documented reason is required to reopen a locked accounting period.');
+        }
+
+        $period->update([
+            'status' => 'open',
+            'reopened_by' => $actor->id,
+            'reopened_at' => now(),
+            'reopen_reason' => $reason,
+        ]);
+
+        $this->auditLogger->log('accounting.period.reopened', AccountingPeriod::class, $period->id, null, [
+            'status' => 'open',
+            'reason' => $reason,
+        ], $actor);
+
+        return $period->fresh();
+    }
+}

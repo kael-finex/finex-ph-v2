@@ -2,6 +2,7 @@
 
 namespace App\Domain\LoanServicing;
 
+use App\Domain\Accounting\LendingAccountingService;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Models\DisbursementRequest;
@@ -154,6 +155,17 @@ class LoanServicingService
                 'net_proceeds' => $lockedReq->net_proceeds,
             ], $actor);
 
+            app(LendingAccountingService::class)->recordLoanEvent(
+                'loan_disbursement',
+                $account,
+                (string) $account->principal_amount,
+                "disbursement-{$lockedReq->id}",
+                $actor,
+                DisbursementRequest::class,
+                $lockedReq->id,
+                ['principal' => (string) $account->principal_amount],
+            );
+
             return $account->fresh(['installments']);
         });
     }
@@ -249,6 +261,34 @@ class LoanServicingService
                 'amount' => $receipt->amount,
                 'remaining_receivable' => $locked->total_receivable_outstanding,
             ], $actor);
+
+            $lendingAcc = app(LendingAccountingService::class);
+            if ($totalPrincipalPaid > 0) {
+                $prinDec = $this->computationService->fromCentavos($totalPrincipalPaid);
+                $lendingAcc->recordLoanEvent(
+                    'loan_principal_repayment',
+                    $locked,
+                    $prinDec,
+                    "repayment-prin-{$receipt->id}",
+                    $actor,
+                    PaymentReceipt::class,
+                    $receipt->id,
+                    ['principal' => '-' . $prinDec],
+                );
+            }
+            if ($totalInterestPaid > 0) {
+                $intDec = $this->computationService->fromCentavos($totalInterestPaid);
+                $lendingAcc->recordLoanEvent(
+                    'loan_interest_collection',
+                    $locked,
+                    $intDec,
+                    "repayment-int-{$receipt->id}",
+                    $actor,
+                    PaymentReceipt::class,
+                    $receipt->id,
+                    ['interest' => '-' . $intDec],
+                );
+            }
 
             return $receipt;
         });

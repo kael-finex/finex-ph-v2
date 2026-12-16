@@ -1,0 +1,503 @@
+<?php
+
+namespace App\Http\Controllers\Accounting;
+
+use App\Domain\Accounting\AccountingEngineService;
+use App\Domain\Accounting\AccountingOperationsService;
+use App\Domain\Accounting\FinancialReportingService;
+use App\Domain\Accounting\LendingAccountingService;
+use App\Http\Controllers\Controller;
+use App\Models\Accounting\AccountingCustomer;
+use App\Models\Accounting\AccountingExpense;
+use App\Models\Accounting\AccountingJournal;
+use App\Models\Accounting\AccountingPayment;
+use App\Models\Accounting\AccountingPeriod;
+use App\Models\Accounting\AccountingPostingRule;
+use App\Models\Accounting\AccountingSetting;
+use App\Models\Accounting\AccountingSupplier;
+use App\Models\Accounting\AssetCategory;
+use App\Models\Accounting\BankAccount;
+use App\Models\Accounting\BankReconciliation;
+use App\Models\Accounting\BankTransaction;
+use App\Models\Accounting\Budget;
+use App\Models\Accounting\BudgetLine;
+use App\Models\Accounting\CashAccount;
+use App\Models\Accounting\CashAdvance;
+use App\Models\Accounting\CustomerInvoice;
+use App\Models\Accounting\ExpenseCategory;
+use App\Models\Accounting\FiscalYear;
+use App\Models\Accounting\FixedAsset;
+use App\Models\Accounting\InternalTransfer;
+use App\Models\Accounting\LoanSubledgerEntry;
+use App\Models\Accounting\PettyCashFund;
+use App\Models\Accounting\SupplierBill;
+use App\Models\Accounting\TaxCode;
+use App\Models\Accounting\TaxFilingSchedule;
+use App\Models\Accounting\TaxTransaction;
+use App\Models\ChartOfAccount;
+use App\Models\Department;
+use App\Models\JournalEntry;
+use App\Models\LoanAccount;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Throwable;
+
+class AccountingWorkspaceController extends Controller
+{
+    public function __construct(
+        private readonly AccountingEngineService $engine,
+        private readonly AccountingOperationsService $operations,
+        private readonly FinancialReportingService $reporting,
+        private readonly LendingAccountingService $lendingAccounting,
+    ) {}
+
+    public function receivables(Request $request): Response
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+
+        return Inertia::render('accounting/receivables', [
+            'customers' => AccountingCustomer::query()->orderBy('name')->get(),
+            'invoices' => CustomerInvoice::query()->with('customer:id,name,customer_code')->latest()->limit(50)->get(),
+            'payments' => AccountingPayment::query()->where('direction', 'inflow')->latest()->limit(50)->get(),
+            'loanReceivables' => LoanAccount::query()->with('primaryClient:id,display_name,client_code')->latest()->limit(50)->get(),
+            'aging' => $this->reporting->agingDistribution('receivables'),
+            'incomeAccounts' => ChartOfAccount::query()->where('account_type', 'income')->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+            'bankAccounts' => BankAccount::query()->where('is_active', true)->get(['id', 'account_code', 'bank_name', 'account_number_masked']),
+        ]);
+    }
+
+    public function storeCustomer(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'tin' => ['nullable', 'string', 'max:32'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:48'],
+            'billing_address' => ['nullable', 'string', 'max:500'],
+            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+        ]);
+
+        AccountingCustomer::query()->create([
+            'customer_code' => 'CUS-' . strtoupper(Str::random(6)),
+            ...$validated,
+            'payment_terms_days' => $validated['payment_terms_days'] ?? 30,
+        ]);
+
+        return back()->with('status', 'Customer profile created.');
+    }
+
+    public function storeInvoice(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'accounting_customer_id' => ['required', 'integer', 'exists:accounting_customers,id'],
+            'invoice_date' => ['required', 'date'],
+            'due_date' => ['required', 'date', 'after_or_equal:invoice_date'],
+            'chart_of_account_id' => ['required', 'integer', 'exists:chart_of_accounts,id'],
+            'description' => ['required', 'string', 'max:255'],
+            'quantity' => ['required', 'numeric', 'min:0.01'],
+            'unit_price' => ['required', 'numeric', 'min:0.01'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $this->operations->createCustomerInvoice($validated, [[
+            'chart_of_account_id' => $validated['chart_of_account_id'],
+            'description' => $validated['description'],
+            'quantity' => $validated['quantity'],
+            'unit_price' => $validated['unit_price'],
+            'tax_rate' => $validated['tax_rate'] ?? 0,
+        ]], $request->user());
+
+        return back()->with('status', 'Customer invoice created.');
+    }
+
+    public function approveInvoice(Request $request, CustomerInvoice $invoice): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+
+        try {
+            $this->operations->approveCustomerInvoice($invoice, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['invoice' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Customer invoice approved and posted.');
+    }
+
+    public function payables(Request $request): Response
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+
+        return Inertia::render('accounting/payables', [
+            'suppliers' => AccountingSupplier::query()->orderBy('name')->get(),
+            'bills' => SupplierBill::query()->with('supplier:id,name,supplier_code')->latest()->limit(50)->get(),
+            'payments' => AccountingPayment::query()->where('direction', 'outflow')->latest()->limit(50)->get(),
+            'aging' => $this->reporting->agingDistribution('payables'),
+            'expenseAccounts' => ChartOfAccount::query()->whereIn('account_type', ['expense', 'asset'])->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+            'bankAccounts' => BankAccount::query()->where('is_active', true)->get(['id', 'account_code', 'bank_name', 'account_number_masked']),
+        ]);
+    }
+
+    public function storeSupplier(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'tin' => ['nullable', 'string', 'max:32'],
+            'tax_classification' => ['required', 'in:vat_registered,non_vat,exempt'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:48'],
+            'address' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        AccountingSupplier::query()->create([
+            'supplier_code' => 'SUP-' . strtoupper(Str::random(6)),
+            ...$validated,
+        ]);
+
+        return back()->with('status', 'Supplier profile created.');
+    }
+
+    public function storeBill(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'accounting_supplier_id' => ['required', 'integer', 'exists:accounting_suppliers,id'],
+            'supplier_invoice_no' => ['nullable', 'string', 'max:64'],
+            'bill_date' => ['required', 'date'],
+            'due_date' => ['required', 'date', 'after_or_equal:bill_date'],
+            'chart_of_account_id' => ['required', 'integer', 'exists:chart_of_accounts,id'],
+            'description' => ['required', 'string', 'max:255'],
+            'quantity' => ['required', 'numeric', 'min:0.01'],
+            'unit_price' => ['required', 'numeric', 'min:0.01'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'ewt_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        try {
+            $this->operations->createSupplierBill($validated, [[
+                'chart_of_account_id' => $validated['chart_of_account_id'],
+                'description' => $validated['description'],
+                'quantity' => $validated['quantity'],
+                'unit_price' => $validated['unit_price'],
+                'tax_rate' => $validated['tax_rate'] ?? 0,
+                'ewt_rate' => $validated['ewt_rate'] ?? 0,
+            ]], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['bill' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Supplier bill created.');
+    }
+
+    public function approveBill(Request $request, SupplierBill $bill): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+
+        try {
+            $this->operations->approveSupplierBill($bill, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['bill' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Supplier bill approved for payment.');
+    }
+
+    public function treasury(Request $request): Response
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+
+        return Inertia::render('accounting/treasury', [
+            'bankAccounts' => BankAccount::query()->orderBy('account_code')->get(),
+            'cashAccounts' => CashAccount::query()->orderBy('code')->get(),
+            'payments' => AccountingPayment::query()->latest()->limit(50)->get(),
+            'transfers' => InternalTransfer::query()->latest()->limit(30)->get(),
+            'bankTransactions' => BankTransaction::query()->with('bankAccount:id,bank_name,account_code')->latest()->limit(50)->get(),
+            'reconciliations' => BankReconciliation::query()->with('bankAccount:id,bank_name,account_code')->latest()->limit(20)->get(),
+            'pettyCashFunds' => PettyCashFund::query()->with('custodian:id,name')->get(),
+            'cashAdvances' => CashAdvance::query()->with('employee:id,name', 'department:id,name')->latest()->limit(30)->get(),
+            'glCashAccounts' => ChartOfAccount::query()->where('account_type', 'asset')->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+        ]);
+    }
+
+    public function storeBankAccount(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.configure'), 403);
+
+        $validated = $request->validate([
+            'bank_name' => ['required', 'string', 'max:120'],
+            'account_name' => ['required', 'string', 'max:120'],
+            'account_number' => ['required', 'string', 'max:64'],
+            'opening_balance' => ['required', 'numeric', 'min:0'],
+            'gl_account_id' => ['nullable', 'integer', 'exists:chart_of_accounts,id'],
+        ]);
+
+        $raw = preg_replace('/\s+/', '', $validated['account_number']);
+        $masked = str_repeat('*', max(0, strlen($raw) - 4)) . substr($raw, -4);
+
+        BankAccount::query()->create([
+            'account_code' => 'BNK-' . strtoupper(Str::random(5)),
+            'bank_name' => $validated['bank_name'],
+            'account_name' => $validated['account_name'],
+            'account_number_encrypted' => $raw,
+            'account_number_masked' => $masked,
+            'gl_account_id' => $validated['gl_account_id'] ?? null,
+            'opening_balance' => $validated['opening_balance'],
+            'book_balance' => $validated['opening_balance'],
+            'available_balance' => $validated['opening_balance'],
+        ]);
+
+        return back()->with('status', 'Bank account created.');
+    }
+
+    public function storePayment(Request $request): RedirectResponse
+    {
+        $direction = $request->input('direction', 'inflow');
+        abort_unless(
+            $direction === 'outflow'
+                ? $request->user()?->can('accounting.payments.release')
+                : $request->user()?->can('accounting.transactions.create'),
+            403
+        );
+
+        $validated = $request->validate([
+            'direction' => ['required', 'in:inflow,outflow'],
+            'payment_category' => ['required', 'string', 'max:48'],
+            'counterparty_name' => ['nullable', 'string', 'max:255'],
+            'payment_date' => ['required', 'date'],
+            'payment_method' => ['required', 'in:bank_transfer,cheque,cash,online'],
+            'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+            'cash_account_id' => ['nullable', 'integer', 'exists:cash_accounts,id'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'reference_no' => ['nullable', 'string', 'max:64'],
+            'allocatable_type' => ['nullable', 'in:customer_invoice,supplier_bill'],
+            'allocatable_id' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->operations->recordPayment($validated, $request->user());
+
+        return back()->with('status', 'Payment recorded.');
+    }
+
+    public function storeInternalTransfer(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'from_bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+            'to_bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+            'transfer_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'memo' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $this->operations->recordInternalTransfer($validated, $request->user());
+
+        return back()->with('status', 'Internal fund transfer posted.');
+    }
+
+    public function expensesAssetsBudgets(Request $request): Response
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+
+        return Inertia::render('accounting/expenses-assets', [
+            'expenses' => AccountingExpense::query()->with(['category:id,name', 'department:id,name'])->latest()->limit(50)->get(),
+            'expenseCategories' => ExpenseCategory::query()->where('is_active', true)->orderBy('name')->get(),
+            'assets' => FixedAsset::query()->with(['category:id,name', 'department:id,name'])->latest()->get(),
+            'assetCategories' => AssetCategory::query()->orderBy('name')->get(),
+            'budgets' => Budget::query()->with(['department:id,name', 'lines.account:id,account_code,account_name'])->latest()->get(),
+            'periods' => AccountingPeriod::query()->orderBy('start_date')->get(['id', 'code', 'name', 'status']),
+            'fiscalYears' => FiscalYear::query()->orderBy('start_date', 'desc')->get(['id', 'code', 'name']),
+            'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'expenseAccounts' => ChartOfAccount::query()->where('account_type', 'expense')->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
+        ]);
+    }
+
+    public function storeExpense(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+
+        $validated = $request->validate([
+            'expense_category_id' => ['required', 'integer', 'exists:expense_categories,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'expense_date' => ['required', 'date'],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'description' => ['required', 'string', 'max:255'],
+        ]);
+
+        AccountingExpense::query()->create([
+            'expense_number' => 'EXP-' . now('Asia/Manila')->format('Ymd') . '-' . strtoupper(Str::random(5)),
+            ...$validated,
+            'status' => 'submitted',
+            'created_by' => $request->user()->id,
+        ]);
+
+        return back()->with('status', 'Operating expense submitted.');
+    }
+
+    public function storeFixedAsset(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.assets.manage'), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'asset_category_id' => ['required', 'integer', 'exists:asset_categories,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'acquisition_date' => ['required', 'date'],
+            'acquisition_cost' => ['required', 'numeric', 'min:0.01'],
+            'residual_value' => ['nullable', 'numeric', 'min:0'],
+            'useful_life_months' => ['required', 'integer', 'min:1', 'max:600'],
+        ]);
+
+        FixedAsset::query()->create([
+            'asset_code' => 'FA-' . strtoupper(Str::random(6)),
+            ...$validated,
+            'residual_value' => $validated['residual_value'] ?? 0,
+            'depreciation_method' => 'straight_line',
+            'accumulated_depreciation' => 0,
+            'net_book_value' => $validated['acquisition_cost'],
+            'status' => 'active',
+        ]);
+
+        return back()->with('status', 'Fixed asset registered.');
+    }
+
+    public function runDepreciation(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.assets.manage'), 403);
+
+        $validated = $request->validate([
+            'accounting_period_id' => ['required', 'integer', 'exists:accounting_periods,id'],
+        ]);
+
+        $period = AccountingPeriod::query()->findOrFail($validated['accounting_period_id']);
+        try {
+            $count = $this->operations->runDepreciationForPeriod($period, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['depreciation' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "Depreciation processed for {$count} active asset(s).");
+    }
+
+    public function storeBudget(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.budgets.manage'), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'fiscal_year_id' => ['required', 'integer', 'exists:fiscal_years,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'chart_of_account_id' => ['required', 'integer', 'exists:chart_of_accounts,id'],
+            'allocated_amount' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $budget = Budget::query()->create([
+            'budget_code' => 'BUD-' . strtoupper(Str::random(6)),
+            'name' => $validated['name'],
+            'fiscal_year_id' => $validated['fiscal_year_id'],
+            'department_id' => $validated['department_id'] ?? null,
+            'period_scope' => 'annual',
+            'status' => 'active',
+            'total_allocated' => $validated['allocated_amount'],
+            'created_by' => $request->user()->id,
+        ]);
+
+        BudgetLine::query()->create([
+            'budget_id' => $budget->id,
+            'chart_of_account_id' => $validated['chart_of_account_id'],
+            'allocated_amount' => $validated['allocated_amount'],
+        ]);
+
+        return back()->with('status', 'Budget created.');
+    }
+
+    public function taxAndOperations(Request $request): Response
+    {
+        abort_unless($request->user()?->can('accounting.view'), 403);
+
+        return Inertia::render('accounting/tax-operations', [
+            'taxCodes' => TaxCode::query()->orderBy('code')->get(),
+            'taxTransactions' => TaxTransaction::query()->with('taxCode:id,code,name')->latest()->limit(50)->get(),
+            'taxSchedules' => TaxFilingSchedule::query()->orderBy('deadline_date')->get(),
+            'periods' => AccountingPeriod::query()->with('fiscalYear:id,code,name')->orderBy('start_date')->get(),
+            'journals' => AccountingJournal::query()->orderBy('code')->get(),
+            'postingRules' => AccountingPostingRule::query()->with(['debitAccount:id,account_code,account_name', 'creditAccount:id,account_code,account_name'])->orderBy('event_code')->get(),
+            'settings' => AccountingSetting::query()->orderBy('key')->get(),
+            'subledgerEntries' => LoanSubledgerEntry::query()->with('loanAccount:id,account_no')->latest()->limit(40)->get(),
+            'reconciliation' => $this->lendingAccounting->reconcileSubledgerVsGl(),
+        ]);
+    }
+
+    public function closePeriod(Request $request, AccountingPeriod $period): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.periods.close'), 403);
+
+        try {
+            $this->operations->closePeriod($period, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['period' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "Accounting period {$period->code} locked.");
+    }
+
+    public function reopenPeriod(Request $request, AccountingPeriod $period): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.periods.reopen'), 403);
+
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+
+        try {
+            $this->operations->reopenPeriod($period, $validated['reason'], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['period' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "Accounting period {$period->code} reopened.");
+    }
+
+    public function transitionEntry(Request $request, JournalEntry $journalEntry): RedirectResponse
+    {
+        $target = (string) $request->input('status', 'posted');
+        $perm = match ($target) {
+            'for_review' => 'accounting.transactions.submit',
+            'approved' => 'accounting.transactions.approve',
+            'posted' => 'accounting.post',
+            default => 'accounting.transactions.review',
+        };
+        abort_unless($request->user()?->can($perm), 403);
+
+        try {
+            $this->engine->transitionJournalEntry($journalEntry, $target, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['journal' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "Journal entry {$journalEntry->entry_number} transitioned to {$target}.");
+    }
+
+    public function reverseEntry(Request $request, JournalEntry $journalEntry): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.reverse'), 403);
+
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->engine->reverseJournalEntry($journalEntry, $validated['reason'], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['journal' => $e->getMessage()]);
+        }
+
+        return back()->with('status', "Journal entry {$journalEntry->entry_number} reversed.");
+    }
+}
