@@ -457,8 +457,8 @@ class RoleNotificationFeedService
             }
         }
 
-        // 10. Accounting updates (only roles with accounting.view)
-        if ($user->can('accounting.view')) {
+        // 10. Accounting updates (only business/accounting roles with accounting.view; never Developer)
+        if (! $user->hasRole('Developer') && $user->can('accounting.view')) {
             foreach (JournalEntry::query()->latest('updated_at')->limit(4)->get() as $je) {
                 $ts = $je->updated_at ?? $je->created_at ?? now();
                 $key = 'je-'.$je->id;
