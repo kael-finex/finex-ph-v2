@@ -183,4 +183,54 @@ class AccountingGovernanceService
             return $locked->fresh(['lines.account']);
         });
     }
+
+    public function updateDraftJournalEntry(JournalEntry $entry, array $header, array $lines, User $actor): JournalEntry
+    {
+        if ($entry->status !== 'draft') {
+            throw new InvalidArgumentException('Only draft journal entries can be edited. Posted entries require an authorized reversal.');
+        }
+
+        $debit = 0;
+        $credit = 0;
+        $normalized = [];
+        foreach ($lines as $line) {
+            $dr = (int) round(((float) ($line['debit_amount'] ?? 0)) * 100);
+            $cr = (int) round(((float) ($line['credit_amount'] ?? 0)) * 100);
+            if (($dr > 0 && $cr > 0) || ($dr === 0 && $cr === 0) || $dr < 0 || $cr < 0) {
+                throw new InvalidArgumentException('Each journal line must contain either a positive debit or a positive credit.');
+            }
+            $debit += $dr;
+            $credit += $cr;
+            $normalized[] = [
+                'chart_of_account_id' => (int) $line['chart_of_account_id'],
+                'debit_amount' => number_format($dr / 100, 2, '.', ''),
+                'credit_amount' => number_format($cr / 100, 2, '.', ''),
+                'memo' => $line['memo'] ?? null,
+            ];
+        }
+        if (count($normalized) < 2 || $debit === 0 || $debit !== $credit) {
+            throw new InvalidArgumentException('Journal entry is unbalanced: total debits must equal total credits.');
+        }
+
+        return DB::transaction(function () use ($entry, $header, $normalized, $debit, $actor): JournalEntry {
+            $locked = JournalEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'draft') {
+                throw new InvalidArgumentException('The journal changed state and is no longer editable.');
+            }
+            $before = $locked->only(['entry_date', 'description', 'total_debit', 'total_credit']);
+            $locked->update([
+                'entry_date' => $header['entry_date'],
+                'description' => $header['description'],
+                'total_debit' => number_format($debit / 100, 2, '.', ''),
+                'total_credit' => number_format($debit / 100, 2, '.', ''),
+            ]);
+            $locked->lines()->delete();
+            foreach ($normalized as $line) {
+                $locked->lines()->create($line);
+            }
+            $this->auditLogger->log('accounting.journal.updated', 'journal_entry', $locked->id, $before, $locked->only(array_keys($before)), $actor);
+
+            return $locked->fresh('lines.account');
+        });
+    }
 }

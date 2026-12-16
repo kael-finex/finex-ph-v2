@@ -306,6 +306,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::patch('accounts/{account}', [OperationsController::class, 'updateAccount'])->name('accounting.accounts.update');
         Route::post('accounts/{account}/archive', [OperationsController::class, 'archiveAccount'])->name('accounting.accounts.archive');
         Route::post('entries', [OperationsController::class, 'storeJournalEntry'])->name('accounting.entries.store');
+        Route::patch('entries/{journalEntry}', [OperationsController::class, 'updateJournalEntry'])->name('accounting.entries.update');
         Route::post('entries/{journalEntry}/post', [OperationsController::class, 'postJournalEntry'])->name('accounting.entries.post');
         Route::post('entries/{journalEntry}/transition', [AccountingWorkspaceController::class, 'transitionEntry'])->name('accounting.entries.transition');
         Route::post('entries/{journalEntry}/reverse', [AccountingWorkspaceController::class, 'reverseEntry'])->name('accounting.entries.reverse');

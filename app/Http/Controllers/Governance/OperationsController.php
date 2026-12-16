@@ -120,6 +120,27 @@ class OperationsController extends Controller
         return back()->with('success', 'Journal entry posted.');
     }
 
+    public function updateJournalEntry(Request $request, JournalEntry $journalEntry): RedirectResponse
+    {
+        abort_unless($request->user()->can('accounting.post'), 403);
+        $validated = $request->validate([
+            'entry_date' => ['required', 'date'],
+            'description' => ['required', 'string', 'max:255'],
+            'lines' => ['required', 'array', 'min:2'],
+            'lines.*.chart_of_account_id' => ['required', 'exists:chart_of_accounts,id'],
+            'lines.*.debit_amount' => ['required', 'numeric', 'min:0'],
+            'lines.*.credit_amount' => ['required', 'numeric', 'min:0'],
+            'lines.*.memo' => ['nullable', 'string', 'max:255'],
+        ]);
+        try {
+            $this->accountingService->updateDraftJournalEntry($journalEntry, $validated, $validated['lines'], $request->user());
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['journal' => $e->getMessage()]);
+        }
+
+        return back()->with('success', 'Draft journal entry updated.');
+    }
+
     public function legalIndex(Request $request): Response
     {
         abort_unless($request->user()->can('legal.view'), 403);
