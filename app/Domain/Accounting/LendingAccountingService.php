@@ -90,7 +90,7 @@ class LendingAccountingService
                     ['chart_of_account_id' => $rule->credit_account_id, 'credit_amount' => $money->toDecimal(), 'memo' => $loanAccount->account_no],
                 ], $actor);
 
-                if ($rule->auto_post) {
+                if ($rule->auto_post && $rule->config_status === 'approved') {
                     $entry = $this->engine->postDirectly($entry, $actor, enforceMakerChecker: false);
                 }
                 $journalEntryId = $entry->id;

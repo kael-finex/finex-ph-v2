@@ -6,6 +6,8 @@ use App\Domain\Accounting\AccountingEngineService;
 use App\Domain\Accounting\AccountingOperationsService;
 use App\Domain\Accounting\FinancialReportingService;
 use App\Domain\Accounting\LendingAccountingService;
+use App\Domain\Audit\AuditLogger;
+use App\Domain\Auth\EnterpriseAuthorizationService;
 use App\Http\Controllers\Controller;
 use App\Models\Accounting\AccountingCustomer;
 use App\Models\Accounting\AccountingExpense;
@@ -52,6 +54,7 @@ class AccountingWorkspaceController extends Controller
         private readonly AccountingOperationsService $operations,
         private readonly FinancialReportingService $reporting,
         private readonly LendingAccountingService $lendingAccounting,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
     public function receivables(Request $request): Response
@@ -503,17 +506,56 @@ class AccountingWorkspaceController extends Controller
 
     public function approveTaxCode(Request $request, TaxCode $taxCode): RedirectResponse
     {
-        abort_unless($request->user()?->can('accounting.tax.manage') || $request->user()?->can('accounting.configure'), 403);
+        $this->assertCanApprovePolicy($request->user());
+
+        if ($taxCode->config_status === 'approved') {
+            return back()->with('status', "Tax code {$taxCode->code} is already approved.");
+        }
+
+        $previous = $taxCode->config_status;
         $taxCode->update(['config_status' => 'approved']);
+
+        $this->auditLogger->log('accounting.tax_code.approved', TaxCode::class, $taxCode->id, [
+            'config_status' => $previous,
+        ], [
+            'config_status' => 'approved',
+            'approved_at' => now()->toIso8601String(),
+        ], $request->user());
 
         return back()->with('status', "Tax code {$taxCode->code} approved.");
     }
 
     public function approvePostingRule(Request $request, AccountingPostingRule $postingRule): RedirectResponse
     {
-        abort_unless($request->user()?->can('accounting.configure'), 403);
+        $this->assertCanApprovePolicy($request->user());
+
+        if ($postingRule->config_status === 'approved') {
+            return back()->with('status', "Posting rule {$postingRule->event_code} is already approved.");
+        }
+
+        $previous = $postingRule->config_status;
         $postingRule->update(['config_status' => 'approved', 'auto_post' => true]);
 
+        $this->auditLogger->log('accounting.posting_rule.approved', AccountingPostingRule::class, $postingRule->id, [
+            'config_status' => $previous,
+            'auto_post' => false,
+        ], [
+            'config_status' => 'approved',
+            'auto_post' => true,
+            'approved_at' => now()->toIso8601String(),
+        ], $request->user());
+
         return back()->with('status', "Posting rule {$postingRule->event_code} approved and enabled.");
+    }
+
+    private function assertCanApprovePolicy(?\App\Models\User $user): void
+    {
+        abort_unless($user !== null && $user->isOperational(), 403);
+        abort_if(
+            $user->hasAnyRole(EnterpriseAuthorizationService::TECHNICAL_ADMIN_ROLES),
+            403,
+            'Segregation of duties: technical administrators cannot approve accounting or tax policies.'
+        );
+        abort_unless($user->hasPermissionTo('accounting.policy.approve'), 403);
     }
 }

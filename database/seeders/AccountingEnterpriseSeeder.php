@@ -72,6 +72,7 @@ class AccountingEnterpriseSeeder extends Seeder
             'accounting.documents.view',
             'accounting.audit.view',
             'accounting.configure',
+            'accounting.policy.approve',
         ];
 
         foreach ($allPermissions as $perm) {

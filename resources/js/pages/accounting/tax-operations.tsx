@@ -74,7 +74,7 @@ export default function TaxAndOperationsPage({
                         key: 'actions',
                         header: 'Actions',
                         align: 'right',
-                        render: (t: any) => (t.config_status !== 'approved' && (can('accounting.tax.manage') || can('accounting.configure'))) ? (
+                        render: (t: any) => (t.config_status !== 'approved' && can('accounting.policy.approve')) ? (
                             <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/tax-codes/${t.id}/approve`)}>Approve</Button>
                         ) : null,
                     },
@@ -96,7 +96,7 @@ export default function TaxAndOperationsPage({
                         key: 'actions',
                         header: 'Actions',
                         align: 'right',
-                        render: (r: any) => (r.config_status !== 'approved' && can('accounting.configure')) ? (
+                        render: (r: any) => (r.config_status !== 'approved' && can('accounting.policy.approve')) ? (
                             <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/posting-rules/${r.id}/approve`)}>Approve</Button>
                         ) : null,
                     },

@@ -94,6 +94,7 @@ class EnterpriseAuthorizationService
         'disbursements.release',
         'extensions.decide',
         'accounting.post',
+        'accounting.policy.approve',
         'approval-authority.configure',
     ];
 

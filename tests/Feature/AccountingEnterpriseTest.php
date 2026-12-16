@@ -264,4 +264,102 @@ class AccountingEnterpriseTest extends TestCase
         $this->actingAs($cro)->get('/accounting/reports')->assertForbidden();
         $this->actingAs($cro)->get('/executive/financial-intelligence')->assertForbidden();
     }
+
+    public function test_accounting_policy_approval_enforces_rbac_audit_idempotency_and_blocks_dev_and_unapproved_posting(): void
+    {
+        $dev = User::factory()->create([
+            'account_status' => 'active',
+            'mfa_enforced' => true,
+            'must_change_password' => false,
+            'two_factor_secret' => encrypt('TESTSECRET'),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $dev->assignRole('Developer');
+
+        $ceo = User::factory()->create([
+            'account_status' => 'active',
+            'mfa_enforced' => true,
+            'must_change_password' => false,
+            'two_factor_secret' => encrypt('TESTSECRET'),
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $ceo->assignRole('Chief Executive Officer');
+
+        $cro = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false]);
+        $cro->assignRole('Client Relations Officer');
+
+        $taxCode = \App\Models\Accounting\TaxCode::query()->firstOrFail();
+        $postingRule = \App\Models\Accounting\AccountingPostingRule::query()->firstOrFail();
+
+        // Developer, CEO, and CRO must NOT be able to approve tax/accounting policies by default
+        foreach ([$dev, $ceo, $cro] as $actor) {
+            $this->actingAs($actor)->post("/accounting/tax-codes/{$taxCode->id}/approve")->assertForbidden();
+            $this->actingAs($actor)->post("/accounting/posting-rules/{$postingRule->id}/approve")->assertForbidden();
+        }
+
+        // Unapproved posting rule cannot auto-post finalized entries
+        $postingRule->update(['auto_post' => true, 'config_status' => 'pending_accounting_policy']);
+        $client = \App\Models\Client::query()->create([
+            'client_code' => 'CL-GUARD-1',
+            'client_type' => 'corporate',
+            'display_name' => 'Guard Test Corp',
+            'status' => 'active',
+        ]);
+        $app = \App\Models\LoanApplication::query()->create([
+            'application_no' => 'APP-GUARD-1',
+            'primary_client_id' => $client->id,
+            'status' => 'approved',
+            'requested_amount' => '10000.00',
+            'loan_purpose' => 'Working capital',
+            'created_by' => $ceo->id,
+        ]);
+        $loan = LoanAccount::query()->create([
+            'loan_application_id' => $app->id,
+            'primary_client_id' => $client->id,
+            'principal_amount' => '10000.00',
+            'total_interest' => '1000.00',
+            'total_payable' => '11000.00',
+            'principal_outstanding' => '10000.00',
+            'interest_outstanding' => '1000.00',
+            'total_receivable_outstanding' => '11000.00',
+            'monthly_interest_rate' => '0.0200',
+            'tenor_months' => 5,
+            'payment_frequency' => 'monthly',
+            'loan_date' => '2026-06-01',
+            'first_payment_date' => '2026-07-01',
+            'operational_status' => 'active',
+        ]);
+        $posting = app(LendingAccountingService::class)->recordLoanEvent(
+            $postingRule->event_code,
+            $loan,
+            '1000.00',
+            'unapproved-rule-guard-1',
+            $ceo,
+        );
+        $this->assertSame('draft', $posting->journalEntry->status);
+
+        // Authorized policy approver can approve with audit trail and safe duplicate handling
+        $approver = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false]);
+        $approver->givePermissionTo('accounting.policy.approve');
+
+        $this->actingAs($approver)->post("/accounting/tax-codes/{$taxCode->id}/approve")->assertRedirect();
+        $this->assertSame('approved', $taxCode->fresh()->config_status);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'accounting.tax_code.approved',
+            'actor_id' => $approver->id,
+            'resource_id' => $taxCode->id,
+        ]);
+
+        // Duplicate approval is a safe idempotent no-op
+        $this->actingAs($approver)->post("/accounting/tax-codes/{$taxCode->id}/approve")->assertRedirect();
+        $this->assertSame(1, \App\Models\AuditLog::query()->where('action', 'accounting.tax_code.approved')->where('resource_id', $taxCode->id)->count());
+
+        $this->actingAs($approver)->post("/accounting/posting-rules/{$postingRule->id}/approve")->assertRedirect();
+        $this->assertSame('approved', $postingRule->fresh()->config_status);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'accounting.posting_rule.approved',
+            'actor_id' => $approver->id,
+            'resource_id' => $postingRule->id,
+        ]);
+    }
 }
