@@ -155,7 +155,7 @@ class LoanServicingService
                 'net_proceeds' => $lockedReq->net_proceeds,
             ], $actor);
 
-            app(LendingAccountingService::class)->recordLoanEvent(
+            $posting = app(LendingAccountingService::class)->recordLoanEvent(
                 'loan_disbursement',
                 $account,
                 (string) $account->principal_amount,
@@ -165,6 +165,9 @@ class LoanServicingService
                 $lockedReq->id,
                 ['principal' => (string) $account->principal_amount],
             );
+            if (! $posting || $posting->status !== 'posted') {
+                throw new LogicException('Loan release requires a posted lending journal; no subledger mutation was committed.');
+            }
 
             return $account->fresh(['installments']);
         });
@@ -269,7 +272,7 @@ class LoanServicingService
             $lendingAcc = app(LendingAccountingService::class);
             if ($totalPrincipalPaid > 0) {
                 $prinDec = $this->computationService->fromCentavos($totalPrincipalPaid);
-                $lendingAcc->recordLoanEvent(
+                $posting = $lendingAcc->recordLoanEvent(
                     'loan_principal_repayment',
                     $locked,
                     $prinDec,
@@ -279,10 +282,13 @@ class LoanServicingService
                     $receipt->id,
                     ['principal' => '-'.$prinDec],
                 );
+                if (! $posting || $posting->status !== 'posted') {
+                    throw new LogicException('Loan repayment requires a posted principal journal; receipt was rolled back.');
+                }
             }
             if ($totalInterestPaid > 0) {
                 $intDec = $this->computationService->fromCentavos($totalInterestPaid);
-                $lendingAcc->recordLoanEvent(
+                $posting = $lendingAcc->recordLoanEvent(
                     'loan_interest_collection',
                     $locked,
                     $intDec,
@@ -292,6 +298,9 @@ class LoanServicingService
                     $receipt->id,
                     ['interest' => '-'.$intDec],
                 );
+                if (! $posting || $posting->status !== 'posted') {
+                    throw new LogicException('Loan repayment requires a posted interest journal; receipt was rolled back.');
+                }
             }
 
             return $receipt;
