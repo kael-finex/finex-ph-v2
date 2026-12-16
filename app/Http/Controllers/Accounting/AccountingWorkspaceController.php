@@ -6,6 +6,7 @@ use App\Domain\Accounting\AccountingEngineService;
 use App\Domain\Accounting\AccountingOperationsService;
 use App\Domain\Accounting\FinancialReportingService;
 use App\Domain\Accounting\LendingAccountingService;
+use App\Domain\Accounting\Money;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Auth\EnterpriseAuthorizationService;
 use App\Http\Controllers\Controller;
@@ -256,6 +257,30 @@ class AccountingWorkspaceController extends Controller
             'cashAdvances' => CashAdvance::query()->with('employee:id,name', 'department:id,name')->latest()->limit(30)->get(),
             'glCashAccounts' => ChartOfAccount::query()->where('account_type', 'asset')->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
         ]);
+    }
+
+    public function createBankReconciliation(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'statement_date' => ['required', 'date'], 'statement_ending_balance' => ['required', 'numeric', 'min:0']]);
+        $bank = BankAccount::query()->findOrFail($validated['bank_account_id']);
+        $book = Money::fromDecimal((string) $bank->book_balance);
+        $statement = Money::fromDecimal((string) $validated['statement_ending_balance']);
+        $difference = $statement->subtract($book);
+        $reconciliation = BankReconciliation::query()->create([
+            'reconciliation_number' => 'REC-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5)),
+            'bank_account_id' => $bank->id,
+            'statement_date' => $validated['statement_date'],
+            'statement_ending_balance' => $statement->toDecimal(),
+            'book_ending_balance' => $book->toDecimal(),
+            'difference' => $difference->toDecimal(),
+            'status' => $difference->isZero() ? 'reconciled' : 'draft',
+            'reconciled_by' => $difference->isZero() ? $request->user()->id : null,
+            'reconciled_at' => $difference->isZero() ? now() : null,
+        ]);
+        $this->auditLogger->log('accounting.bank.reconciliation.created', BankReconciliation::class, $reconciliation->id, null, ['status' => $reconciliation->status, 'difference' => $reconciliation->difference], $request->user());
+
+        return back()->with('status', $difference->isZero() ? 'Bank reconciliation completed.' : 'Bank reconciliation saved with an exception for review.');
     }
 
     public function storeBankAccount(Request $request): RedirectResponse
