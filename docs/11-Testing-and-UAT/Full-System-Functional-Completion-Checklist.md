@@ -32,6 +32,9 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] Treasury workspace exposes draft reconciliation balances and imported statement lines with authorized match actions
 - [x] Bank CSV import and matching endpoints execute in isolated HTTP regressions; duplicate file, duplicate match and wrong-direction match are rejected
 - [x] Equal bank statement and book balances no longer auto-label a reconciliation complete
+- [x] New budgets start as drafts and require a different authorized approver; expense makers cannot decide their own submissions
+- [x] Depreciation refuses to mark a schedule posted when category journal mappings are absent
+- [x] Asset retirement UI captures an actual reason instead of submitting a hardcoded phrase
 
 ## In progress
 
@@ -41,6 +44,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [ ] Browser-verify Treasury reconciliation detail and statement-line matching UI
 - [ ] Actual browser Treasury workflow, full reconciliation finalization, statement line validation, match uniqueness constraints and bank/GL agreement remain open
 - [ ] Expense/asset/budget posting, revision and disposal workflows
+- [ ] Expense approval posting, asset acquisition/disposal journals, budget revisions and full maker-checker disposal workflow remain open
 - [ ] Remaining accounting configuration and reporting actions
 - [ ] Guarded twelve-month demo generation and isolated reconciliation
 - [ ] Expand the guarded demo from its current one-loan snapshot to twelve months of event-linked transactions; the existing `--dataset` option is only an operator label, not dataset ownership metadata
@@ -54,4 +58,4 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
 
-Latest financial integrity evidence: full isolated PHPUnit run passed 174 tests (163 passed, 11 skipped; 1,230 assertions) after the Treasury regressions. `npm run types:check` and `npm run build` passed. `graphify update` rebuilt the local code graph with 4,897 nodes and 14,237 edges.
+Latest financial integrity evidence: full isolated PHPUnit run passed 176 tests (165 passed, 11 skipped; 1,244 assertions) after the budget, expense and depreciation regressions. `npm run types:check` and `npm run build` passed. `graphify update` rebuilt the local code graph with 4,899 nodes and 14,239 edges.

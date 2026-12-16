@@ -116,7 +116,7 @@ export default function ExpensesAssetsBudgetsPage({
                     { key: 'acquisition_cost', header: 'Cost', align: 'right', render: (a: any) => <span className="tabular-nums">{formatPhp(a.acquisition_cost)}</span> },
                     { key: 'accumulated_depreciation', header: 'Accum. Dep.', align: 'right', render: (a: any) => <span className="tabular-nums">{formatPhp(a.accumulated_depreciation)}</span> },
                     { key: 'net_book_value', header: 'NBV', align: 'right', render: (a: any) => <span className="font-semibold tabular-nums">{formatPhp(a.net_book_value)}</span> },
-                    { key: 'status', header: 'Status', render: (a: any) => <div className="flex items-center gap-2"><Badge variant="outline">{a.status}</Badge>{can('accounting.assets.manage') && a.status === 'active' && <Button size="sm" variant="ghost" onClick={() => router.post(`/accounting/fixed-assets/${a.id}/retire`, { reason: 'Authorized asset retirement' })}>Retire</Button>}</div> },
+                    { key: 'status', header: 'Status', render: (a: any) => <div className="flex items-center gap-2"><Badge variant="outline">{a.status}</Badge>{can('accounting.assets.manage') && a.status === 'active' && <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Reason for asset retirement'); if (reason) router.post(`/accounting/fixed-assets/${a.id}/retire`, { reason }); }}>Retire</Button>}</div> },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />
@@ -136,11 +136,11 @@ export default function ExpensesAssetsBudgetsPage({
                 printable
             />
 
-            {can('accounting.budgets.manage') && (
+            {(can('accounting.budgets.manage') || can('accounting.transactions.approve')) && (
                 <Card>
                     <CardHeader><CardTitle className="text-base">Department &amp; Account Budgets ({budgets.length})</CardTitle></CardHeader>
                     <CardContent className="space-y-3">
-                        <form onSubmit={(e) => { e.preventDefault(); budgetForm.post('/accounting/budgets', { onSuccess: () => budgetForm.reset('name', 'allocated_amount') }); }} className="grid gap-2 sm:grid-cols-4">
+                        {can('accounting.budgets.manage') && <form onSubmit={(e) => { e.preventDefault(); budgetForm.post('/accounting/budgets', { onSuccess: () => budgetForm.reset('name', 'allocated_amount') }); }} className="grid gap-2 sm:grid-cols-4">
                             <Input placeholder="Budget name" value={budgetForm.data.name} onChange={(e) => budgetForm.setData('name', e.target.value)} required />
                             <select value={budgetForm.data.department_id} onChange={(e) => budgetForm.setData('department_id', e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-xs">
                                 <option value="">All Departments</option>
@@ -148,11 +148,11 @@ export default function ExpensesAssetsBudgetsPage({
                             </select>
                             <Input type="number" step="0.01" placeholder="Allocated (PHP)" value={budgetForm.data.allocated_amount} onChange={(e) => budgetForm.setData('allocated_amount', e.target.value)} required />
                             <Button type="submit" size="sm" disabled={budgetForm.processing}>Create Budget</Button>
-                        </form>
+                        </form>}
                         {budgets.map((b) => (
                             <div key={b.id} className="flex items-center justify-between rounded border px-3 py-2 text-xs">
                                 <span><strong>{b.budget_code}</strong> — {b.name} ({b.department?.name ?? 'Corporate'})</span>
-                                <span className="flex items-center gap-2"><Badge variant="outline">{b.status}</Badge><span className="font-semibold tabular-nums">{formatPhp(b.total_allocated)}</span>{can('accounting.budgets.manage') && b.status === 'draft' && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/budgets/${b.id}/approve`)}>Approve</Button>}</span>
+                                <span className="flex items-center gap-2"><Badge variant="outline">{b.status}</Badge><span className="font-semibold tabular-nums">{formatPhp(b.total_allocated)}</span>{can('accounting.transactions.approve') && b.status === 'draft' && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/budgets/${b.id}/approve`)}>Approve</Button>}</span>
                             </div>
                         ))}
                     </CardContent>

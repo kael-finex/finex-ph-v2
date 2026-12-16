@@ -657,6 +657,9 @@ class AccountingOperationsService
 
             DB::transaction(function () use ($asset, $period, $dep, $newAccum, $newNbv, $actor, &$count) {
                 $cat = $asset->category;
+                if (! $cat?->dep_expense_account_id || ! $cat?->accumulated_dep_account_id) {
+                    throw new LogicException("Depreciation account mappings are required for asset {$asset->asset_code}.");
+                }
                 $jeId = null;
                 if ($cat?->dep_expense_account_id && $cat?->accumulated_dep_account_id) {
                     $je = $this->engine->createJournalEntry([

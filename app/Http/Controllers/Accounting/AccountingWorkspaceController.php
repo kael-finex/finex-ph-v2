@@ -576,6 +576,9 @@ class AccountingWorkspaceController extends Controller
         if (! in_array($expense->status, ['submitted', 'for_review'], true)) {
             return back()->withErrors(['expense' => 'Only submitted expenses can be decided.']);
         }
+        if ((int) $expense->created_by === (int) $request->user()->id) {
+            return back()->withErrors(['expense' => 'The expense maker cannot decide the same expense.']);
+        }
         $before = $expense->status;
         $expense->update(['status' => $validated['decision'], 'approved_by' => $validated['decision'] === 'approved' ? $request->user()->id : null]);
         $this->auditLogger->log('accounting.expense.decided', AccountingExpense::class, $expense->id, ['status' => $before], ['status' => $expense->status], $request->user());
@@ -660,7 +663,7 @@ class AccountingWorkspaceController extends Controller
             'fiscal_year_id' => $validated['fiscal_year_id'],
             'department_id' => $validated['department_id'] ?? null,
             'period_scope' => 'annual',
-            'status' => 'active',
+            'status' => 'draft',
             'total_allocated' => $validated['allocated_amount'],
             'created_by' => $request->user()->id,
         ]);
@@ -676,9 +679,12 @@ class AccountingWorkspaceController extends Controller
 
     public function approveBudget(Request $request, Budget $budget): RedirectResponse
     {
-        abort_unless($request->user()?->can('accounting.budgets.manage'), 403);
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
         if ($budget->status !== 'draft') {
             return back()->withErrors(['budget' => 'Only draft budgets can be approved.']);
+        }
+        if ((int) $budget->created_by === (int) $request->user()->id) {
+            return back()->withErrors(['budget' => 'The budget maker cannot approve the same budget.']);
         }
         $budget->update(['status' => 'approved', 'approved_by' => $request->user()->id]);
         $this->auditLogger->log('accounting.budget.approved', Budget::class, $budget->id, ['status' => 'draft'], ['status' => 'approved'], $request->user());

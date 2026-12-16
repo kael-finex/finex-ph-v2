@@ -154,6 +154,47 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertDatabaseCount('bank_statement_imports', 1);
     }
 
+    public function test_budget_and_expense_decisions_require_a_different_authorized_reviewer(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $checker = User::factory()->create(['account_status' => 'active']);
+        $maker->givePermissionTo(['accounting.budgets.manage', 'accounting.transactions.create', 'accounting.transactions.approve']);
+        $checker->givePermissionTo('accounting.transactions.approve');
+        $year = \App\Models\Accounting\FiscalYear::query()->firstOrFail();
+        $account = ChartOfAccount::query()->where('account_code', '5050')->firstOrFail();
+        $category = \App\Models\Accounting\ExpenseCategory::query()->firstOrFail();
+
+        $this->actingAs($maker)->post('/accounting/budgets', ['name' => 'Synthetic Operating Budget', 'fiscal_year_id' => $year->id, 'chart_of_account_id' => $account->id, 'allocated_amount' => '10000.00'])->assertRedirect();
+        $budget = \App\Models\Accounting\Budget::query()->firstOrFail();
+        $this->assertSame('draft', $budget->status);
+        $this->actingAs($maker)->from('/accounting/expenses-assets')->post("/accounting/budgets/{$budget->id}/approve")->assertSessionHasErrors('budget');
+        $this->actingAs($checker)->from('/accounting/expenses-assets')->post("/accounting/budgets/{$budget->id}/approve")->assertSessionHasNoErrors();
+        $this->assertSame('approved', $budget->fresh()->status);
+
+        $this->actingAs($maker)->post('/accounting/expenses', ['expense_category_id' => $category->id, 'expense_date' => '2026-12-15', 'amount' => '100.00', 'description' => 'Synthetic office supplies'])->assertRedirect();
+        $expense = \App\Models\Accounting\AccountingExpense::query()->firstOrFail();
+        $this->actingAs($maker)->from('/accounting/expenses-assets')->post("/accounting/expenses/{$expense->id}/decision", ['decision' => 'approved'])->assertSessionHasErrors('expense');
+        $this->actingAs($checker)->from('/accounting/expenses-assets')->post("/accounting/expenses/{$expense->id}/decision", ['decision' => 'approved'])->assertSessionHasNoErrors();
+        $this->assertSame('approved', $expense->fresh()->status);
+    }
+
+    public function test_depreciation_cannot_be_marked_posted_without_account_mappings(): void
+    {
+        $actor = User::factory()->create(['account_status' => 'active']);
+        $category = AssetCategory::query()->firstOrFail();
+        $category->update(['dep_expense_account_id' => null]);
+        $asset = FixedAsset::query()->create(['asset_code' => 'FA-NO-MAP', 'name' => 'Synthetic equipment', 'asset_category_id' => $category->id, 'acquisition_date' => '2026-05-01', 'acquisition_cost' => '12000.00', 'residual_value' => '0.00', 'useful_life_months' => 12, 'net_book_value' => '12000.00', 'status' => 'active']);
+        $period = AccountingPeriod::query()->where('code', '2026-06')->firstOrFail();
+
+        $this->expectException(LogicException::class);
+        try {
+            app(AccountingOperationsService::class)->runDepreciationForPeriod($period, $actor);
+        } finally {
+            $this->assertSame('0.00', $asset->fresh()->accumulated_depreciation);
+            $this->assertDatabaseCount('depreciation_schedules', 0);
+        }
+    }
+
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);
