@@ -7,6 +7,7 @@ use App\Domain\Collaboration\ChatterService;
 use App\Http\Controllers\Controller;
 use App\Models\RecordActivity;
 use App\Models\RecordFollower;
+use App\Models\UserViewPreference;
 use App\Models\WorkflowInstance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class CollaborationController extends Controller
         $scope = (string) $request->string('scope', 'my');
         $investigatorFilter = $request->integer('investigator_id') ?: null;
         $statusFilter = trim((string) $request->query('appointment_status', ''));
+        $myAppointments = $request->boolean('my_appointments');
 
         $activities = RecordActivity::query()
             ->with('assignee:id,name')
@@ -44,6 +46,7 @@ class CollaborationController extends Controller
                 ->whereNotNull('scheduled_date')
                 ->when(! $hasGlobalInvestigationScope && $isInvestigator, fn ($q) => $q->where('assigned_investigator_id', $user->id))
                 ->when(! $hasGlobalInvestigationScope && ! $isInvestigator && $isCroOrSales, fn ($q) => $q->whereHas('loanApplication', fn ($lq) => $lq->where('assigned_cro_id', $user->id)))
+                ->when($myAppointments, fn ($q) => $q->where('assigned_investigator_id', $user->id))
                 ->when($investigatorFilter && $hasGlobalInvestigationScope, fn ($q) => $q->where('assigned_investigator_id', $investigatorFilter))
                 ->when($statusFilter !== '', fn ($q) => $q->where('appointment_status', $statusFilter))
                 ->orderBy('scheduled_date')
@@ -56,11 +59,17 @@ class CollaborationController extends Controller
         $canSchedule = $user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']);
         $todayManila = now('Asia/Manila')->toDateString();
 
+        $pref = UserViewPreference::query()
+            ->where('user_id', $user->id)
+            ->where('module_key', 'investigation_calendar')
+            ->first();
+
         return Inertia::render('workflows/activities/index', [
             'activities' => $activities,
             'scope' => $scope,
             'timezone' => 'Asia/Manila',
             'todayManila' => $todayManila,
+            'preferredView' => in_array($pref?->default_view, ['month', 'week', 'day', 'agenda'], true) ? $pref->default_view : 'month',
             'investigations' => $investigations,
             'todayAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) === $todayManila && $i->appointment_status === 'scheduled')->values(),
             'upcomingAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) > $todayManila && $i->appointment_status === 'scheduled')->values(),
@@ -79,6 +88,7 @@ class CollaborationController extends Controller
             'filters' => [
                 'investigator_id' => $investigatorFilter ? (string) $investigatorFilter : '',
                 'appointment_status' => $statusFilter,
+                'my_appointments' => $myAppointments,
             ],
         ]);
     }

@@ -1,39 +1,104 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Calendar as CalendarIcon, Clock, MapPin, Plus, User as UserIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import '@fullcalendar/react/skeleton.css';
+import '@fullcalendar/react/themes/breezy/theme.css';
+import '@fullcalendar/react/themes/breezy/palettes/emerald.css';
+import FullCalendar from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/react/daygrid';
+import interactionPlugin from '@fullcalendar/react/interaction';
+import listPlugin from '@fullcalendar/react/list';
+import timeGridPlugin from '@fullcalendar/react/timegrid';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    AlertCircle,
+    Calendar as CalendarIcon,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    Clock,
+    MapPin,
+    PanelRightClose,
+    PanelRightOpen,
+    Plus,
+    User as UserIcon,
+    X,
+} from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 type CalendarViewMode = 'month' | 'week' | 'day' | 'agenda';
 
+const FC_VIEW_MAP: Record<CalendarViewMode, string> = {
+    month: 'dayGridMonth',
+    week: 'timeGridWeek',
+    day: 'timeGridDay',
+    agenda: 'listWeek',
+};
+
+const STATUS_COLORS: Record<string, { bg: string; border: string; text: string; label: string }> = {
+    scheduled: { bg: '#0D9F80', border: '#0B856B', text: '#FFFFFF', label: 'Scheduled' },
+    completed: { bg: '#2563EB', border: '#1D4ED8', text: '#FFFFFF', label: 'Completed' },
+    rescheduled: { bg: '#D97706', border: '#B45309', text: '#FFFFFF', label: 'Rescheduled' },
+    cancelled: { bg: '#DC2626', border: '#B91C1C', text: '#FFFFFF', label: 'Cancelled' },
+};
+
+function formatLocalYmd(dt: Date): string {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function formatLocalHm(dt: Date): string {
+    return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+}
+
+function addOneHourHm(hm: string): string {
+    const [h, m] = hm.split(':').map(Number);
+    const nextH = Math.min(23, (h || 9) + 1);
+    return `${String(nextH).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
+}
+
 export default function ActivitiesIndex({
     activities,
     scope,
     timezone = 'Asia/Manila',
     todayManila,
+    preferredView = 'month',
     investigations = [],
     todayAppointments = [],
     upcomingAppointments = [],
     investigators = [],
     opportunitiesForScheduling = [],
     canScheduleInvestigations = false,
-    filters = { investigator_id: '', appointment_status: '' },
+    filters = { investigator_id: '', appointment_status: '', my_appointments: false },
 }: any) {
-    const [calendarView, setCalendarView] = useState<CalendarViewMode>('agenda');
+    const pageProps = usePage<{ flash?: { error?: string; status?: string } }>().props;
+    const calendarRef = useRef<any>(null);
+
+    const [calendarView, setCalendarView] = useState<CalendarViewMode>(preferredView);
+    const [calendarTitle, setCalendarTitle] = useState<string>('');
+    const [sidePanelOpen, setSidePanelOpen] = useState<boolean>(false);
     const [scheduleOpen, setScheduleOpen] = useState(false);
+    const [selectedAppointment, setSelectedAppointment] = useState<any | null>(null);
     const [rescheduleTarget, setRescheduleTarget] = useState<any | null>(null);
     const [cancelTarget, setCancelTarget] = useState<any | null>(null);
-    const [cancelReason, setCancelReason] = useState('');
+    const [completeTarget, setCompleteTarget] = useState<any | null>(null);
+    const [calError, setCalError] = useState<string | null>(null);
+    const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+
+    const activeError = calError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
+
+    const defaultDay = todayManila || formatLocalYmd(new Date());
 
     const scheduleForm = useForm({
         opportunity_id: opportunitiesForScheduling[0]?.id ? String(opportunitiesForScheduling[0].id) : '',
         assigned_investigator_id: investigators[0]?.id ? String(investigators[0].id) : '',
-        scheduled_date: todayManila || new Date().toISOString().slice(0, 10),
+        scheduled_date: defaultDay,
         start_time: '09:00',
         end_time: '10:00',
         visit_type: 'business',
@@ -43,74 +108,284 @@ export default function ActivitiesIndex({
     });
 
     const rescheduleForm = useForm({
-        scheduled_date: todayManila || new Date().toISOString().slice(0, 10),
-        start_time: '10:00',
-        end_time: '11:00',
+        assigned_investigator_id: '',
+        scheduled_date: defaultDay,
+        start_time: '09:00',
+        end_time: '10:00',
         location: '',
         notes: '',
     });
 
-    const formatLocalYmd = (dt: Date): string => {
-        const y = dt.getFullYear();
-        const m = String(dt.getMonth() + 1).padStart(2, '0');
-        const d = String(dt.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
+    const cancelForm = useForm({ reason: '' });
+    const completeForm = useForm<{ findings: string; bplo_barangay_verified: boolean; report_file: File | null }>({
+        findings: '',
+        bplo_barangay_verified: true,
+        report_file: null,
+    });
+
+    const calendarEvents = useMemo(() => {
+        return (investigations as any[]).map((inv) => {
+            const dateStr = String(inv.scheduled_date ?? '').slice(0, 10);
+            const startHm = String(inv.start_time ?? '09:00').slice(0, 5);
+            const endHm = String(inv.end_time ?? '10:00').slice(0, 5);
+            const status = String(inv.appointment_status ?? 'scheduled');
+            const palette = STATUS_COLORS[status] ?? STATUS_COLORS.scheduled;
+            const clientName = inv.loan_application?.primary_client?.display_name ?? inv.loan_application?.application_no ?? 'Investigation';
+
+            return {
+                id: String(inv.id),
+                title: clientName,
+                start: `${dateStr}T${startHm}:00`,
+                end: `${dateStr}T${endHm}:00`,
+                backgroundColor: palette.bg,
+                borderColor: palette.border,
+                textColor: palette.text,
+                editable: canScheduleInvestigations && status === 'scheduled',
+                durationEditable: canScheduleInvestigations && status === 'scheduled',
+                extendedProps: {
+                    inv,
+                    status,
+                    statusLabel: palette.label,
+                    startHm,
+                    endHm,
+                    investigatorName: inv.investigator?.name ?? 'Unassigned',
+                    visitType: inv.visit_type ?? 'business',
+                    appNo: inv.loan_application?.application_no ?? '',
+                },
+            };
+        });
+    }, [investigations, canScheduleInvestigations]);
+
+    const switchView = (mode: CalendarViewMode) => {
+        setCalendarView(mode);
+        calendarRef.current?.getApi().changeView(FC_VIEW_MAP[mode]);
+        router.post(
+            '/workflows/preferences',
+            { module_key: 'investigation_calendar', default_view: mode },
+            { preserveState: true, preserveScroll: true },
+        );
     };
 
-    const parseYmdLocal = (ymd: string): Date => {
-        const [y, m, d] = ymd.split('-').map(Number);
-        return new Date(y, (m || 1) - 1, d || 1);
+    const applyFilter = (next: Record<string, any>) => {
+        router.get(
+            '/workflows/activities',
+            {
+                scope,
+                investigator_id: filters.investigator_id || undefined,
+                appointment_status: filters.appointment_status || undefined,
+                my_appointments: filters.my_appointments ? '1' : undefined,
+                ...next,
+            },
+            { preserveState: true, preserveScroll: true },
+        );
     };
 
-    const selectedDay = todayManila || formatLocalYmd(new Date());
+    const handleDateClick = (info: any) => {
+        if (!canScheduleInvestigations || opportunitiesForScheduling.length === 0) return;
+        const dayAttr = info.dayEl?.getAttribute?.('data-date');
+        const ymd = dayAttr || (info.dateStr && !info.dateStr.includes('T')
+            ? info.dateStr.slice(0, 10)
+            : new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(info.date));
+        const hasTime = Boolean(info.dateStr?.includes('T')) && !info.allDay;
+        const startHm = hasTime ? formatLocalHm(info.date) : '09:00';
+        const endHm = hasTime ? addOneHourHm(startHm) : '10:00';
 
-    const monthDays = useMemo(() => {
-        const base = parseYmdLocal(selectedDay);
-        const year = base.getFullYear();
-        const month = base.getMonth();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        return Array.from({ length: daysInMonth }, (_, i) => {
-            const d = String(i + 1).padStart(2, '0');
-            const m = String(month + 1).padStart(2, '0');
-            return `${year}-${m}-${d}`;
-        });
-    }, [selectedDay]);
+        scheduleForm.setData((prev) => ({
+            ...prev,
+            scheduled_date: ymd,
+            start_time: startHm,
+            end_time: endHm,
+        }));
+        setScheduleOpen(true);
+    };
 
-    const weekDays = useMemo(() => {
-        const base = parseYmdLocal(selectedDay);
-        const dayOfWeek = base.getDay();
-        return Array.from({ length: 7 }, (_, i) => {
-            const dt = new Date(base.getFullYear(), base.getMonth(), base.getDate() - dayOfWeek + i);
-            return formatLocalYmd(dt);
-        });
-    }, [selectedDay]);
+    const handleSelectSlot = (info: any) => {
+        if (!canScheduleInvestigations || opportunitiesForScheduling.length === 0) return;
+        // Only open from drag-selection in Week/Day timeGrid; Month single clicks are handled by dateClick
+        if (info.allDay && calendarView === 'month') return;
+        const ymd = info.startStr && !info.startStr.includes('T')
+            ? info.startStr.slice(0, 10)
+            : new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(info.start);
+        const hasTime = Boolean(info.startStr?.includes('T')) && !info.allDay;
+        const startHm = hasTime ? formatLocalHm(info.start) : '09:00';
+        const endHm = hasTime ? formatLocalHm(info.end) : '10:00';
 
-    const appointmentsByDate = useMemo(() => {
-        const map = new Map<string, any[]>();
-        for (const inv of investigations as any[]) {
-            const key = String(inv.scheduled_date ?? '').slice(0, 10);
-            if (!key) continue;
-            const arr = map.get(key) ?? [];
-            arr.push(inv);
-            map.set(key, arr);
+        scheduleForm.setData((prev) => ({
+            ...prev,
+            scheduled_date: ymd,
+            start_time: startHm,
+            end_time: endHm,
+        }));
+        setScheduleOpen(true);
+    };
+
+    const handleEventClick = (info: any) => {
+        const inv = info.event.extendedProps?.inv;
+        if (inv) {
+            setSelectedAppointment(inv);
         }
-        return map;
-    }, [investigations]);
+    };
+
+    const handleEventMoveOrResize = (info: any) => {
+        const inv = info.event.extendedProps?.inv;
+        if (!inv || !info.event.start) {
+            info.revert();
+            return;
+        }
+        setCalError(null);
+        const newDate = formatLocalYmd(info.event.start);
+        const newStart = formatLocalHm(info.event.start);
+        const newEnd = info.event.end ? formatLocalHm(info.event.end) : addOneHourHm(newStart);
+
+        router.post(
+            `/lending/investigations/${inv.id}/reschedule`,
+            {
+                assigned_investigator_id: String(inv.assigned_investigator_id),
+                scheduled_date: newDate,
+                start_time: newStart,
+                end_time: newEnd,
+                location: inv.location ?? '',
+                notes: inv.notes ?? '',
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onError: (errors) => {
+                    info.revert();
+                    setCalError(Object.values(errors).flat().join(' ') || 'Unable to reschedule appointment.');
+                },
+                onSuccess: (page: any) => {
+                    if (page?.props?.flash?.error) {
+                        info.revert();
+                        setCalError(page.props.flash.error);
+                    }
+                },
+            },
+        );
+    };
+
+    const openRescheduleModal = (inv: any) => {
+        rescheduleForm.setData({
+            assigned_investigator_id: String(inv.assigned_investigator_id ?? ''),
+            scheduled_date: String(inv.scheduled_date ?? defaultDay).slice(0, 10),
+            start_time: String(inv.start_time ?? '09:00').slice(0, 5),
+            end_time: String(inv.end_time ?? '10:00').slice(0, 5),
+            location: inv.location ?? '',
+            notes: inv.notes ?? '',
+        });
+        setSelectedAppointment(null);
+        setRescheduleTarget(inv);
+    };
+
+    const renderEventContent = (arg: any) => {
+        const { startHm, investigatorName, visitType } = arg.event.extendedProps as any;
+        return (
+            <div className="w-full overflow-hidden px-1 py-0.5 leading-tight">
+                <div className="flex items-center gap-1 truncate text-[11px] font-semibold">
+                    <span>{startHm}</span>
+                    <span className="truncate">{arg.event.title}</span>
+                </div>
+                <div className="truncate text-[10px] opacity-90">
+                    {visitType} • {investigatorName}
+                </div>
+            </div>
+        );
+    };
 
     return (
-        <PageContainer width="full" className="space-y-4 p-6">
+        <PageContainer width="full" className="flex flex-col space-y-3 px-6 pt-4 pb-3 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
             <Head title="Investigation Calendar & Activities" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <CalendarIcon className="h-5 w-5 text-primary" />
-                        <h1 className="text-2xl font-bold tracking-tight">Investigation Calendar</h1>
-                        <Badge variant="outline" className="font-mono text-[11px]">{timezone}</Badge>
+            <style>{`
+                .finex-fc .fc {
+                    --fc-border-color: var(--border);
+                    --fc-page-bg-color: transparent;
+                    --fc-neutral-bg-color: color-mix(in oklab, var(--muted) 45%, transparent);
+                    --fc-today-bg-color: color-mix(in oklab, var(--primary) 10%, transparent);
+                    --fc-now-indicator-color: var(--primary);
+                    font-size: 0.78rem;
+                }
+                .finex-fc .fc-col-header-cell-cushion,
+                .finex-fc .fc-daygrid-day-number,
+                .finex-fc .fc-timegrid-slot-label-cushion,
+                .finex-fc .fc-list-day-text,
+                .finex-fc .fc-list-day-side-text {
+                    color: var(--foreground);
+                    text-decoration: none;
+                }
+                .finex-fc .fc-list-event:hover td {
+                    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+                }
+            `}</style>
+
+            {activeError && (
+                <div
+                    role="alert"
+                    data-testid="calendar-error-banner"
+                    className="flex shrink-0 items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+                >
+                    <span className="flex items-center gap-2 font-medium">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {activeError}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setCalError(null);
+                            setDismissedFlash(pageProps.flash?.error ?? null);
+                        }}
+                        aria-label="Dismiss calendar error"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
+
+            {/* Calendar Toolbar */}
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2 pr-2">
+                        <CalendarIcon className="h-4 w-4 text-primary" />
+                        <h1 className="text-base font-bold tracking-tight">Investigation Calendar</h1>
+                        <Badge variant="outline" className="font-mono text-[10px]">{timezone}</Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                        Schedule credit investigation appointments, manage reschedules, and track follow-ups.
-                    </p>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() => calendarRef.current?.getApi().today()}
+                        data-testid="calendar-today-btn"
+                    >
+                        Today
+                    </Button>
+                    <div className="inline-flex items-center">
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            onClick={() => calendarRef.current?.getApi().prev()}
+                            aria-label="Previous period"
+                            data-testid="calendar-prev-btn"
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            onClick={() => calendarRef.current?.getApi().next()}
+                            aria-label="Next period"
+                            data-testid="calendar-next-btn"
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                    <span className="text-sm font-semibold text-foreground" data-testid="calendar-period-title">
+                        {calendarTitle}
+                    </span>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -120,7 +395,7 @@ export default function ActivitiesIndex({
                                 key={mode}
                                 type="button"
                                 data-testid={`calendar-view-${mode}`}
-                                onClick={() => setCalendarView(mode)}
+                                onClick={() => switchView(mode)}
                                 className={`rounded px-2.5 py-1 font-medium capitalize transition ${
                                     calendarView === mode ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                                 }`}
@@ -130,35 +405,25 @@ export default function ActivitiesIndex({
                         ))}
                     </div>
 
-                    <select
-                        aria-label="Filter by investigator"
-                        value={filters.investigator_id ?? ''}
-                        onChange={(e) =>
-                            router.get('/workflows/activities', {
-                                scope,
-                                investigator_id: e.target.value || undefined,
-                                appointment_status: filters.appointment_status || undefined,
-                            }, { preserveState: true })
-                        }
-                        className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-                    >
-                        <option value="">All Investigators</option>
-                        {investigators.map((u: any) => (
-                            <option key={u.id} value={String(u.id)}>{u.name}</option>
-                        ))}
-                    </select>
+                    {investigators.length > 0 && (
+                        <select
+                            aria-label="Filter by investigator"
+                            value={filters.investigator_id ?? ''}
+                            onChange={(e) => applyFilter({ investigator_id: e.target.value || undefined })}
+                            className="h-7 rounded-md border border-input bg-background px-2 text-xs"
+                        >
+                            <option value="">All Investigators</option>
+                            {investigators.map((u: any) => (
+                                <option key={u.id} value={String(u.id)}>{u.name}</option>
+                            ))}
+                        </select>
+                    )}
 
                     <select
                         aria-label="Filter by appointment status"
                         value={filters.appointment_status ?? ''}
-                        onChange={(e) =>
-                            router.get('/workflows/activities', {
-                                scope,
-                                investigator_id: filters.investigator_id || undefined,
-                                appointment_status: e.target.value || undefined,
-                            }, { preserveState: true })
-                        }
-                        className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                        onChange={(e) => applyFilter({ appointment_status: e.target.value || undefined })}
+                        className="h-7 rounded-md border border-input bg-background px-2 text-xs"
                     >
                         <option value="">All Statuses</option>
                         <option value="scheduled">Scheduled</option>
@@ -167,18 +432,28 @@ export default function ActivitiesIndex({
                         <option value="cancelled">Cancelled</option>
                     </select>
 
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={filters.my_appointments ? 'secondary' : 'outline'}
+                        className="h-7 px-2.5 text-xs"
+                        onClick={() => applyFilter({ my_appointments: filters.my_appointments ? undefined : '1' })}
+                    >
+                        My Appointments
+                    </Button>
+
                     {canScheduleInvestigations && opportunitiesForScheduling.length > 0 && (
                         <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
                             <DialogTrigger asChild>
-                                <Button size="sm" className="h-8 gap-1.5" data-testid="schedule-investigation-btn">
-                                    <Plus className="h-3.5 w-3.5" /> Schedule Investigation
+                                <Button size="sm" className="h-7 gap-1 text-xs" data-testid="schedule-investigation-btn">
+                                    <Plus className="h-3.5 w-3.5" /> Schedule
                                 </Button>
                             </DialogTrigger>
                             <DialogContent className="max-w-lg">
                                 <DialogHeader>
                                     <DialogTitle>Schedule Credit Investigation</DialogTitle>
                                     <DialogDescription>
-                                        Assign an investigator and time slot ({timezone}). Moves For Schedule opportunities to Scheduled.
+                                        Assign an investigator and time slot ({timezone}).
                                     </DialogDescription>
                                 </DialogHeader>
                                 <form
@@ -257,235 +532,191 @@ export default function ActivitiesIndex({
                             </DialogContent>
                         </Dialog>
                     )}
+
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 gap-1 px-2 text-xs"
+                        onClick={() => setSidePanelOpen((v) => !v)}
+                        aria-label="Toggle summary side panel"
+                    >
+                        {sidePanelOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+                        <span className="hidden sm:inline">Summary ({todayAppointments.length + upcomingAppointments.length})</span>
+                    </Button>
                 </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">Today&apos;s Appointments ({todayAppointments.length})</CardTitle>
-                        <CardDescription>{selectedDay} ({timezone})</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {todayAppointments.length === 0 ? (
-                            <p className="text-muted-foreground">No appointments scheduled for today.</p>
-                        ) : (
-                            todayAppointments.map((inv: any) => (
-                                <Link key={inv.id} href={`/opportunities/${inv.loan_application_id}`} className="flex items-center justify-between rounded-md border p-2.5 hover:border-primary">
-                                    <div>
-                                        <p className="font-semibold">{inv.loan_application?.application_no} — {inv.loan_application?.primary_client?.display_name}</p>
-                                        <p className="text-muted-foreground">{inv.start_time}–{inv.end_time} • {inv.visit_type} • {inv.location}</p>
-                                    </div>
-                                    <Badge variant="outline">{inv.investigator?.name}</Badge>
-                                </Link>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm">Upcoming Appointments ({upcomingAppointments.length})</CardTitle>
-                        <CardDescription>Next scheduled field &amp; residence visits</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {upcomingAppointments.length === 0 ? (
-                            <p className="text-muted-foreground">No upcoming scheduled appointments.</p>
-                        ) : (
-                            upcomingAppointments.slice(0, 5).map((inv: any) => (
-                                <Link key={inv.id} href={`/opportunities/${inv.loan_application_id}`} className="flex items-center justify-between rounded-md border p-2.5 hover:border-primary">
-                                    <div>
-                                        <p className="font-semibold">{inv.loan_application?.application_no} — {inv.loan_application?.primary_client?.display_name}</p>
-                                        <p className="text-muted-foreground">{String(inv.scheduled_date).slice(0, 10)} {inv.start_time}–{inv.end_time} • {inv.location}</p>
-                                    </div>
-                                    <Badge variant="outline">{inv.investigator?.name}</Badge>
-                                </Link>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
+            {/* Status Legend */}
+            <div className="flex shrink-0 flex-wrap items-center gap-3 px-1 text-[11px] text-muted-foreground">
+                {Object.entries(STATUS_COLORS).map(([k, v]) => (
+                    <span key={k} className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: v.bg }} />
+                        {v.label}
+                    </span>
+                ))}
             </div>
 
-            {calendarView === 'month' && (
-                <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm">Month Grid ({selectedDay.slice(0, 7)})</CardTitle></CardHeader>
-                    <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
-                        {monthDays.map((dateStr) => {
-                            const dayAppts = appointmentsByDate.get(dateStr) ?? [];
-                            return (
-                                <div key={dateStr} className={`min-h-24 rounded-md border p-2 text-xs ${dateStr === selectedDay ? 'border-primary bg-primary/5' : ''}`}>
-                                    <p className="mb-1 font-mono text-[11px] font-semibold">{dateStr.slice(8)}</p>
-                                    <div className="space-y-1">
-                                        {dayAppts.map((inv: any) => (
-                                            <Link key={inv.id} href={`/opportunities/${inv.loan_application_id}`} className="block truncate rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:underline">
-                                                {inv.start_time} {inv.loan_application?.application_no}
-                                            </Link>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </CardContent>
-                </Card>
-            )}
+            {/* Main Visual Calendar + Optional Compact Side Panel */}
+            <div className="flex min-h-[34rem] flex-1 gap-4 overflow-hidden lg:min-h-0">
+                <div className="finex-fc min-h-[34rem] min-w-0 flex-1 overflow-auto rounded-xl border bg-card p-3 lg:min-h-0">
+                    <FullCalendar
+                        ref={calendarRef}
+                        plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+                        initialView={FC_VIEW_MAP[calendarView]}
+                        initialDate={defaultDay}
+                        headerToolbar={false}
+                        height="100%"
+                        timeZone={timezone}
+                        nowIndicator
+                        dayMaxEvents={3}
+                        selectable={canScheduleInvestigations && opportunitiesForScheduling.length > 0}
+                        editable={canScheduleInvestigations}
+                        events={calendarEvents}
+                        eventContent={renderEventContent}
+                        dateClick={handleDateClick}
+                        select={handleSelectSlot}
+                        eventClick={handleEventClick}
+                        eventDrop={handleEventMoveOrResize}
+                        eventResize={handleEventMoveOrResize}
+                        datesSet={(arg: any) => setCalendarTitle(arg.view.title)}
+                        slotMinTime="07:00:00"
+                        slotMaxTime="20:00:00"
+                    />
+                </div>
 
-            {calendarView === 'week' && (
-                <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm">Week View</CardTitle></CardHeader>
-                    <CardContent className="grid gap-2 md:grid-cols-7">
-                        {weekDays.map((dateStr) => {
-                            const dayAppts = appointmentsByDate.get(dateStr) ?? [];
-                            return (
-                                <div key={dateStr} className={`min-h-36 rounded-md border p-2 text-xs ${dateStr === selectedDay ? 'border-primary bg-primary/5' : ''}`}>
-                                    <p className="mb-2 font-mono text-[11px] font-semibold">{dateStr}</p>
-                                    <div className="space-y-1.5">
-                                        {dayAppts.map((inv: any) => (
-                                            <Link key={inv.id} href={`/opportunities/${inv.loan_application_id}`} className="block rounded border bg-card p-1.5 text-[11px] hover:border-primary">
-                                                <p className="font-semibold">{inv.start_time}–{inv.end_time}</p>
-                                                <p className="truncate">{inv.loan_application?.application_no}</p>
-                                                <p className="truncate text-muted-foreground">{inv.investigator?.name}</p>
-                                            </Link>
-                                        ))}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </CardContent>
-                </Card>
-            )}
+                {sidePanelOpen && (
+                    <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto pr-1">
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="flex items-center justify-between text-xs">
+                                    <span>Today ({defaultDay})</span>
+                                    <Badge variant="secondary">{todayAppointments.length}</Badge>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-1.5 text-xs">
+                                {todayAppointments.length === 0 ? (
+                                    <p className="text-muted-foreground">No appointments today.</p>
+                                ) : (
+                                    todayAppointments.map((inv: any) => (
+                                        <button
+                                            key={inv.id}
+                                            type="button"
+                                            onClick={() => setSelectedAppointment(inv)}
+                                            className="w-full rounded border p-2 text-left hover:bg-muted/40"
+                                        >
+                                            <p className="font-semibold">{inv.loan_application?.primary_client?.display_name ?? inv.loan_application?.application_no}</p>
+                                            <p className="text-[11px] text-muted-foreground">{String(inv.start_time ?? '').slice(0, 5)}–{String(inv.end_time ?? '').slice(0, 5)} • {inv.investigator?.name}</p>
+                                        </button>
+                                    ))
+                                )}
+                            </CardContent>
+                        </Card>
 
-            {calendarView === 'day' && (
-                <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm">Day Schedule ({selectedDay})</CardTitle></CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {(appointmentsByDate.get(selectedDay) ?? []).length === 0 ? (
-                            <p className="text-muted-foreground">No appointments on {selectedDay}.</p>
-                        ) : (
-                            (appointmentsByDate.get(selectedDay) ?? []).map((inv: any) => (
-                                <Link key={inv.id} href={`/opportunities/${inv.loan_application_id}`} className="flex items-center justify-between rounded-md border p-3 hover:border-primary">
-                                    <div>
-                                        <p className="font-semibold">{inv.start_time}–{inv.end_time} • {inv.loan_application?.application_no} ({inv.visit_type})</p>
-                                        <p className="text-muted-foreground">{inv.location}</p>
-                                    </div>
-                                    <Badge>{inv.appointment_status}</Badge>
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="flex items-center justify-between text-xs">
+                                    <span>Upcoming</span>
+                                    <Badge variant="secondary">{upcomingAppointments.length}</Badge>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-1.5 text-xs">
+                                {upcomingAppointments.length === 0 ? (
+                                    <p className="text-muted-foreground">No upcoming appointments.</p>
+                                ) : (
+                                    upcomingAppointments.slice(0, 8).map((inv: any) => (
+                                        <button
+                                            key={inv.id}
+                                            type="button"
+                                            onClick={() => setSelectedAppointment(inv)}
+                                            className="w-full rounded border p-2 text-left hover:bg-muted/40"
+                                        >
+                                            <p className="font-semibold">{inv.loan_application?.primary_client?.display_name ?? inv.loan_application?.application_no}</p>
+                                            <p className="text-[11px] text-muted-foreground">{String(inv.scheduled_date ?? '').slice(0, 10)} {String(inv.start_time ?? '').slice(0, 5)} • {inv.investigator?.name}</p>
+                                        </button>
+                                    ))
+                                )}
+                            </CardContent>
+                        </Card>
+
+                        <Card>
+                            <CardHeader className="pb-2">
+                                <CardTitle className="flex items-center justify-between text-xs">
+                                    <span>Follow-Up Activities</span>
+                                    <Badge variant="outline">{activities.data.length}</Badge>
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-1.5 text-xs">
+                                {activities.data.length === 0 ? (
+                                    <p className="text-muted-foreground">No follow-up activities.</p>
+                                ) : (
+                                    activities.data.map((a: any) => (
+                                        <div key={a.id} className="flex items-center justify-between gap-2 rounded border p-2">
+                                            <div className="min-w-0">
+                                                <p className="truncate font-medium">{a.summary ?? a.activity_type}</p>
+                                                <p className="text-[11px] text-muted-foreground">{String(a.scheduled_date ?? '').slice(0, 10)}</p>
+                                            </div>
+                                            {a.status !== 'done' && (
+                                                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => router.post(`/workflows/activities/${a.id}/complete`)}>
+                                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    ))
+                                )}
+                            </CardContent>
+                        </Card>
+                    </aside>
+                )}
+            </div>
+
+            {/* Appointment Details Modal */}
+            <Dialog open={!!selectedAppointment} onOpenChange={(o) => !o && setSelectedAppointment(null)}>
+                <DialogContent className="max-w-lg" data-testid="appointment-details-modal">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <span>{selectedAppointment?.loan_application?.primary_client?.display_name ?? 'Investigation Appointment'}</span>
+                            <Badge>{selectedAppointment?.appointment_status}</Badge>
+                        </DialogTitle>
+                        <DialogDescription>
+                            Opportunity: <span className="font-mono">{selectedAppointment?.loan_application?.application_no}</span> • {selectedAppointment?.visit_type} verification
+                        </DialogDescription>
+                    </DialogHeader>
+                    {selectedAppointment && (
+                        <div className="space-y-3 text-xs">
+                            <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 sm:grid-cols-2">
+                                <p className="flex items-center gap-1.5"><UserIcon className="h-3.5 w-3.5 text-primary" /> {selectedAppointment.investigator?.name ?? 'Unassigned'}</p>
+                                <p className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-primary" /> {String(selectedAppointment.scheduled_date ?? '').slice(0, 10)} {String(selectedAppointment.start_time ?? '').slice(0, 5)}–{String(selectedAppointment.end_time ?? '').slice(0, 5)} ({timezone})</p>
+                                <p className="flex items-center gap-1.5 sm:col-span-2"><MapPin className="h-3.5 w-3.5 text-primary" /> {selectedAppointment.location ?? '—'}</p>
+                                {selectedAppointment.notes && (
+                                    <p className="text-muted-foreground sm:col-span-2">Notes: {selectedAppointment.notes}</p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <Link href={`/opportunities/${selectedAppointment.loan_application_id}`}>
+                                    <Button size="sm" variant="outline">Open Opportunity</Button>
                                 </Link>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
-            )}
-
-            {calendarView === 'agenda' && (
-                <Card>
-                    <CardHeader><CardTitle className="text-base">Investigation Appointments ({investigations.length})</CardTitle></CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {investigations.length === 0 ? (
-                            <p className="text-muted-foreground">No investigation appointments scheduled yet.</p>
-                        ) : (
-                            investigations.map((inv: any) => (
-                                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-                                    <div className="space-y-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <Link href={`/opportunities/${inv.loan_application_id}`} className="font-mono font-semibold text-primary hover:underline">
-                                                {inv.loan_application?.application_no}
-                                            </Link>
-                                            <span className="font-medium">{inv.loan_application?.primary_client?.display_name}</span>
-                                            <Badge variant="outline" className="capitalize">{inv.visit_type}</Badge>
-                                            <Badge variant={inv.appointment_status === 'completed' ? 'default' : 'secondary'} className="capitalize">
-                                                {inv.appointment_status}
-                                            </Badge>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
-                                            <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {String(inv.scheduled_date).slice(0, 10)} {inv.start_time}–{inv.end_time}</span>
-                                            <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {inv.location}</span>
-                                            <span className="inline-flex items-center gap-1"><UserIcon className="h-3 w-3" /> {inv.investigator?.name}</span>
-                                        </div>
+                                {canScheduleInvestigations && selectedAppointment.appointment_status === 'scheduled' && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        <Button size="sm" variant="outline" onClick={() => openRescheduleModal(selectedAppointment)}>Reschedule</Button>
+                                        <Button size="sm" variant="destructive" onClick={() => { setSelectedAppointment(null); setCancelTarget(selectedAppointment); }}>Cancel</Button>
+                                        <Button size="sm" onClick={() => { setSelectedAppointment(null); setCompleteTarget(selectedAppointment); }}>Complete</Button>
                                     </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
 
-                                    {canScheduleInvestigations && inv.appointment_status === 'scheduled' && (
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-7 text-xs"
-                                                onClick={() => router.post(`/lending/investigations/${inv.id}/complete`, { findings: 'Completed via calendar' })}
-                                            >
-                                                Complete
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-7 text-xs"
-                                                onClick={() => {
-                                                    setRescheduleTarget(inv);
-                                                    rescheduleForm.setData({
-                                                        scheduled_date: String(inv.scheduled_date).slice(0, 10),
-                                                        start_time: inv.start_time || '10:00',
-                                                        end_time: inv.end_time || '11:00',
-                                                        location: inv.location || '',
-                                                        notes: inv.notes || '',
-                                                    });
-                                                }}
-                                            >
-                                                Reschedule
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                className="h-7 text-xs text-destructive"
-                                                onClick={() => {
-                                                    setCancelTarget(inv);
-                                                    setCancelReason('');
-                                                }}
-                                            >
-                                                Cancel
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
-            )}
-
-            <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                    <CardTitle className="text-base">Follow-Up Activities ({activities.data.length})</CardTitle>
-                    <div className="flex gap-1.5">
-                        {['my', 'all', 'overdue'].map((s) => (
-                            <Button key={s} size="sm" variant={scope === s ? 'default' : 'outline'} className="h-7 text-xs capitalize" onClick={() => router.get('/workflows/activities', { scope: s })}>
-                                {s}
-                            </Button>
-                        ))}
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <table className="w-full text-left text-sm">
-                        <thead><tr className="border-b text-muted-foreground"><th className="py-2">Date</th><th>Type</th><th>Summary</th><th>Assignee</th><th>Status</th><th></th></tr></thead>
-                        <tbody>
-                            {activities.data.map((a: any) => (
-                                <tr key={a.id} className="border-b last:border-0">
-                                    <td className="py-2 text-xs">{a.scheduled_date}</td>
-                                    <td><Badge variant="outline">{a.activity_type}</Badge></td>
-                                    <td className="font-medium">{a.summary}</td>
-                                    <td>{a.assignee?.name ?? '—'}</td>
-                                    <td><Badge variant={a.status === 'done' ? 'default' : 'secondary'}>{a.status}</Badge></td>
-                                    <td className="text-right">
-                                        {a.status === 'planned' && (
-                                            <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/activities/${a.id}/complete`)}>Complete</Button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </CardContent>
-            </Card>
-
+            {/* Reschedule Modal */}
             <Dialog open={!!rescheduleTarget} onOpenChange={(o) => !o && setRescheduleTarget(null)}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Reschedule Investigation</DialogTitle></DialogHeader>
+                    <DialogHeader>
+                        <DialogTitle>Reschedule Investigation</DialogTitle>
+                        <DialogDescription>Select new date, time window ({timezone}), or investigator.</DialogDescription>
+                    </DialogHeader>
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -496,31 +727,70 @@ export default function ActivitiesIndex({
                         }}
                         className="grid gap-3 sm:grid-cols-2"
                     >
-                        <div className="sm:col-span-2"><Label>New Date</Label><Input type="date" value={rescheduleForm.data.scheduled_date} onChange={(e) => rescheduleForm.setData('scheduled_date', e.target.value)} required /></div>
+                        <div className="sm:col-span-2">
+                            <Label>Investigator</Label>
+                            <select value={rescheduleForm.data.assigned_investigator_id} onChange={(e) => rescheduleForm.setData('assigned_investigator_id', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                {investigators.map((u: any) => <option key={u.id} value={String(u.id)}>{u.name}</option>)}
+                            </select>
+                        </div>
+                        <div><Label>Date</Label><Input type="date" value={rescheduleForm.data.scheduled_date} onChange={(e) => rescheduleForm.setData('scheduled_date', e.target.value)} required /></div>
+                        <div><Label>Location</Label><Input value={rescheduleForm.data.location} onChange={(e) => rescheduleForm.setData('location', e.target.value)} required /></div>
                         <div><Label>Start Time</Label><Input type="time" value={rescheduleForm.data.start_time} onChange={(e) => rescheduleForm.setData('start_time', e.target.value)} required /></div>
                         <div><Label>End Time</Label><Input type="time" value={rescheduleForm.data.end_time} onChange={(e) => rescheduleForm.setData('end_time', e.target.value)} required /></div>
-                        <div className="sm:col-span-2"><Label>Location</Label><Input value={rescheduleForm.data.location} onChange={(e) => rescheduleForm.setData('location', e.target.value)} required /></div>
-                        <Button type="submit" className="sm:col-span-2" disabled={rescheduleForm.processing}>Confirm Reschedule</Button>
+                        <div className="sm:col-span-2"><Button type="submit" className="w-full" disabled={rescheduleForm.processing}>Confirm Reschedule</Button></div>
                     </form>
                 </DialogContent>
             </Dialog>
 
+            {/* Cancel Modal */}
             <Dialog open={!!cancelTarget} onOpenChange={(o) => !o && setCancelTarget(null)}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Cancel Investigation Appointment</DialogTitle></DialogHeader>
-                    <div className="space-y-3">
-                        <Input value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} placeholder="Cancellation reason..." required />
-                        <Button
-                            variant="destructive"
-                            className="w-full"
-                            onClick={() => {
-                                if (!cancelTarget) return;
-                                router.post(`/lending/investigations/${cancelTarget.id}/cancel`, { cancellation_reason: cancelReason }, { onSuccess: () => setCancelTarget(null) });
-                            }}
-                        >
-                            Confirm Cancellation
-                        </Button>
-                    </div>
+                    <DialogHeader>
+                        <DialogTitle>Cancel Investigation Appointment</DialogTitle>
+                        <DialogDescription>A cancellation reason is required for the audit trail.</DialogDescription>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!cancelTarget) return;
+                            cancelForm.post(`/lending/investigations/${cancelTarget.id}/cancel`, {
+                                onSuccess: () => { setCancelTarget(null); cancelForm.reset(); },
+                            });
+                        }}
+                        className="space-y-3"
+                    >
+                        <Input value={cancelForm.data.reason} onChange={(e) => cancelForm.setData('reason', e.target.value)} placeholder="Cancellation reason..." required />
+                        <Button type="submit" variant="destructive" className="w-full" disabled={cancelForm.processing}>Confirm Cancel</Button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Complete Investigation Modal */}
+            <Dialog open={!!completeTarget} onOpenChange={(o) => !o && setCompleteTarget(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Complete Investigation &amp; Upload CI Report</DialogTitle>
+                        <DialogDescription>Record field findings and optionally attach the signed CI report to MinIO.</DialogDescription>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!completeTarget) return;
+                            completeForm.post(`/lending/investigations/${completeTarget.id}/complete`, {
+                                forceFormData: true,
+                                onSuccess: () => { setCompleteTarget(null); completeForm.reset(); },
+                            });
+                        }}
+                        className="space-y-3"
+                    >
+                        <div><Label>Field Findings</Label><Input value={completeForm.data.findings} onChange={(e) => completeForm.setData('findings', e.target.value)} placeholder="Summary of site/residence verification..." required /></div>
+                        <label className="flex items-center gap-2 text-xs">
+                            <input type="checkbox" checked={completeForm.data.bplo_barangay_verified} onChange={(e) => completeForm.setData('bplo_barangay_verified', e.target.checked)} />
+                            <span>BPLO &amp; Barangay verification confirmed</span>
+                        </label>
+                        <div><Label>Investigation Report Attachment</Label><Input type="file" onChange={(e) => completeForm.setData('report_file', e.target.files?.[0] ?? null)} /></div>
+                        <Button type="submit" className="w-full" disabled={completeForm.processing}>Complete Investigation</Button>
+                    </form>
                 </DialogContent>
             </Dialog>
         </PageContainer>

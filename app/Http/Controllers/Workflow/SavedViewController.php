@@ -29,7 +29,7 @@ class SavedViewController extends Controller
     {
         $validated = $request->validate([
             'module_key' => ['required', 'string', 'max:60'],
-            'default_view' => ['required', 'in:kanban,list,form,calendar,activity,timeline'],
+            'default_view' => ['required', 'in:kanban,list,form,calendar,activity,timeline,month,week,day,agenda'],
             'group_by' => ['nullable', 'string', 'max:60'],
         ]);
 
