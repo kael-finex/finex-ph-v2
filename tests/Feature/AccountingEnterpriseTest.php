@@ -204,6 +204,39 @@ class AccountingEnterpriseTest extends TestCase
         }
     }
 
+    public function test_payment_requires_approved_rule_and_rolls_back_without_mutating_balances(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-PAY-RULE', 'name' => 'Rule Customer']);
+        $income = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+        $invoice = app(AccountingOperationsService::class)->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-01', 'due_date' => '2026-05-31'], [['chart_of_account_id' => $income->id, 'description' => 'Rule test', 'quantity' => 1, 'unit_price' => '100.00']], $maker);
+        $invoice = app(AccountingOperationsService::class)->approveCustomerInvoice($invoice, User::factory()->create(['account_status' => 'active']));
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-PAY-RULE', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****5555', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        AccountingPostingRule::query()->where('event_code', 'customer_invoice_payment')->update(['config_status' => 'pending_accounting_policy']);
+
+        $this->expectException(LogicException::class);
+        try {
+            app(AccountingOperationsService::class)->recordPayment(['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Rule Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '100.00', 'allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoice->id, 'idempotency_key' => 'rule-block-1'], $maker);
+        } finally {
+            $this->assertSame('0.00', $bank->fresh()->book_balance);
+            $this->assertDatabaseMissing('accounting_payments', ['idempotency_key' => 'rule-block-1']);
+            $this->assertSame('100.00', $invoice->fresh()->balance_due);
+        }
+    }
+
+    public function test_approved_unapplied_receipt_posts_to_clearing_liability_and_unallocated_outflow_is_rejected(): void
+    {
+        $actor = User::factory()->create(['account_status' => 'active']);
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-UNAPPLIED', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****7777', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        AccountingPostingRule::query()->where('event_code', 'unapplied_receipt')->update(['config_status' => 'approved']);
+        $payment = app(AccountingOperationsService::class)->recordPayment(['direction' => 'inflow', 'payment_category' => 'unapplied_receipt', 'counterparty_name' => 'Unknown remitter', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '75.00', 'idempotency_key' => 'unapplied-1'], $actor);
+        $this->assertNotNull($payment->journal_entry_id);
+        $this->assertDatabaseHas('journal_entry_lines', ['journal_entry_id' => $payment->journal_entry_id, 'chart_of_account_id' => ChartOfAccount::query()->where('account_code', '2090')->value('id'), 'credit_amount' => '75.00']);
+
+        $this->expectException(LogicException::class);
+        app(AccountingOperationsService::class)->recordPayment(['direction' => 'outflow', 'payment_category' => 'other', 'counterparty_name' => 'Unknown payee', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '75.00', 'idempotency_key' => 'unapplied-outflow-1'], $actor);
+    }
+
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);
@@ -331,6 +364,11 @@ class AccountingEnterpriseTest extends TestCase
             'unit_price' => '400.00',
         ]], $maker);
         $ops->approveSupplierBill($bill, $approver);
+        AccountingPostingRule::query()->where('event_code', 'supplier_bill_payment')->update(['config_status' => 'approved']);
+        $supplierBank = BankAccount::query()->create(['account_code' => 'BNK-AP1', 'bank_name' => 'Test Bank', 'account_name' => 'Payments', 'account_number_masked' => '****8888', 'opening_balance' => '1000.00', 'book_balance' => '1000.00', 'available_balance' => '1000.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        $supplierPayment = $ops->recordPayment(['direction' => 'outflow', 'payment_category' => 'supplier_payment', 'counterparty_name' => 'Vendor Co', 'payment_date' => '2026-05-10', 'payment_method' => 'bank_transfer', 'bank_account_id' => $supplierBank->id, 'amount' => '400.00', 'allocatable_type' => 'supplier_bill', 'allocatable_id' => $bill->id, 'idempotency_key' => 'supplier-payment-1'], $approver);
+        $this->assertSame('0.00', $bill->fresh()->balance_due);
+        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($supplierPayment->journal_entry_id)->status);
 
         // Duplicate supplier invoice rejected
         try {
@@ -363,7 +401,7 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame('2500.00', $b2->fresh()->book_balance);
         $cf = $reporting->cashFlowStatement();
         $this->assertSame('0.00', $cf['total_inflow']);
-        $this->assertSame('0.00', $cf['total_outflow']);
+        $this->assertSame('400.00', $cf['total_outflow']);
 
         // Fixed asset depreciation is idempotent per period
         $cat = AssetCategory::query()->firstOrFail();
@@ -442,9 +480,15 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame('750.00', $invoice->fresh()->balance_due);
 
         $bank = BankAccount::query()->create(['account_code' => 'BNK-LC1', 'bank_name' => 'Test Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****9999', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00']);
+        $bank->update(['gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        foreach (['customer_invoice_payment', 'supplier_bill_payment'] as $eventCode) {
+            AccountingPostingRule::query()->where('event_code', $eventCode)->update(['config_status' => 'approved']);
+        }
         $paymentData = ['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Lifecycle Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '300.00', 'allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoice->id, 'idempotency_key' => 'lifecycle-payment-1'];
         $firstPayment = $ops->recordPayment($paymentData, $approver);
         $this->assertSame($firstPayment->id, $ops->recordPayment($paymentData, $approver)->id);
+        $this->assertNotNull($firstPayment->fresh()->journal_entry_id);
+        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($firstPayment->journal_entry_id)->status);
         $this->assertSame('450.00', $invoice->fresh()->balance_due);
         try {
             $ops->recordPayment([...$paymentData, 'amount' => '301.00'], $approver);

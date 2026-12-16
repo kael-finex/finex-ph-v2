@@ -15,6 +15,7 @@ use App\Models\Accounting\DebitNote;
 use App\Models\Accounting\DepreciationSchedule;
 use App\Models\Accounting\FixedAsset;
 use App\Models\Accounting\InternalTransfer;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\PaymentAllocation;
 use App\Models\Accounting\SupplierBill;
 use App\Models\Accounting\SupplierBillLine;
@@ -469,6 +470,17 @@ class AccountingOperationsService
 
         return DB::transaction(function () use ($data, $amount, $actor): AccountingPayment {
             $direction = $data['direction']; // inflow | outflow
+            $allocationType = $data['allocatable_type'] ?? null;
+            $eventCode = $allocationType === 'customer_invoice'
+                ? 'customer_invoice_payment'
+                : ($allocationType === 'supplier_bill' ? 'supplier_bill_payment' : (($data['payment_category'] ?? null) === 'unapplied_receipt' ? 'unapplied_receipt' : null));
+            if ($eventCode === null) {
+                throw new LogicException('A payment must be allocated to an approved invoice or supplier bill posting workflow.');
+            }
+            $rule = AccountingPostingRule::query()->where('event_code', $eventCode)->where('is_active', true)->first();
+            if (! $rule || $rule->config_status !== 'approved' || ! $rule->debit_account_id || ! $rule->credit_account_id) {
+                throw new LogicException("Approved posting rule [{$eventCode}] is required before recording this payment.");
+            }
             $payment = AccountingPayment::query()->create([
                 'payment_number' => $data['payment_number'] ?? ('PAY-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(5))),
                 'direction' => $direction,
@@ -490,6 +502,36 @@ class AccountingOperationsService
                 'released_at' => $direction === 'outflow' ? now() : null,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            $sourceAccount = null;
+            if (! empty($data['bank_account_id'])) {
+                $sourceAccount = BankAccount::query()->whereKey($data['bank_account_id'])->lockForUpdate()->firstOrFail()->gl_account_id;
+            } elseif (! empty($data['cash_account_id'])) {
+                $sourceAccount = CashAccount::query()->whereKey($data['cash_account_id'])->lockForUpdate()->firstOrFail()->gl_account_id;
+            }
+            if (! $sourceAccount) {
+                throw new LogicException('The selected bank or cash account has no GL mapping.');
+            }
+
+            $debitAccount = in_array($eventCode, ['customer_invoice_payment', 'unapplied_receipt'], true) ? $sourceAccount : $rule->debit_account_id;
+            $creditAccount = in_array($eventCode, ['customer_invoice_payment', 'unapplied_receipt'], true) ? $rule->credit_account_id : $sourceAccount;
+            $journal = $this->engine->createJournalEntry([
+                'accounting_journal_id' => $rule->accounting_journal_id,
+                'journal_type' => $eventCode === 'customer_invoice_payment' ? 'cash_receipts' : 'cash_disbursements',
+                'entry_date' => $data['payment_date'],
+                'reference_number' => $data['reference_no'] ?? $payment->payment_number,
+                'source_module' => 'accounting',
+                'source_type' => AccountingPayment::class,
+                'source_id' => $payment->id,
+                'description' => $rule->event_name.' — '.$payment->payment_number,
+                'config_status' => $rule->config_status,
+                'idempotency_key' => 'payment-je-'.$data['idempotency_key'],
+            ], [
+                ['chart_of_account_id' => $debitAccount, 'debit_amount' => $amount->toDecimal(), 'memo' => $payment->payment_number],
+                ['chart_of_account_id' => $creditAccount, 'credit_amount' => $amount->toDecimal(), 'memo' => $payment->payment_number],
+            ], $actor);
+            $journal = $this->engine->postDirectly($journal, $actor, enforceMakerChecker: false);
+            $payment->update(['journal_entry_id' => $journal->id]);
 
             if (! empty($data['bank_account_id'])) {
                 $bank = BankAccount::query()->whereKey($data['bank_account_id'])->lockForUpdate()->firstOrFail();

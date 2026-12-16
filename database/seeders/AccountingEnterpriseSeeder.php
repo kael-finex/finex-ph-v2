@@ -165,6 +165,7 @@ class AccountingEnterpriseSeeder extends Seeder
             ['2110', 'Output VAT / Percentage Tax Payable', 'liability', 'current_liability', 'credit', false, false, true],
             ['2120', 'Withholding Taxes Payable', 'liability', 'current_liability', 'credit', false, false, true],
             ['2130', 'Corporate Income Tax Payable', 'liability', 'current_liability', 'credit', false, false, true],
+            ['2090', 'Unapplied Customer Receipts', 'liability', 'current_liability', 'credit', true, true, false],
             // Equity
             ['3010', 'Share Capital', 'equity', 'equity', 'credit', false, false, true],
             ['3020', 'Retained Earnings', 'equity', 'equity', 'credit', false, false, true],
@@ -253,6 +254,9 @@ class AccountingEnterpriseSeeder extends Seeder
             ['loan_provision', 'Loan Loss Provision', 'AJ', '5120', '1190'],
             ['loan_write_off', 'Approved Loan Write-Off', 'AJ', '1190', '1110'],
             ['loan_recovery', 'Written-Off Loan Recovery', 'CRJ', '1020', '4090'],
+            ['customer_invoice_payment', 'Customer Invoice Payment', 'CRJ', '1020', '1130'],
+            ['supplier_bill_payment', 'Supplier Bill Payment', 'CDJ', '2010', '1020'],
+            ['unapplied_receipt', 'Unapplied Customer Receipt', 'CRJ', '1020', '2090'],
             ['fixed_asset_depreciation', 'Monthly Fixed Asset Depreciation', 'AJ', '5110', '1590'],
         ];
 

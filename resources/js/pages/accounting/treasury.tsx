@@ -40,7 +40,7 @@ export default function TreasuryPage({
     const bankForm = useForm({ bank_name: '', account_name: '', account_number: '', opening_balance: '0', gl_account_id: glCashAccounts[0]?.id ? String(glCashAccounts[0].id) : '' });
     const payForm = useForm({
         direction: 'inflow',
-        payment_category: 'customer_receipt',
+        payment_category: 'unapplied_receipt',
         counterparty_name: '',
         payment_date: new Date().toISOString().slice(0, 10),
         payment_method: 'bank_transfer',
