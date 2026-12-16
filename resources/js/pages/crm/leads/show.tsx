@@ -1,42 +1,61 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { AlertTriangle, ArrowRightCircle, ChevronDown, ChevronRight, Download, FileCheck2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRightCircle, CalendarClock, CheckCircle2, History, MessageSquare, PhoneCall, Save } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { LeadActivityPanel } from '@/components/crm/leads/LeadActivityPanel';
+import { LeadDocumentWorkspace } from '@/components/crm/leads/LeadDocumentWorkspace';
+import { LeadLifecycleStepper } from '@/components/crm/leads/LeadLifecycleStepper';
+import { LeadOverview } from '@/components/crm/leads/LeadOverview';
+import { LeadRecordHeader } from '@/components/crm/leads/LeadRecordHeader';
+import { LeadWorkspaceNavigation } from '@/components/crm/leads/LeadWorkspaceNavigation';
 import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatDateTimeManila } from '@/lib/format';
+import { formatDateTimeManila, formatPhp, formatStatusLabel } from '@/lib/format';
 
 export default function CrmLeadShow({
     lead,
     stages,
     industries,
     users,
-    potentialDuplicates,
-    matchingClients,
-    history,
+    potentialDuplicates = [],
+    matchingClients = [],
+    history = [],
     checklistItems = [],
     checklistSummary,
     endorsementMissingCount = 0,
     canVerifyChecklist = false,
-}: any) {
-    const [confirmIndustryModal, setConfirmIndustryModal] = useState(false);
-    const [lostModalOpen, setLostModalOpen] = useState(false);
-    const [lostReason, setLostReason] = useState('');
-    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-        endorsement: true,
-        completion: false,
-        industry_proposed: true,
-        superseded: false,
-    });
-    const [remarksDraft, setRemarksDraft] = useState<Record<number, string>>({});
-    const [previewOpen, setPreviewOpen] = useState(false);
+}: {
+    lead: any;
+    stages: Array<any>;
+    industries: Array<any>;
+    users: Array<any>;
+    potentialDuplicates?: Array<any>;
+    matchingClients?: Array<any>;
+    history?: Array<any>;
+    checklistItems?: Array<any>;
+    checklistSummary?: any;
+    endorsementMissingCount?: number;
+    canVerifyChecklist?: boolean;
+}) {
+    const [activeTab, setActiveTab] = useState<string>('Overview');
+    const [activityOpen, setActivityOpen] = useState<boolean>(true);
+    const [confirmIndustryModal, setConfirmIndustryModal] = useState<boolean>(false);
+    const [lostModalOpen, setLostModalOpen] = useState<boolean>(false);
+    const [lostReason, setLostReason] = useState<string>('');
+    const [previewOpen, setPreviewOpen] = useState<boolean>(false);
     const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+
+    const [commChannel, setCommChannel] = useState<'phone' | 'sms' | 'email' | 'field_visit' | 'letter'>('phone');
+    const [commDirection, setCommDirection] = useState<'outbound' | 'inbound'>('outbound');
+    const [commSummary, setCommSummary] = useState<string>('');
+    const [commError, setCommError] = useState<string | null>(null);
+    const [commSubmitting, setCommSubmitting] = useState<boolean>(false);
 
     const form = useForm({
         first_name: lead.first_name ?? '',
@@ -47,7 +66,7 @@ export default function CrmLeadShow({
         phone: lead.phone ?? '',
         business_address: lead.business_address ?? '',
         industry_id: lead.industry_id ? String(lead.industry_id) : '',
-        business_entity_type: lead.business_entity_type ?? 'sole_proprietorship',
+        business_entity_type: lead.business_entity_type ?? '',
         estimated_amount: lead.estimated_amount ?? '',
         loan_purpose: lead.loan_purpose ?? '',
         priority: lead.priority ?? 'normal',
@@ -57,472 +76,656 @@ export default function CrmLeadShow({
         borrowing_data_notes: lead.borrowing_data_notes ?? '',
     });
 
-    const industryChanged = String(lead.industry_id ?? '') !== String(form.data.industry_id ?? '');
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const tab = params.get('tab');
+        if (tab) setActiveTab(tab);
+    }, []);
 
-    const submitLeadUpdate = () => {
+    const selectTab = (tab: string) => {
+        setActiveTab(tab);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', tab);
+            window.history.replaceState({}, '', url.toString());
+        }
+    };
+
+    const activeItems = useMemo(() => checklistItems.filter((item) => !item.superseded_at), [checklistItems]);
+    const industryChanged = String(form.data.industry_id || '') !== String(lead.industry_id || '');
+
+    const submitLeadUpdate = (skipConfirm = false) => {
+        if (!skipConfirm && industryChanged && activeItems.length > 0) {
+            setConfirmIndustryModal(true);
+            return;
+        }
         form.put(`/crm/leads/${lead.id}`, {
+            preserveScroll: true,
             onSuccess: () => setConfirmIndustryModal(false),
         });
     };
 
-    const activeItems = (checklistItems as any[]).filter((i) => !i.is_superseded);
-    const supersededItems = (checklistItems as any[]).filter((i) => i.is_superseded);
+    const galleryItems = useMemo<GalleryDocumentItem[]>(() => {
+        return checklistItems
+            .filter((item) => Boolean(item.document))
+            .map((item) => {
+                const doc = item.document;
+                return {
+                    documentId: doc.id,
+                    checklistItemId: item.id,
+                    referenceNo: doc.reference_no ?? `DOC-${doc.id}`,
+                    title: item.title,
+                    requirementCode: item.requirement_code,
+                    requirementName: item.title,
+                    packGroup: item.pack_group,
+                    status: item.status,
+                    currentVersionNo: doc.current_version_no ?? 1,
+                    remarks: item.remarks,
+                    versions: doc.versions ?? [],
+                    reviews: doc.reviews ?? [],
+                };
+            });
+    }, [checklistItems]);
 
-    const statusOptions = canVerifyChecklist
-        ? [
-              { value: 'pending', label: 'Empty (Pending)' },
-              { value: 'received', label: 'Not Verified (Collected)' },
-              { value: 'verified', label: 'Verified' },
-              { value: 'not_applicable', label: 'Not Applicable' },
-              { value: 'rejected', label: 'Rejected' },
-              { value: 'resubmission_required', label: 'Resubmission Required' },
-          ]
-        : [
-              { value: 'pending', label: 'Empty (Pending)' },
-              { value: 'received', label: 'Not Verified (Collected)' },
-          ];
+    const communicationHistory = useMemo(
+        () => history.filter((entry) => String(entry.action).includes('communication') || String(entry.action).includes('note')),
+        [history],
+    );
+
+    const counters = useMemo(
+        () => ({
+            'Requirements & Documents': activeItems.length,
+            Communications: communicationHistory.length,
+            'Activity History': history.length,
+        }),
+        [activeItems.length, communicationHistory.length, history.length],
+    );
+
+    const handleLogCommunication = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!commSummary.trim()) return;
+        setCommSubmitting(true);
+        setCommError(null);
+        router.post(
+            '/operations/communications',
+            {
+                loan_application_id: lead.converted_opportunity_id ?? null,
+                client_id: lead.converted_client_id ?? null,
+                channel: commChannel,
+                direction: commDirection,
+                summary: `[Lead ${lead.lead_code}] ${commSummary.trim()}`,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setCommSummary(''),
+                onError: (errors) => {
+                    const first = Object.values(errors)[0];
+                    setCommError(typeof first === 'string' ? first : 'Failed to log communication.');
+                },
+                onFinish: () => setCommSubmitting(false),
+            },
+        );
+    };
+
+    const renderEditableFormActions = () => (
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+            <Button
+                type="button"
+                data-testid="save-lead-changes-btn"
+                disabled={form.processing}
+                onClick={() => submitLeadUpdate(false)}
+                className="gap-1.5"
+            >
+                <Save className="h-3.5 w-3.5" />
+                {form.processing ? 'Saving...' : 'Save Changes'}
+            </Button>
+        </div>
+    );
 
     return (
-        <PageContainer width="wide" className="space-y-5 p-6">
-            <Head title={`${lead.lead_code} — Lead`} />
+        <PageContainer width="full" className="space-y-4 p-4 sm:p-6">
+            <Head title={`${lead.company_or_name} (${lead.lead_code}) | FINEX.PH`} />
 
-            <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border bg-card p-5">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-semibold text-primary">{lead.lead_code}</span>
-                        <Badge>{lead.stage}</Badge>
-                        <Badge variant="outline">{lead.priority}</Badge>
-                    </div>
-                    <h1 className="text-xl font-bold">{lead.company_or_name}</h1>
-                    <p className="text-xs text-muted-foreground">
-                        Assigned CRO: {lead.assigned_cro?.name ?? 'Unassigned'} • Source: {lead.lead_source}
-                    </p>
-                </div>
+            <LeadRecordHeader
+                lead={lead}
+                stages={stages}
+                checklistSummary={checklistSummary}
+                endorsementMissingCount={endorsementMissingCount}
+                activityOpen={activityOpen}
+                onToggleActivity={() => setActivityOpen((prev) => !prev)}
+                onOpenLostModal={() => setLostModalOpen(true)}
+            />
 
-                <div className="flex flex-wrap items-center gap-2">
-                    {lead.stage !== 'converted' && (
-                        <select
-                            aria-label="Lead stage"
-                            value={lead.stage}
-                            onChange={(e) => {
-                                const next = e.target.value;
-                                if (next === 'lost') {
-                                    setLostModalOpen(true);
-                                    return;
-                                }
-                                router.post(`/crm/leads/${lead.id}/stage`, { stage: next, version_lock: lead.version_lock });
-                            }}
-                            className="h-8 rounded-md border border-input bg-background px-2.5 text-xs"
-                        >
-                            {stages
-                                .filter((s: any) => s.stage_key !== 'converted')
-                                .map((s: any) => (
-                                    <option key={s.stage_key} value={s.stage_key}>{s.label}</option>
-                                ))}
-                        </select>
+            <LeadLifecycleStepper stages={stages} currentStage={lead.stage} onSelectSection={selectTab} />
+
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+                <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start">
+                    <LeadWorkspaceNavigation activeTab={activeTab} onSelectTab={selectTab} counters={counters} />
+
+                    <main className="min-w-0 flex-1 space-y-4">
+                    {activeTab === 'Overview' && (
+                        <LeadOverview
+                            lead={lead}
+                            stages={stages}
+                            checklistSummary={checklistSummary}
+                            endorsementMissingCount={endorsementMissingCount}
+                            potentialDuplicates={potentialDuplicates}
+                            matchingClients={matchingClients}
+                            onSelectSection={selectTab}
+                            onOpenLostModal={() => setLostModalOpen(true)}
+                        />
                     )}
 
-                    {lead.stage !== 'converted' && lead.stage !== 'lost' && (
-                        <Button size="sm" variant="outline" className="text-destructive" onClick={() => setLostModalOpen(true)}>
-                            Mark as Lost
-                        </Button>
+                    {activeTab === 'Contact Information' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Contact Information</CardTitle>
+                                <CardDescription>Primary borrower contact details and assigned Client Relations Officer.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-first-name">First Name</Label>
+                                        <Input
+                                            id="lead-first-name"
+                                            value={form.data.first_name}
+                                            onChange={(e) => form.setData('first_name', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-last-name">Last Name</Label>
+                                        <Input
+                                            id="lead-last-name"
+                                            value={form.data.last_name}
+                                            onChange={(e) => form.setData('last_name', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-contact-person">Primary Contact Person</Label>
+                                        <Input
+                                            id="lead-contact-person"
+                                            value={form.data.contact_person}
+                                            onChange={(e) => form.setData('contact_person', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-phone">Contact Number</Label>
+                                        <Input
+                                            id="lead-phone"
+                                            value={form.data.phone}
+                                            onChange={(e) => form.setData('phone', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-email">Email Address</Label>
+                                        <Input
+                                            id="lead-email"
+                                            type="email"
+                                            value={form.data.email}
+                                            onChange={(e) => form.setData('email', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-cro">Assigned CRO</Label>
+                                        <select
+                                            id="lead-cro"
+                                            value={form.data.assigned_cro_id}
+                                            onChange={(e) => form.setData('assigned_cro_id', e.target.value)}
+                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        >
+                                            <option value="">Unassigned</option>
+                                            {users.map((u) => (
+                                                <option key={u.id} value={String(u.id)}>
+                                                    {u.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                                {renderEditableFormActions()}
+                            </CardContent>
+                        </Card>
                     )}
 
-                    {lead.converted_opportunity ? (
-                        <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
-                            <Button size="sm" variant="secondary">View Opportunity ({lead.converted_opportunity.application_no})</Button>
-                        </Link>
-                    ) : (
-                        <Button
-                            size="sm"
-                            className="gap-1.5"
-                            disabled={lead.stage !== 'complete' || endorsementMissingCount > 0}
-                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
-                            data-testid="convert-to-opportunity-btn"
-                        >
-                            <ArrowRightCircle className="h-4 w-4" /> Convert to Opportunity
-                        </Button>
+                    {activeTab === 'Business Information' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Business Information</CardTitle>
+                                <CardDescription>Registered business profile and industry classification for dynamic checklist rules.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="lead-company">Registered Business / Borrower Name</Label>
+                                        <Input
+                                            id="lead-company"
+                                            value={form.data.company_or_name}
+                                            onChange={(e) => form.setData('company_or_name', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label>Industry Template</Label>
+                                        <SearchableIndustryCombobox
+                                            industries={industries}
+                                            value={form.data.industry_id}
+                                            onChange={(val) => form.setData('industry_id', val)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-entity-type">Business Entity Type</Label>
+                                        <select
+                                            id="lead-entity-type"
+                                            value={form.data.business_entity_type}
+                                            onChange={(e) => form.setData('business_entity_type', e.target.value)}
+                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        >
+                                            <option value="">Select entity type</option>
+                                            <option value="sole_proprietorship">Sole Proprietorship</option>
+                                            <option value="partnership">Partnership</option>
+                                            <option value="corporation">Corporation</option>
+                                            <option value="opc">One Person Corporation (OPC)</option>
+                                            <option value="cooperative">Cooperative</option>
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="lead-address">Business Address</Label>
+                                        <Input
+                                            id="lead-address"
+                                            value={form.data.business_address}
+                                            onChange={(e) => form.setData('business_address', e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                                {renderEditableFormActions()}
+                            </CardContent>
+                        </Card>
                     )}
-                </div>
-            </div>
 
-            {lead.stage === 'converted' && lead.converted_opportunity && (
-                <Card className="border-emerald-500/40 bg-emerald-500/5" data-testid="lead-converted-banner">
-                    <CardContent className="flex flex-wrap items-center justify-between gap-4 py-4 text-xs">
-                        <div className="space-y-1">
-                            <p className="font-semibold text-emerald-700 dark:text-emerald-400">
-                                Converted / Won — Linked Opportunity: {lead.converted_opportunity.application_no}
-                            </p>
-                            <p className="text-muted-foreground">
-                                Converted at: {formatDateTimeManila(lead.converted_at)} • Converted by: {lead.converted_by_user?.name ?? '—'} • Assigned CRO: {lead.assigned_cro?.name ?? '—'}
-                            </p>
-                        </div>
-                        <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
-                            <Button size="sm">View Opportunity</Button>
-                        </Link>
-                    </CardContent>
-                </Card>
-            )}
+                    {activeTab === 'Borrowing Requirements' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Borrowing Requirements</CardTitle>
+                                <CardDescription>Requested loan amount, purpose, priority, and initial financial notes.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-amount">Requested Loan Amount (PHP)</Label>
+                                        <Input
+                                            id="lead-amount"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={form.data.estimated_amount}
+                                            onChange={(e) => form.setData('estimated_amount', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-priority">Priority</Label>
+                                        <select
+                                            id="lead-priority"
+                                            value={form.data.priority}
+                                            onChange={(e) => form.setData('priority', e.target.value)}
+                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        >
+                                            <option value="low">Low</option>
+                                            <option value="normal">Normal</option>
+                                            <option value="high">High</option>
+                                            <option value="urgent">Urgent</option>
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="lead-purpose">Loan Purpose</Label>
+                                        <Input
+                                            id="lead-purpose"
+                                            value={form.data.loan_purpose}
+                                            onChange={(e) => form.setData('loan_purpose', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="lead-borrowing-notes">Borrowing Data Notes</Label>
+                                        <textarea
+                                            id="lead-borrowing-notes"
+                                            rows={4}
+                                            value={form.data.borrowing_data_notes}
+                                            onChange={(e) => form.setData('borrowing_data_notes', e.target.value)}
+                                            className="w-full rounded-md border border-input bg-background p-3 text-sm"
+                                        />
+                                    </div>
+                                </div>
+                                {renderEditableFormActions()}
+                            </CardContent>
+                        </Card>
+                    )}
 
-            {(potentialDuplicates.length > 0 || matchingClients.length > 0) && (
-                <Card className="border-amber-500/40 bg-amber-500/5">
-                    <CardHeader className="pb-2">
-                        <CardTitle className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
-                            <AlertTriangle className="h-4 w-4" /> Potential Duplicate Records Detected
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-1 text-xs">
-                        {potentialDuplicates.map((d: any) => (
-                            <p key={`dup-${d.id}`}>Lead <Link href={`/crm/leads/${d.id}`} className="font-mono underline">{d.lead_code}</Link>: {d.company_or_name} ({d.stage})</p>
-                        ))}
-                        {matchingClients.map((c: any) => (
-                            <p key={`cli-${c.id}`}>Existing Client <Link href={`/lending/clients/${c.id}`} className="font-mono underline">{c.client_code}</Link>: {c.display_name}</p>
-                        ))}
-                    </CardContent>
-                </Card>
-            )}
-
-            <div className="grid gap-6 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
-                    <CardHeader><CardTitle className="text-sm">Lead Details &amp; Assignment</CardTitle></CardHeader>
-                    <CardContent>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                if (industryChanged && activeItems.length > 0) {
-                                    setConfirmIndustryModal(true);
-                                    return;
-                                }
-                                submitLeadUpdate();
-                            }}
-                            className="grid gap-3 sm:grid-cols-2"
-                        >
-                            <div><Label>First Name</Label><Input value={form.data.first_name} onChange={(e) => form.setData('first_name', e.target.value)} /></div>
-                            <div><Label>Last Name</Label><Input value={form.data.last_name} onChange={(e) => form.setData('last_name', e.target.value)} /></div>
-                            <div className="sm:col-span-2"><Label>Registered Business Name</Label><Input value={form.data.company_or_name} onChange={(e) => form.setData('company_or_name', e.target.value)} required /></div>
-                            <div><Label>Contact Person</Label><Input value={form.data.contact_person} onChange={(e) => form.setData('contact_person', e.target.value)} /></div>
-                            <div><Label>Phone</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
-                            <div><Label>Email</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
-                            <div><Label>Estimated Amount</Label><Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} /></div>
-                            <div>
-                                <Label>Industry</Label>
-                                <SearchableIndustryCombobox
-                                    industries={industries}
-                                    value={form.data.industry_id}
-                                    onChange={(val) => form.setData('industry_id', val)}
-                                />
-                            </div>
-                            <div>
-                                <Label>Entity Type</Label>
-                                <select value={form.data.business_entity_type} onChange={(e) => form.setData('business_entity_type', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                                    <option value="sole_proprietorship">Sole Proprietorship</option>
-                                    <option value="partnership">Partnership</option>
-                                    <option value="corporation">Corporation</option>
-                                    <option value="opc">One Person Corporation (OPC)</option>
-                                    <option value="cooperative">Cooperative / Non-Profit</option>
-                                </select>
-                            </div>
-                            <div className="sm:col-span-2"><Label>Business Address</Label><Input value={form.data.business_address} onChange={(e) => form.setData('business_address', e.target.value)} /></div>
-                            <div><Label>Loan Purpose</Label><Input value={form.data.loan_purpose} onChange={(e) => form.setData('loan_purpose', e.target.value)} /></div>
-                            <div>
-                                <Label>Assigned CRO</Label>
-                                <select value={form.data.assigned_cro_id} onChange={(e) => form.setData('assigned_cro_id', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                                    {users.map((u: any) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                                </select>
-                            </div>
-                            <div className="sm:col-span-2"><Label>Initial Call Notes</Label><Input value={form.data.first_call_notes} onChange={(e) => form.setData('first_call_notes', e.target.value)} /></div>
-                            <div><Label>Next Follow-Up</Label><Input type="datetime-local" value={form.data.next_follow_up_at} onChange={(e) => form.setData('next_follow_up_at', e.target.value)} /></div>
-                            <div><Label>Borrowing Data Notes</Label><Input value={form.data.borrowing_data_notes} onChange={(e) => form.setData('borrowing_data_notes', e.target.value)} /></div>
-                            <div className="sm:col-span-2">
-                                <Button type="submit" disabled={form.processing} data-testid="save-lead-changes-btn">
-                                    Save Lead Changes
-                                </Button>
-                            </div>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader><CardTitle className="text-sm">Audit &amp; Stage History ({history.length})</CardTitle></CardHeader>
-                    <CardContent className="space-y-2 text-xs">
-                        {history.map((h: any) => (
-                            <div key={h.id} className="rounded border p-2">
-                                <p className="font-medium">{h.action}</p>
-                                <p className="text-muted-foreground">{h.actor?.name ?? 'System'} • {formatDateTimeManila(h.created_at)}</p>
-                            </div>
-                        ))}
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Card id="requirements" data-testid="lead-requirements-workspace">
-                <CardHeader className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <CardTitle className="flex items-center gap-2 text-base">
-                            <FileCheck2 className="h-4 w-4 text-primary" />
-                            Requirements &amp; Documents
-                        </CardTitle>
-                        {checklistSummary?.overall && (
-                            <div className="flex flex-wrap items-center gap-2">
-                                {activeItems.some((i) => i.document && i.document.versions?.length > 0) && (
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-7 text-xs"
-                                        data-testid="open-lead-gallery-btn"
-                                        onClick={() => {
-                                            const first = activeItems.find((i) => i.document && i.document.versions?.length > 0);
-                                            setPreviewDocId(first?.document?.id ?? null);
-                                            setPreviewOpen(true);
-                                        }}
-                                    >
-                                        Open Gallery ({activeItems.filter((i) => i.document && i.document.versions?.length > 0).length})
-                                    </Button>
-                                )}
-                                <Badge variant="outline" className="font-mono text-xs">
-                                    Collection: {checklistSummary.overall.collected}/{checklistSummary.overall.total} ({checklistSummary.overall.percent}%)
-                                </Badge>
-                                <Badge variant="secondary" className="font-mono text-xs">
-                                    Verified: {checklistSummary.overall.verified ?? 0}/{checklistSummary.overall.total} ({checklistSummary.overall.verified_percent ?? 0}%)
-                                </Badge>
-                                <Badge variant="outline" className="font-mono text-xs">
-                                    Missing: {checklistSummary.overall.missing ?? Math.max(0, checklistSummary.overall.total - checklistSummary.overall.collected)}
-                                </Badge>
-                            </div>
-                        )}
-                    </div>
-
-                    {checklistSummary && (
-                        <div className="grid gap-3 sm:grid-cols-3">
-                            {[
-                                { key: 'endorsement', label: 'Endorsement Pack' },
-                                { key: 'completion', label: 'Completion Pack' },
-                                { key: 'industry_proposed', label: 'Industry-Specific (Draft)' },
-                            ].map((g) => {
-                                const stats = checklistSummary[g.key] ?? { collected: 0, total: 0, percent: 0, verified: 0 };
-                                return (
-                                    <div key={g.key} className="rounded-lg border border-border bg-muted/20 p-3 text-xs">
-                                        <div className="mb-1 flex items-center justify-between">
-                                            <span className="font-medium">{g.label}</span>
-                                            <span className="font-mono">{stats.collected}/{stats.total} ({stats.percent}%)</span>
-                                        </div>
-                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                            <div className="h-full bg-primary transition-all" style={{ width: `${stats.percent}%` }} />
+                    {activeTab === 'Qualification & Interview' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <PhoneCall className="h-4 w-4 text-primary" />
+                                    Qualification & Initial Interview
+                                </CardTitle>
+                                <CardDescription>Record first call findings, eligibility observations, and next scheduled follow-up.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="lead-next-followup">Next Follow-Up Date & Time</Label>
+                                        <Input
+                                            id="lead-next-followup"
+                                            type="datetime-local"
+                                            value={form.data.next_follow_up_at}
+                                            onChange={(e) => form.setData('next_follow_up_at', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label>Current Pipeline Stage</Label>
+                                        <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3 text-sm font-medium">
+                                            {formatStatusLabel(lead.stage)}
                                         </div>
                                     </div>
-                                );
-                            })}
-                        </div>
+                                    <div className="space-y-1.5 sm:col-span-2">
+                                        <Label htmlFor="lead-first-call">First Call / Interview Notes</Label>
+                                        <textarea
+                                            id="lead-first-call"
+                                            rows={5}
+                                            value={form.data.first_call_notes}
+                                            onChange={(e) => form.setData('first_call_notes', e.target.value)}
+                                            className="w-full rounded-md border border-input bg-background p-3 text-sm"
+                                        />
+                                    </div>
+                                </div>
+                                {renderEditableFormActions()}
+                            </CardContent>
+                        </Card>
                     )}
-                </CardHeader>
 
-                <CardContent className="space-y-3">
-                    {activeItems.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                            Assign an industry above and save to generate the dynamic document checklist.
-                        </p>
-                    ) : (
-                        [
-                            { key: 'endorsement', label: '1. Endorsement Pack' },
-                            { key: 'completion', label: '2. Completion Pack' },
-                            { key: 'industry_proposed', label: '3. Industry-Specific Requirements (Draft for internal approval)' },
-                        ].map((group) => {
-                            const items = activeItems.filter((i) => i.pack_group === group.key);
-                            const isOpen = !!openGroups[group.key];
-                            return (
-                                <div key={group.key} className="rounded-lg border border-border">
-                                    <button
-                                        type="button"
-                                        onClick={() => setOpenGroups((p) => ({ ...p, [group.key]: !p[group.key] }))}
-                                        className="flex w-full items-center justify-between bg-muted/20 px-4 py-2.5 text-left text-xs font-semibold hover:bg-muted/40"
-                                    >
-                                        <span className="flex items-center gap-2">
-                                            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                                            {group.label}
-                                        </span>
-                                        <Badge variant="outline" className="font-mono">{items.length} items</Badge>
-                                    </button>
-                                    {isOpen && (
-                                        <div className="divide-y divide-border">
-                                            {items.map((item) => (
-                                                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
-                                                    <div className="min-w-0 flex-1 space-y-1">
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <span className="font-mono text-[11px] text-muted-foreground">{item.item_code}</span>
-                                                            <span className="font-medium">{item.title}</span>
-                                                            {item.is_provisional && (
-                                                                <Badge variant="secondary" className="text-[10px]">Provisional Draft</Badge>
-                                                            )}
-                                                            <Badge variant={item.status === 'verified' ? 'default' : item.status === 'rejected' || item.status === 'resubmission_required' ? 'destructive' : 'outline'} className="text-[10px]">
-                                                                {item.status === 'pending'
-                                                                    ? 'Empty'
-                                                                    : item.status === 'received'
-                                                                      ? 'Not Verified'
-                                                                      : item.status === 'verified'
-                                                                        ? 'Verified'
-                                                                        : item.status.replace(/_/g, ' ')}
-                                                            </Badge>
-                                                        </div>
-                                                        {item.document && (
-                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-                                                                <span className="truncate font-medium text-foreground/80">
-                                                                    {item.document.versions?.[0]?.original_filename ?? item.document.reference_no}
-                                                                </span>
-                                                                <Badge variant="outline" className="text-[10px]">
-                                                                    v{item.document.current_version_no ?? 1}
-                                                                </Badge>
-                                                                <button
-                                                                    type="button"
-                                                                    data-testid={`preview-checklist-item-${item.id}`}
-                                                                    onClick={() => {
-                                                                        setPreviewDocId(item.document.id);
-                                                                        setPreviewOpen(true);
-                                                                    }}
-                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                >
-                                                                    Preview
-                                                                </button>
-                                                                <a
-                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
-                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                >
-                                                                    <Download className="h-3 w-3" /> Download
-                                                                </a>
-                                                            </div>
-                                                        )}
-                                                    </div>
+                    {activeTab === 'Requirements & Documents' && (
+                        <LeadDocumentWorkspace
+                            lead={lead}
+                            checklistItems={checklistItems}
+                            checklistSummary={checklistSummary}
+                            canVerifyChecklist={canVerifyChecklist}
+                            onPreviewItem={(item) => {
+                                setPreviewDocId(item.document?.id ?? null);
+                                setPreviewOpen(true);
+                            }}
+                            onOpenGallery={() => {
+                                setPreviewDocId(galleryItems[0]?.documentId ?? null);
+                                setPreviewOpen(true);
+                            }}
+                        />
+                    )}
 
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <Input
-                                                            value={remarksDraft[item.id] ?? item.remarks ?? ''}
-                                                            onChange={(e) => setRemarksDraft((p) => ({ ...p, [item.id]: e.target.value }))}
-                                                            placeholder="Remarks..."
-                                                            className="h-7 w-36 text-xs"
-                                                        />
-                                                        <select
-                                                            aria-label={`Status for ${item.item_code}`}
-                                                            value={item.status}
-                                                            onChange={(e) => {
-                                                                router.post(`/crm/leads/${lead.id}/checklist-items/${item.id}/status`, {
-                                                                    status: e.target.value,
-                                                                    remarks: remarksDraft[item.id] ?? item.remarks ?? '',
-                                                                }, { preserveScroll: true });
-                                                            }}
-                                                            className="h-7 rounded-md border border-input bg-background px-2 text-xs"
-                                                        >
-                                                            {statusOptions.map((opt) => (
-                                                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                                                            ))}
-                                                        </select>
-                                                        <label className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-input bg-background px-2.5 text-xs hover:bg-muted">
-                                                            <Upload className="h-3 w-3" />
-                                                            <span>Upload</span>
-                                                            <input
-                                                                type="file"
-                                                                className="hidden"
-                                                                onChange={(e) => {
-                                                                    const file = e.target.files?.[0];
-                                                                    if (!file) return;
-                                                                    router.post(
-                                                                        `/crm/leads/${lead.id}/checklist-items/${item.id}/upload`,
-                                                                        { file, remarks: remarksDraft[item.id] ?? item.remarks ?? '' },
-                                                                        { forceFormData: true, preserveScroll: true },
-                                                                    );
-                                                                }}
-                                                            />
-                                                        </label>
-                                                    </div>
-                                                </div>
-                                            ))}
+                    {activeTab === 'Conversion Readiness' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Conversion Readiness</CardTitle>
+                                <CardDescription>Pre-conversion gate summary before creating a formal Lending Opportunity.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                    <div className="rounded-xl border border-border p-3">
+                                        <p className="text-xs text-muted-foreground">Industry Assigned</p>
+                                        <p className="mt-1 text-sm font-semibold">{lead.industry?.name ?? 'Pending'}</p>
+                                    </div>
+                                    <div className="rounded-xl border border-border p-3">
+                                        <p className="text-xs text-muted-foreground">Missing Endorsement Docs</p>
+                                        <p className="mt-1 text-sm font-semibold">{endorsementMissingCount}</p>
+                                    </div>
+                                    <div className="rounded-xl border border-border p-3">
+                                        <p className="text-xs text-muted-foreground">Requested Amount</p>
+                                        <p className="mt-1 text-sm font-semibold">{formatPhp(lead.estimated_amount ?? 0)}</p>
+                                    </div>
+                                </div>
+
+                                {lead.converted_opportunity_id ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
+                                        <div className="flex items-center gap-2.5 text-sm font-medium">
+                                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                            Already converted to Opportunity {lead.converted_opportunity?.application_number ?? ''}
                                         </div>
+                                        <Button asChild size="sm">
+                                            <Link href={`/opportunities/${lead.converted_opportunity_id}`}>
+                                                Open Opportunity
+                                                <ArrowRightCircle className="ml-1.5 h-3.5 w-3.5" />
+                                            </Link>
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-4">
+                                        <p className="text-xs text-muted-foreground">
+                                            Converting this Lead creates a linked Opportunity and carries over all uploaded checklist items.
+                                        </p>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                        >
+                                            Convert to Opportunity
+                                        </Button>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {activeTab === 'Follow-Ups' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <CalendarClock className="h-4 w-4 text-primary" />
+                                    Scheduled Follow-Ups
+                                </CardTitle>
+                                <CardDescription>Manage the next borrower follow-up schedule for this Lead.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="followup-dt">Next Follow-Up Date & Time</Label>
+                                        <Input
+                                            id="followup-dt"
+                                            type="datetime-local"
+                                            value={form.data.next_follow_up_at}
+                                            onChange={(e) => form.setData('next_follow_up_at', e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label>Current Follow-Up</Label>
+                                        <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3 text-sm">
+                                            {lead.next_follow_up_at ? formatDateTimeManila(lead.next_follow_up_at) : 'Not Scheduled'}
+                                        </div>
+                                    </div>
+                                </div>
+                                {renderEditableFormActions()}
+                            </CardContent>
+                        </Card>
+                    )}
+
+                    {activeTab === 'Communications' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <MessageSquare className="h-4 w-4 text-primary" />
+                                    Communications Log
+                                </CardTitle>
+                                <CardDescription>Record outbound and inbound borrower calls, SMS, emails, or field visits.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <form onSubmit={handleLogCommunication} className="space-y-3 rounded-xl border border-border bg-muted/30 p-3">
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        <div className="space-y-1">
+                                            <Label htmlFor="comm-channel">Channel</Label>
+                                            <select
+                                                id="comm-channel"
+                                                value={commChannel}
+                                                onChange={(e) => setCommChannel(e.target.value as any)}
+                                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                            >
+                                                <option value="phone">Phone</option>
+                                                <option value="sms">SMS</option>
+                                                <option value="email">Email</option>
+                                                <option value="field_visit">Field Visit</option>
+                                                <option value="letter">Letter</option>
+                                            </select>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label htmlFor="comm-direction">Direction</Label>
+                                            <select
+                                                id="comm-direction"
+                                                value={commDirection}
+                                                onChange={(e) => setCommDirection(e.target.value as any)}
+                                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                            >
+                                                <option value="outbound">Outbound</option>
+                                                <option value="inbound">Inbound</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label htmlFor="comm-summary">Summary</Label>
+                                        <textarea
+                                            id="comm-summary"
+                                            rows={3}
+                                            value={commSummary}
+                                            onChange={(e) => setCommSummary(e.target.value)}
+                                            placeholder="Summarize borrower call or message..."
+                                            className="w-full rounded-md border border-input bg-background p-2.5 text-sm"
+                                        />
+                                    </div>
+                                    {commError && <p className="text-xs text-destructive">{commError}</p>}
+                                    <div className="flex justify-end">
+                                        <Button type="submit" size="sm" disabled={commSubmitting || !commSummary.trim()}>
+                                            {commSubmitting ? 'Logging...' : 'Log Communication'}
+                                        </Button>
+                                    </div>
+                                </form>
+
+                                <div className="space-y-2">
+                                    {communicationHistory.length === 0 ? (
+                                        <p className="text-xs text-muted-foreground">No communication entries logged yet.</p>
+                                    ) : (
+                                        communicationHistory.map((entry, idx) => (
+                                            <div key={entry.id ?? idx} className="rounded-lg border border-border p-3 text-xs">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <span className="font-medium text-foreground">{formatStatusLabel(entry.action)}</span>
+                                                    <span className="text-muted-foreground">
+                                                        {entry.created_at ? formatDateTimeManila(entry.created_at) : ''}
+                                                    </span>
+                                                </div>
+                                                <p className="mt-1 text-muted-foreground">{entry.actor?.name ?? 'System'}</p>
+                                            </div>
+                                        ))
                                     )}
                                 </div>
-                            );
-                        })
+                            </CardContent>
+                        </Card>
                     )}
 
-                    {supersededItems.length > 0 && (
-                        <div className="rounded-lg border border-amber-500/40 bg-amber-500/5">
-                            <button
-                                type="button"
-                                onClick={() => setOpenGroups((p) => ({ ...p, superseded: !p.superseded }))}
-                                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-semibold text-amber-800 dark:text-amber-300"
-                            >
-                                <span>Superseded Requirements ({supersededItems.length}) — Preserved for Audit</span>
-                                {openGroups.superseded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                            </button>
-                            {openGroups.superseded && (
-                                <div className="divide-y divide-border border-t border-amber-500/20 px-4 py-1 text-xs">
-                                    {supersededItems.map((item) => (
-                                        <div key={item.id} className="flex items-center justify-between py-2 opacity-80">
-                                            <div>
-                                                <span className="mr-1.5 font-mono text-[11px]">{item.item_code}</span>
-                                                <span>{item.title}</span>
+                    {activeTab === 'Activity History' && (
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <History className="h-4 w-4 text-primary" />
+                                    Activity History
+                                </CardTitle>
+                                <CardDescription>Complete immutable audit trail for this Lead.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {history.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">No audit events recorded yet.</p>
+                                ) : (
+                                    <div className="divide-y divide-border">
+                                        {history.map((entry, idx) => (
+                                            <div key={entry.id ?? idx} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                                                <div>
+                                                    <p className="font-medium text-foreground">{formatStatusLabel(entry.action)}</p>
+                                                    <p className="text-muted-foreground">{entry.actor?.name ?? 'System'}</p>
+                                                </div>
+                                                <Badge variant="outline" className="text-[11px]">
+                                                    {entry.created_at ? formatDateTimeManila(entry.created_at) : '—'}
+                                                </Badge>
                                             </div>
-                                            <div className="flex items-center gap-2">
-                                                <Badge variant="outline" className="text-[10px]">Superseded</Badge>
-                                                {item.document && (
-                                                    <a href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`} className="text-primary hover:underline">
-                                                        Download {item.document.reference_no}
-                                                    </a>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
                     )}
-                </CardContent>
-            </Card>
+                </main>
+                </div>
 
+                {activityOpen && <LeadActivityPanel lead={lead} history={history} onSelectSection={selectTab} />}
+            </div>
+
+            {/* Confirm Industry Change Modal */}
             <Dialog open={confirmIndustryModal} onOpenChange={setConfirmIndustryModal}>
-                <DialogContent>
+                <DialogContent className="w-[95vw] max-w-md">
                     <DialogHeader>
                         <DialogTitle>Confirm Industry Change</DialogTitle>
                         <DialogDescription>
-                            Changing the industry preserves all common requirements and uploaded documents, adds new industry-specific items, and marks obsolete industry items as superseded.
+                            Changing the industry will regenerate applicable industry-specific requirements while preserving existing uploaded files as superseded where needed.
                         </DialogDescription>
                     </DialogHeader>
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" onClick={() => setConfirmIndustryModal(false)}>Cancel</Button>
-                        <Button type="button" onClick={submitLeadUpdate} data-testid="confirm-industry-change-btn">
-                            Confirm &amp; Sync Checklist
+                    <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button type="button" variant="outline" onClick={() => setConfirmIndustryModal(false)}>
+                            Cancel
                         </Button>
-                    </div>
+                        <Button
+                            type="button"
+                            data-testid="confirm-industry-change-btn"
+                            disabled={form.processing}
+                            onClick={() => submitLeadUpdate(true)}
+                        >
+                            Confirm Industry Change
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 
+            {/* Mark Lost Modal */}
             <Dialog open={lostModalOpen} onOpenChange={setLostModalOpen}>
-                <DialogContent>
+                <DialogContent className="w-[95vw] max-w-md">
                     <DialogHeader>
                         <DialogTitle>Mark Lead as Lost</DialogTitle>
-                        <DialogDescription>Provide a reason for marking {lead.lead_code} as Lost.</DialogDescription>
+                        <DialogDescription>Provide a reason before closing this Lead as Lost.</DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-3">
-                        <Input
-                            value={lostReason}
-                            onChange={(e) => setLostReason(e.target.value)}
-                            placeholder="Reason for lost lead..."
-                        />
-                        <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" onClick={() => setLostModalOpen(false)}>Cancel</Button>
-                            <Button
-                                type="button"
-                                variant="destructive"
-                                onClick={() =>
-                                    router.post(
-                                        `/crm/leads/${lead.id}/stage`,
-                                        { stage: 'lost', version_lock: lead.version_lock, lost_reason: lostReason },
-                                        { onSuccess: () => setLostModalOpen(false) },
-                                    )
-                                }
-                            >
-                                Confirm Lost
-                            </Button>
-                        </div>
-                    </div>
+                    <textarea
+                        rows={3}
+                        value={lostReason}
+                        onChange={(e) => setLostReason(e.target.value)}
+                        placeholder="Reason for marking Lead as lost..."
+                        className="w-full rounded-md border border-input bg-background p-2.5 text-sm"
+                    />
+                    <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                        <Button type="button" variant="outline" onClick={() => setLostModalOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={!lostReason.trim()}
+                            onClick={() => {
+                                router.post(
+                                    `/crm/leads/${lead.id}/stage`,
+                                    {
+                                        stage: 'lost',
+                                        version_lock: lead.version_lock,
+                                        lost_reason: lostReason.trim(),
+                                    },
+                                    {
+                                        onSuccess: () => {
+                                            setLostModalOpen(false);
+                                            setLostReason('');
+                                        },
+                                    },
+                                );
+                            }}
+                        >
+                            Confirm Mark Lost
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 
@@ -530,39 +733,7 @@ export default function CrmLeadShow({
                 open={previewOpen}
                 onOpenChange={setPreviewOpen}
                 initialDocumentId={previewDocId}
-                canReview={Boolean(canVerifyChecklist)}
-                items={activeItems
-                    .filter((i) => i.document && i.document.versions && i.document.versions.length > 0)
-                    .map((i): GalleryDocumentItem => ({
-                        documentId: i.document.id,
-                        checklistItemId: i.id,
-                        referenceNo: i.document.reference_no,
-                        title: i.document.title,
-                        requirementCode: i.item_code,
-                        requirementName: i.title,
-                        packGroup: i.pack_group,
-                        status: i.status,
-                        currentVersionNo: i.document.current_version_no ?? 1,
-                        remarks: i.remarks,
-                        versions: i.document.versions ?? [],
-                        reviews: i.document.reviews ?? [],
-                    }))}
-                onReviewDecision={(item, decision, remarks) => {
-                    if (!item.checklistItemId) return;
-                    router.post(
-                        `/crm/leads/${lead.id}/checklist-items/${item.checklistItemId}/status`,
-                        { status: decision, remarks },
-                        { preserveScroll: true },
-                    );
-                }}
-                onUploadReplacement={(item, file, remarks) => {
-                    if (!item.checklistItemId) return;
-                    router.post(
-                        `/crm/leads/${lead.id}/checklist-items/${item.checklistItemId}/upload`,
-                        { file, remarks },
-                        { forceFormData: true, preserveScroll: true },
-                    );
-                }}
+                items={galleryItems}
             />
         </PageContainer>
     );

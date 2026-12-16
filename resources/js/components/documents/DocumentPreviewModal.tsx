@@ -27,7 +27,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { formatDateTimeManila } from '@/lib/format';
+import { formatDateTimeManila, formatStatusLabel } from '@/lib/format';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -513,10 +513,16 @@ export function DocumentPreviewModal({
                                 )}
                                 {activeVersion?.scan_status && (
                                     <Badge
-                                        variant={activeVersion.scan_status === 'clean' ? 'outline' : 'destructive'}
+                                        variant={
+                                            activeVersion.scan_status === 'clean'
+                                                ? 'outline'
+                                                : activeVersion.scan_status === 'infected' || activeVersion.scan_status === 'failed'
+                                                  ? 'destructive'
+                                                  : 'secondary'
+                                        }
                                         className="text-[10px]"
                                     >
-                                        Scan: {activeVersion.scan_status}
+                                        Scan: {formatStatusLabel(activeVersion.scan_status)}
                                     </Badge>
                                 )}
                             </div>
