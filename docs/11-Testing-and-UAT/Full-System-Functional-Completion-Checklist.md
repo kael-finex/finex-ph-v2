@@ -67,6 +67,8 @@ No external mailbox, mobile device, malware scanner, stakeholder policy or produ
 
 Latest financial integrity evidence: full isolated PHPUnit run passed 181 tests (170 passed, 11 skipped; 1,269 assertions) after closed-period payment coverage. `npm run types:check` passed. `graphify update` rebuilt the local code graph with 4,911 nodes and 14,271 edges.
 
+Skipped-test reconciliation: all 11 skipped tests are email-verification lifecycle scenarios (rendering, registration, notification dispatch, valid/invalid verification links, and verified-user redirects). They remain environment-blocked because this isolated suite does not exercise an outbound mail transport; they are not counted as passed and require mail-provider/browser evidence in integration UAT.
+
 ## Exact next task
 
 `AccountingOperationsService::recordPayment` now requires an approved `customer_invoice_payment`, `supplier_bill_payment`, or explicitly approved `unapplied_receipt` rule, creates and posts a linked journal atomically, and refuses unsupported unallocated outflows. Isolated regressions cover posted journal traceability, rollback when the rule is pending, supplier payments, unapplied receipt clearing, and idempotency. Remaining work: closed-period and concurrent payment tests, refunds/reversals, multi-target allocations, and bank/trade GL reconciliation. Keep loan repayment in its canonical servicing ledger; its event rules remain policy-gated.
