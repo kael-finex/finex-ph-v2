@@ -614,6 +614,70 @@ class AccountingOperationsService
         });
     }
 
+    public function reversePayment(AccountingPayment $payment, string $reason, User $actor): AccountingPayment
+    {
+        if (trim($reason) === '') {
+            throw new InvalidArgumentException('A reversal reason is required.');
+        }
+
+        return DB::transaction(function () use ($payment, $reason, $actor): AccountingPayment {
+            $locked = AccountingPayment::query()->whereKey($payment->id)->lockForUpdate()->with('allocations')->firstOrFail();
+            if ($locked->status !== 'posted' || ! $locked->journal_entry_id) {
+                throw new LogicException('Only posted payments with a linked journal can be reversed.');
+            }
+            $journal = JournalEntry::query()->whereKey($locked->journal_entry_id)->firstOrFail();
+            $this->engine->reverseJournalEntry($journal, $reason, $actor);
+            $amount = Money::fromDecimal((string) $locked->amount);
+
+            if ($locked->bank_account_id) {
+                $bank = BankAccount::query()->whereKey($locked->bank_account_id)->lockForUpdate()->firstOrFail();
+                $balance = Money::fromDecimal((string) $bank->book_balance);
+                $next = $locked->direction === 'inflow' ? $balance->subtract($amount) : $balance->add($amount);
+                $bank->update(['book_balance' => $next->toDecimal(), 'available_balance' => $next->toDecimal()]);
+                BankTransaction::query()->create([
+                    'bank_account_id' => $bank->id,
+                    'transaction_date' => now('Asia/Manila')->toDateString(),
+                    'transaction_type' => $locked->direction === 'inflow' ? 'withdrawal' : 'deposit',
+                    'amount' => $amount->toDecimal(),
+                    'reference_no' => 'REV-'.$locked->payment_number,
+                    'description' => 'Reversal of '.$locked->payment_number,
+                    'accounting_payment_id' => $locked->id,
+                ]);
+            }
+
+            if ($locked->cash_account_id) {
+                $cash = CashAccount::query()->whereKey($locked->cash_account_id)->lockForUpdate()->firstOrFail();
+                $balance = Money::fromDecimal((string) $cash->current_balance);
+                $next = $locked->direction === 'inflow' ? $balance->subtract($amount) : $balance->add($amount);
+                $cash->update(['current_balance' => $next->toDecimal()]);
+            }
+
+            foreach ($locked->allocations as $allocation) {
+                $target = $allocation->allocatable_type === 'customer_invoice'
+                    ? CustomerInvoice::query()->whereKey($allocation->allocatable_id)->lockForUpdate()->first()
+                    : SupplierBill::query()->whereKey($allocation->allocatable_id)->lockForUpdate()->first();
+                if (! $target) {
+                    throw new LogicException('The payment allocation target no longer exists; reversal requires review.');
+                }
+                $allocated = Money::fromDecimal((string) $allocation->allocated_amount);
+                $paid = Money::fromDecimal((string) $target->paid_amount)->subtract($allocated);
+                $balance = Money::fromDecimal((string) $target->balance_due)->add($allocated);
+                $target->update([
+                    'paid_amount' => max(0, $paid->centavos()) ? $paid->toDecimal() : '0.00',
+                    'balance_due' => $balance->toDecimal(),
+                    'status' => $allocation->allocatable_type === 'customer_invoice'
+                        ? ($paid->isZero() ? 'approved' : 'partially_paid')
+                        : ($paid->isZero() ? 'for_payment' : 'partially_paid'),
+                ]);
+            }
+
+            $locked->update(['status' => 'reversed', 'notes' => trim(($locked->notes ? $locked->notes."\n" : '')."Reversed: {$reason}")]);
+            $this->auditLogger->log('accounting.payment.reversed', AccountingPayment::class, $locked->id, ['status' => 'posted'], ['status' => 'reversed', 'reason' => $reason], $actor);
+
+            return $locked->fresh('allocations');
+        });
+    }
+
     public function recordInternalTransfer(array $data, User $actor): InternalTransfer
     {
         $amount = Money::fromDecimal($data['amount']);

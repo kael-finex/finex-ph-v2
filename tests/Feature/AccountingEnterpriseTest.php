@@ -237,6 +237,25 @@ class AccountingEnterpriseTest extends TestCase
         app(AccountingOperationsService::class)->recordPayment(['direction' => 'outflow', 'payment_category' => 'other', 'counterparty_name' => 'Unknown payee', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '75.00', 'idempotency_key' => 'unapplied-outflow-1'], $actor);
     }
 
+    public function test_payment_reversal_restores_bank_and_invoice_balances_and_posts_a_contra_entry(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-PAY-REV', 'name' => 'Reversal Customer']);
+        $income = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+        $invoice = app(AccountingOperationsService::class)->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-01', 'due_date' => '2026-05-31'], [['chart_of_account_id' => $income->id, 'description' => 'Reversal test', 'quantity' => 1, 'unit_price' => '100.00']], $maker);
+        $invoice = app(AccountingOperationsService::class)->approveCustomerInvoice($invoice, User::factory()->create(['account_status' => 'active']));
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-PAY-REV', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****6666', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        AccountingPostingRule::query()->where('event_code', 'customer_invoice_payment')->update(['config_status' => 'approved']);
+        $payment = app(AccountingOperationsService::class)->recordPayment(['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Reversal Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '100.00', 'allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoice->id, 'idempotency_key' => 'payment-reversal-1'], $maker);
+        $reversed = app(AccountingOperationsService::class)->reversePayment($payment, 'Duplicate receipt correction', User::factory()->create(['account_status' => 'active']));
+        $this->assertSame('reversed', $reversed->status);
+        $this->assertSame('0.00', $bank->fresh()->book_balance);
+        $this->assertSame('100.00', $invoice->fresh()->balance_due);
+        $originalJournal = \App\Models\JournalEntry::query()->findOrFail($payment->journal_entry_id);
+        $this->assertSame('reversed', $originalJournal->status);
+        $this->assertSame('posted', \App\Models\JournalEntry::query()->findOrFail($originalJournal->reversed_entry_id)->status);
+    }
+
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);

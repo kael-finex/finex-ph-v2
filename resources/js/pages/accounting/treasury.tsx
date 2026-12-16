@@ -172,6 +172,7 @@ export default function TreasuryPage({
                     { key: 'counterparty_name', header: 'Counterparty', render: (p: any) => p.counterparty_name ?? '—' },
                     { key: 'payment_date', header: 'Date', render: (p: any) => String(p.payment_date ?? '').slice(0, 10) },
                     { key: 'amount', header: 'Amount', align: 'right', render: (p: any) => <span className="font-semibold tabular-nums">{formatPhp(p.amount)}</span> },
+                    { key: 'actions', header: 'Actions', align: 'right', render: (p: any) => p.status === 'posted' && can('accounting.reverse') ? <Button size="sm" variant="ghost" onClick={() => { const reason = window.prompt('Payment reversal reason'); if (reason) router.post(`/accounting/payments/${p.id}/reverse`, { reason }); }}>Reverse</Button> : null },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />

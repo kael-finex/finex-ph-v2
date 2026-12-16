@@ -513,6 +513,19 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Payment recorded.');
     }
 
+    public function reversePayment(Request $request, AccountingPayment $payment): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.reverse'), 403);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']]);
+        try {
+            $this->operations->reversePayment($payment, $validated['reason'], $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['payment' => $e->getMessage()]);
+        }
+
+        return back()->with('status', 'Payment reversed with an audited journal reversal.');
+    }
+
     public function storeInternalTransfer(Request $request): RedirectResponse
     {
         abort_unless($request->user()?->can('accounting.transactions.create'), 403);
