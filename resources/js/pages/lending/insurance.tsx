@@ -121,7 +121,7 @@ export default function LendingInsuranceWorkspace({
                                     <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-2.5 text-xs">
                                         <div>
                                             <span className="text-muted-foreground">Provider: </span>
-                                            <span className="font-medium">{rec?.provider_name || 'Pioneer / Pending'}</span>
+                                            <span className="font-medium">{rec?.provider_or_broker || 'Pioneer / Pending'}</span>
                                         </div>
                                         <div>
                                             <span className="text-muted-foreground">Policy Ref: </span>

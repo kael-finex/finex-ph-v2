@@ -177,7 +177,7 @@ class LendingWorkspaceController extends Controller
                 'primaryClient:id,client_code,display_name',
                 'assignedCad:id,name',
                 'documentation',
-                'insuranceRecords:id,loan_application_id,status,policy_number,provider_name',
+                'insuranceRecords:id,loan_application_id,status,policy_number,provider_or_broker',
                 'creditMemos:id,loan_application_id,recommended_amount,status',
                 'committeeReviews:id,loan_application_id,decision,decided_at',
                 'disbursements',

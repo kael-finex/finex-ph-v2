@@ -491,50 +491,232 @@ class SyntheticDemoDataSeeder extends Seeder
             );
         }
 
-        // 7. Synthetic Accounting Journal Entry
+        // 7. Connected Accounting: Banks, Budgets (auto-deducted), Customers, Suppliers, Payments, Fixed Assets & Journal Entries
         $journal = DB::table('accounting_journals')->first();
         $period = DB::table('accounting_periods')->first();
+        $fiscalYear = DB::table('fiscal_years')->first();
+        $assetCategory = DB::table('asset_categories')->first();
         $cashAcc = ChartOfAccount::query()->first();
-        $loanAcc = ChartOfAccount::query()->skip(1)->first();
+        $loanAcc = ChartOfAccount::query()->skip(1)->first() ?? $cashAcc;
+        $incomeAcc = ChartOfAccount::query()->skip(2)->first() ?? $cashAcc;
+        $expenseAcc = ChartOfAccount::query()->skip(3)->first() ?? $cashAcc;
 
         if ($journal && $period && $cashAcc && $loanAcc && $dev) {
-            DB::transaction(function () use ($journal, $period, $cashAcc, $loanAcc, $dev) {
-                $entry = JournalEntry::query()->firstOrCreate(
-                    ['entry_number' => 'JE-DEMO-0001'],
-                    [
-                        'accounting_journal_id' => $journal->id,
-                        'accounting_period_id' => $period->id,
-                        'journal_type' => 'disbursement',
-                        'entry_date' => now()->toDateString(),
-                        'posting_date' => now()->toDateString(),
-                        'reference_number' => 'DISB-DEMO-001',
-                        'source_module' => 'lending',
-                        'description' => 'Synthetic Loan Principal Disbursement (LN-DEMO-001)',
-                        'status' => 'posted',
-                        'config_status' => 'approved',
-                        'total_debit' => 2100000,
-                        'total_credit' => 2100000,
-                        'created_by' => $dev->id,
-                        'posted_by' => $dev->id,
-                        'posted_at' => now(),
-                        'idempotency_key' => 'je-demo-0001',
-                    ],
-                );
-
-                if ($entry->lines()->count() === 0) {
-                    JournalEntryLine::query()->create([
-                        'journal_entry_id' => $entry->id,
-                        'chart_of_account_id' => $loanAcc->id,
-                        'debit_amount' => 2100000,
-                        'credit_amount' => 0,
-                        'memo' => 'Loan Principal Receivable',
+            DB::transaction(function () use ($journal, $period, $fiscalYear, $assetCategory, $cashAcc, $loanAcc, $incomeAcc, $expenseAcc, $dev, $ceo, $cadDept, $createdClients) {
+                // Bank Accounts reflecting ₱2,100,000 loan disbursement + ₱145,000 expense deduction + ₱68,250 fee inflow
+                $bdoId = DB::table('bank_accounts')->where('account_code', 'BNK-BDO-01')->value('id');
+                if (! $bdoId) {
+                    $bdoId = DB::table('bank_accounts')->insertGetId([
+                        'account_code' => 'BNK-BDO-01',
+                        'bank_name' => 'BDO Unibank',
+                        'account_name' => 'FINEX Lending Operating Account',
+                        'account_number_encrypted' => encrypt('001234567890'),
+                        'account_number_masked' => '****7890',
+                        'currency' => 'PHP',
+                        'gl_account_id' => $cashAcc->id,
+                        'opening_balance' => 25000000.00,
+                        'book_balance' => 22823250.00,
+                        'available_balance' => 22823250.00,
+                        'is_active' => true,
+                        'created_at' => now(),
+                        'updated_at' => now(),
                     ]);
-                    JournalEntryLine::query()->create([
-                        'journal_entry_id' => $entry->id,
-                        'chart_of_account_id' => $cashAcc->id,
-                        'debit_amount' => 0,
-                        'credit_amount' => 2100000,
-                        'memo' => 'Cash in Bank Release',
+                }
+
+                $bpiId = DB::table('bank_accounts')->where('account_code', 'BNK-BPI-01')->value('id');
+                if (! $bpiId) {
+                    $bpiId = DB::table('bank_accounts')->insertGetId([
+                        'account_code' => 'BNK-BPI-01',
+                        'bank_name' => 'Bank of the Philippine Islands',
+                        'account_name' => 'FINEX Collections & Reserve Account',
+                        'account_number_encrypted' => encrypt('009876543210'),
+                        'account_number_masked' => '****3210',
+                        'currency' => 'PHP',
+                        'gl_account_id' => $cashAcc->id,
+                        'opening_balance' => 10000000.00,
+                        'book_balance' => 10250000.00,
+                        'available_balance' => 10250000.00,
+                        'is_active' => true,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                // Budget connected to Lending Disbursement (₱30M allocated, ₱3M committed for APP-DEMO-007, ₱2.1M actual deducted for LN-DEMO-001)
+                if ($fiscalYear) {
+                    $budgetId = DB::table('budgets')->where('budget_code', 'BUD-2026-LEND')->value('id');
+                    if (! $budgetId) {
+                        $budgetId = DB::table('budgets')->insertGetId([
+                            'budget_code' => 'BUD-2026-LEND',
+                            'name' => '2026 Lending Capital & Operations Budget',
+                            'fiscal_year_id' => $fiscalYear->id,
+                            'department_id' => $cadDept?->id,
+                            'period_scope' => 'annual',
+                            'status' => 'approved',
+                            'total_allocated' => 30000000.00,
+                            'created_by' => $dev->id,
+                            'approved_by' => $ceo?->id ?? $dev->id,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                        DB::table('budget_lines')->insert([
+                            'budget_id' => $budgetId,
+                            'chart_of_account_id' => $loanAcc->id,
+                            'accounting_period_id' => $period->id,
+                            'allocated_amount' => 30000000.00,
+                            'committed_amount' => 3000000.00,
+                            'actual_amount' => 2100000.00,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Accounting Customers linked to Borrower Contacts
+                foreach ($createdClients as $idx => $c) {
+                    $custCode = 'CUST-DEMO-00'.($idx + 1);
+                    if (! DB::table('accounting_customers')->where('customer_code', $custCode)->exists()) {
+                        DB::table('accounting_customers')->insert([
+                            'customer_code' => $custCode,
+                            'client_id' => $c->id,
+                            'name' => $c->display_name,
+                            'email' => $c->email,
+                            'phone' => $c->phone,
+                            'payment_terms_days' => 30,
+                            'receivable_account_id' => $loanAcc->id,
+                            'is_active' => true,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Accounting Suppliers
+                foreach ([
+                    ['code' => 'SUP-DEMO-001', 'name' => 'Pioneer Life Insurance Corp.', 'email' => 'billing@pioneer.demo.local'],
+                    ['code' => 'SUP-DEMO-002', 'name' => 'Makati Office & IT Solutions', 'email' => 'ar@makatiit.demo.local'],
+                ] as $sup) {
+                    if (! DB::table('accounting_suppliers')->where('supplier_code', $sup['code'])->exists()) {
+                        DB::table('accounting_suppliers')->insert([
+                            'supplier_code' => $sup['code'],
+                            'name' => $sup['name'],
+                            'tax_classification' => 'vat',
+                            'email' => $sup['email'],
+                            'payment_terms_days' => 30,
+                            'payable_account_id' => $cashAcc->id,
+                            'is_active' => true,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Posted Journal Entries (Disbursement, Fee Income, Interest Accrual, Operating Expense)
+                $jeSpecs = [
+                    ['no' => 'JE-DEMO-0001', 'type' => 'disbursement', 'ref' => 'DISB-DEMO-001', 'desc' => 'Loan Principal Disbursement (LN-DEMO-001 — Metro Luzon Logistics)', 'amt' => 2100000.00, 'dr' => $loanAcc->id, 'cr' => $cashAcc->id],
+                    ['no' => 'JE-DEMO-0002', 'type' => 'lending_fee', 'ref' => 'FEE-DEMO-001', 'desc' => 'Processing & Service Fee Recognition (LN-DEMO-001)', 'amt' => 68250.00, 'dr' => $cashAcc->id, 'cr' => $incomeAcc->id],
+                    ['no' => 'JE-DEMO-0003', 'type' => 'interest_accrual', 'ref' => 'INT-DEMO-001', 'desc' => 'Monthly Loan Interest Accrual (LN-DEMO-001)', 'amt' => 26250.00, 'dr' => $loanAcc->id, 'cr' => $incomeAcc->id],
+                    ['no' => 'JE-DEMO-0004', 'type' => 'operating_expense', 'ref' => 'EXP-DEMO-001', 'desc' => 'Branch Operations & Credit Investigation Expense', 'amt' => 145000.00, 'dr' => $expenseAcc->id, 'cr' => $cashAcc->id],
+                ];
+
+                $disbJeId = null;
+                foreach ($jeSpecs as $spec) {
+                    $entry = JournalEntry::query()->firstOrCreate(
+                        ['entry_number' => $spec['no']],
+                        [
+                            'accounting_journal_id' => $journal->id,
+                            'accounting_period_id' => $period->id,
+                            'journal_type' => $spec['type'],
+                            'entry_date' => now()->toDateString(),
+                            'posting_date' => now()->toDateString(),
+                            'reference_number' => $spec['ref'],
+                            'source_module' => 'lending',
+                            'description' => $spec['desc'],
+                            'status' => 'posted',
+                            'config_status' => 'approved',
+                            'total_debit' => $spec['amt'],
+                            'total_credit' => $spec['amt'],
+                            'created_by' => $dev->id,
+                            'posted_by' => $dev->id,
+                            'posted_at' => now(),
+                            'idempotency_key' => strtolower($spec['no']),
+                        ],
+                    );
+                    if ($spec['no'] === 'JE-DEMO-0001') {
+                        $disbJeId = $entry->id;
+                    }
+
+                    if ($entry->lines()->count() === 0) {
+                        JournalEntryLine::query()->create([
+                            'journal_entry_id' => $entry->id,
+                            'chart_of_account_id' => $spec['dr'],
+                            'debit_amount' => $spec['amt'],
+                            'credit_amount' => 0,
+                            'memo' => $spec['desc'].' (DR)',
+                        ]);
+                        JournalEntryLine::query()->create([
+                            'journal_entry_id' => $entry->id,
+                            'chart_of_account_id' => $spec['cr'],
+                            'debit_amount' => 0,
+                            'credit_amount' => $spec['amt'],
+                            'memo' => $spec['desc'].' (CR)',
+                        ]);
+                    }
+                }
+
+                // Treasury / Bank Payments linked to Loan & Bank Accounts
+                $payments = [
+                    ['no' => 'PAY-DISB-0001', 'dir' => 'outbound', 'cat' => 'loan_disbursement', 'name' => 'Metro Luzon Logistics Inc.', 'bank' => $bdoId, 'amt' => 2100000.00, 'ref' => 'CHK-2026-0001', 'je' => $disbJeId, 'notes' => 'Auto-deducted from BDO Lending Operating Account & 2026 Budget'],
+                    ['no' => 'PAY-FEE-0001', 'dir' => 'inbound', 'cat' => 'lending_fee', 'name' => 'Metro Luzon Logistics Inc.', 'bank' => $bdoId, 'amt' => 68250.00, 'ref' => 'OR-2026-0001', 'je' => null, 'notes' => 'Processing fee collected at loan release'],
+                    ['no' => 'PAY-COL-0001', 'dir' => 'inbound', 'cat' => 'loan_repayment', 'name' => 'Metro Luzon Logistics Inc.', 'bank' => $bpiId, 'amt' => 250000.00, 'ref' => 'OR-2026-0002', 'je' => null, 'notes' => 'First installment collection deposited to BPI Reserve Account'],
+                ];
+                foreach ($payments as $p) {
+                    if (! DB::table('accounting_payments')->where('payment_number', $p['no'])->exists()) {
+                        DB::table('accounting_payments')->insert([
+                            'payment_number' => $p['no'],
+                            'direction' => $p['dir'],
+                            'payment_category' => $p['cat'],
+                            'counterparty_name' => $p['name'],
+                            'payment_date' => now()->toDateString(),
+                            'payment_method' => 'bank_transfer',
+                            'bank_account_id' => $p['bank'],
+                            'amount' => $p['amt'],
+                            'reference_no' => $p['ref'],
+                            'status' => 'released',
+                            'is_internal_transfer' => false,
+                            'idempotency_key' => strtolower($p['no']),
+                            'journal_entry_id' => $p['je'],
+                            'created_by' => $dev->id,
+                            'approved_by' => $ceo?->id ?? $dev->id,
+                            'approved_at' => now(),
+                            'released_by' => $dev->id,
+                            'released_at' => now(),
+                            'notes' => $p['notes'],
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                }
+
+                // Fixed Asset
+                if ($assetCategory && ! DB::table('fixed_assets')->where('asset_code', 'AST-DEMO-001')->exists()) {
+                    DB::table('fixed_assets')->insert([
+                        'asset_code' => 'AST-DEMO-001',
+                        'name' => 'FINEX Core Server & Security Appliance',
+                        'asset_category_id' => $assetCategory->id,
+                        'department_id' => $cadDept?->id,
+                        'custodian_user_id' => $dev->id,
+                        'location' => 'Head Office Server Room',
+                        'acquisition_date' => now()->subMonths(3)->toDateString(),
+                        'acquisition_cost' => 450000.00,
+                        'residual_value' => 50000.00,
+                        'useful_life_months' => 36,
+                        'depreciation_method' => 'straight_line',
+                        'accumulated_depreciation' => 37500.00,
+                        'net_book_value' => 412500.00,
+                        'status' => 'active',
+                        'created_at' => now(),
+                        'updated_at' => now(),
                     ]);
                 }
             });
