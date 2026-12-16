@@ -44,10 +44,15 @@ class AccountingDashboardController extends Controller
     {
         abort_unless($request->user()?->can('accounting.analytics.view') || $request->user()?->can('accounting.view'), 403);
 
+        $from = $request->input('date_from');
+        $to = $request->input('date_to');
+        $asOf = $request->input('as_of_date', $to);
+
         return Inertia::render('accounting/analytics', [
-            'analytics' => $this->reporting->accountingDashboardMetrics(),
-            'ratios' => $this->reporting->financialRatios(),
+            'analytics' => $this->reporting->accountingDashboardMetrics($from, $to),
+            'ratios' => $this->reporting->financialRatios($asOf),
             'subledgerReconciliation' => $this->lendingAccounting->reconcileSubledgerVsGl(),
+            'filters' => ['date_from' => $from, 'date_to' => $to, 'as_of_date' => $asOf],
         ]);
     }
 
@@ -80,7 +85,7 @@ class AccountingDashboardController extends Controller
         ]);
 
         $forecast = FinancialForecast::query()->create([
-            'forecast_code' => 'FC-' . strtoupper(Str::random(6)),
+            'forecast_code' => 'FC-'.strtoupper(Str::random(6)),
             'name' => $validated['name'],
             'scenario' => $validated['scenario'],
             'horizon' => $validated['horizon'],
@@ -158,6 +163,6 @@ class AccountingDashboardController extends Controller
             }
             fputcsv($out, ['TOTAL', '', '', $tb['total_debit'], $tb['total_credit']]);
             fclose($out);
-        }, 'finex-trial-balance-' . now('Asia/Manila')->format('Ymd') . '.csv');
+        }, 'finex-trial-balance-'.now('Asia/Manila')->format('Ymd').'.csv');
     }
 }

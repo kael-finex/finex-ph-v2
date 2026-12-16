@@ -17,6 +17,7 @@ use App\Models\ChartOfAccount;
 use App\Models\JournalEntry;
 use App\Models\LoanAccount;
 use App\Models\LoanInstallment;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class FinancialReportingService
@@ -75,6 +76,7 @@ class FinancialReportingService
                 'account_code' => $acct->account_code,
                 'account_name' => $acct->account_name,
                 'account_type' => $acct->account_type,
+                'account_classification' => $acct->account_classification,
                 'debit' => $dispDr->toDecimal(),
                 'credit' => $dispCr->toDecimal(),
             ];
@@ -276,6 +278,19 @@ class FinancialReportingService
         $bs = $this->balanceSheet($asOf);
         $pnl = $this->incomeStatement(null, $asOf);
 
+        $currentAssets = Money::zero();
+        $currentLiabilities = Money::zero();
+        foreach ([...$bs['assets'], ...$bs['liabilities']] as $row) {
+            $classification = (string) ($row['account_classification'] ?? '');
+            $amount = Money::fromDecimal((string) $row['amount']);
+            if ($row['account_type'] === 'asset' && in_array($classification, ['current_asset', 'loan_receivable'], true)) {
+                $currentAssets = $currentAssets->add($amount);
+            }
+            if ($row['account_type'] === 'liability' && $classification === 'current_liability') {
+                $currentLiabilities = $currentLiabilities->add($amount);
+            }
+        }
+
         $assets = Money::fromDecimal($bs['total_assets'])->centavos();
         $liabilities = Money::fromDecimal($bs['total_liabilities'])->centavos();
         $equity = Money::fromDecimal($bs['total_equity'])->centavos();
@@ -289,14 +304,25 @@ class FinancialReportingService
         $ratio = fn (int $num, int $den, int $scale = 2): ?string => $den === 0 ? null : number_format($num / $den, $scale, '.', '');
         $pct = fn (int $num, int $den): ?string => $den === 0 ? null : number_format(($num / $den) * 100, 2, '.', '');
 
+        $asOfDate = Carbon::parse($asOf ?? today('Asia/Manila')->toDateString());
+        $prior = $this->balanceSheet($asOfDate->copy()->subYear()->toDateString());
+        $priorAssets = Money::fromDecimal($prior['total_assets'])->centavos();
+        $priorEquity = Money::fromDecimal($prior['total_equity'])->centavos();
+        $averageAssets = intdiv($assets + $priorAssets, 2);
+        $averageEquity = intdiv($equity + $priorEquity, 2);
+
+        $metric = static function (string $label, ?string $value, string $unit, string $formula, string $explanation): array {
+            return compact('label', 'value', 'unit', 'formula', 'explanation');
+        };
+
         return [
-            'current_ratio' => ['label' => 'Current Ratio', 'value' => $ratio($assets, $liabilities), 'unit' => 'x', 'formula' => 'Total Assets / Total Liabilities'],
-            'debt_to_equity' => ['label' => 'Debt-to-Equity', 'value' => $ratio($liabilities, $equity), 'unit' => 'x', 'formula' => 'Total Liabilities / Total Equity'],
-            'return_on_assets' => ['label' => 'Return on Assets (ROA)', 'value' => $pct($netProfit, $assets), 'unit' => '%', 'formula' => 'Net Profit / Total Assets'],
-            'return_on_equity' => ['label' => 'Return on Equity (ROE)', 'value' => $pct($netProfit, $equity), 'unit' => '%', 'formula' => 'Net Profit / Total Equity'],
-            'net_profit_margin' => ['label' => 'Net Profit Margin', 'value' => $pct($netProfit, $income), 'unit' => '%', 'formula' => 'Net Profit / Total Revenue'],
-            'operating_expense_ratio' => ['label' => 'Operating Expense Ratio', 'value' => $pct($expenses, $income), 'unit' => '%', 'formula' => 'Operating Expenses / Total Revenue'],
-            'delinquency_ratio' => ['label' => 'Delinquency / PAR Ratio', 'value' => $pct($overdueOut, $loanOut), 'unit' => '%', 'formula' => 'Overdue Installments / Active Principal'],
+            'current_ratio' => $metric('Current Ratio', $ratio($currentAssets->centavos(), $currentLiabilities->centavos()), 'x', 'Current Assets / Current Liabilities', $currentLiabilities->isZero() ? 'Unavailable: current liabilities are zero.' : 'Calculated from accounts classified as current asset and current liability.'),
+            'debt_to_equity' => $metric('Debt-to-Equity', $ratio($liabilities, $equity), 'x', 'Total Liabilities / Total Equity', $equity === 0 ? 'Unavailable: equity denominator is zero.' : 'Calculated from posted balance-sheet balances.'),
+            'return_on_assets' => $metric('Return on Assets (ROA)', $pct($netProfit, $averageAssets), '%', 'Net Income / Average Total Assets', $averageAssets === 0 ? 'Unavailable: average total assets denominator is zero.' : 'Average uses ending balance and the prior-year as-of balance.'),
+            'return_on_equity' => $metric('Return on Equity (ROE)', $pct($netProfit, $averageEquity), '%', 'Net Income / Average Equity', $averageEquity === 0 ? 'Unavailable: average equity denominator is zero.' : 'Average uses ending balance and the prior-year as-of balance.'),
+            'net_profit_margin' => $metric('Net Profit Margin', $pct($netProfit, $income), '%', 'Net Income / Revenue', $income === 0 ? 'Unavailable: revenue denominator is zero.' : 'Calculated from posted income and expense accounts.'),
+            'operating_expense_ratio' => $metric('Operating Expense Ratio', $pct($expenses, $income), '%', 'Operating Expenses / Revenue', $income === 0 ? 'Unavailable: revenue denominator is zero.' : 'Calculated from posted operating expenses and revenue.'),
+            'delinquency_ratio' => $metric('Delinquency / PAR Ratio', $pct($overdueOut, $loanOut), '%', 'Overdue Installments / Active Principal', $loanOut === 0 ? 'Unavailable: active principal denominator is zero.' : 'This is delinquency ratio; it is not labelled PAR30 without an approved PAR definition.'),
         ];
     }
 

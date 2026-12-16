@@ -9,12 +9,17 @@ use App\Domain\Accounting\LendingAccountingService;
 use App\Domain\Accounting\Money;
 use App\Models\Accounting\AccountingCustomer;
 use App\Models\Accounting\AccountingPeriod;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\AccountingSupplier;
 use App\Models\Accounting\AssetCategory;
 use App\Models\Accounting\BankAccount;
 use App\Models\Accounting\FixedAsset;
+use App\Models\Accounting\TaxCode;
+use App\Models\AuditLog;
 use App\Models\ChartOfAccount;
+use App\Models\Client;
 use App\Models\LoanAccount;
+use App\Models\LoanApplication;
 use App\Models\User;
 use Database\Seeders\AccountingEnterpriseSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
@@ -265,6 +270,18 @@ class AccountingEnterpriseTest extends TestCase
         $this->actingAs($cro)->get('/executive/financial-intelligence')->assertForbidden();
     }
 
+    public function test_financial_ratios_use_approved_classifications_and_average_balance_formulas(): void
+    {
+        $ratios = app(FinancialReportingService::class)->financialRatios('2026-12-31');
+
+        $this->assertSame('Current Assets / Current Liabilities', $ratios['current_ratio']['formula']);
+        $this->assertSame('Net Income / Average Total Assets', $ratios['return_on_assets']['formula']);
+        $this->assertSame('Net Income / Average Equity', $ratios['return_on_equity']['formula']);
+        $this->assertArrayHasKey('explanation', $ratios['current_ratio']);
+        $this->assertArrayHasKey('explanation', $ratios['return_on_assets']);
+        $this->assertStringNotContainsString('Total Assets / Total Liabilities', $ratios['current_ratio']['formula']);
+    }
+
     public function test_accounting_policy_approval_enforces_rbac_audit_idempotency_and_blocks_dev_and_unapproved_posting(): void
     {
         $dev = User::factory()->create([
@@ -288,8 +305,8 @@ class AccountingEnterpriseTest extends TestCase
         $cro = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false]);
         $cro->assignRole('Client Relations Officer');
 
-        $taxCode = \App\Models\Accounting\TaxCode::query()->firstOrFail();
-        $postingRule = \App\Models\Accounting\AccountingPostingRule::query()->firstOrFail();
+        $taxCode = TaxCode::query()->firstOrFail();
+        $postingRule = AccountingPostingRule::query()->firstOrFail();
 
         // Developer, CEO, and CRO must NOT be able to approve tax/accounting policies by default
         foreach ([$dev, $ceo, $cro] as $actor) {
@@ -299,13 +316,13 @@ class AccountingEnterpriseTest extends TestCase
 
         // Unapproved posting rule cannot auto-post finalized entries
         $postingRule->update(['auto_post' => true, 'config_status' => 'pending_accounting_policy']);
-        $client = \App\Models\Client::query()->create([
+        $client = Client::query()->create([
             'client_code' => 'CL-GUARD-1',
             'client_type' => 'corporate',
             'display_name' => 'Guard Test Corp',
             'status' => 'active',
         ]);
-        $app = \App\Models\LoanApplication::query()->create([
+        $app = LoanApplication::query()->create([
             'application_no' => 'APP-GUARD-1',
             'primary_client_id' => $client->id,
             'status' => 'approved',
@@ -352,7 +369,7 @@ class AccountingEnterpriseTest extends TestCase
 
         // Duplicate approval is a safe idempotent no-op
         $this->actingAs($approver)->post("/accounting/tax-codes/{$taxCode->id}/approve")->assertRedirect();
-        $this->assertSame(1, \App\Models\AuditLog::query()->where('action', 'accounting.tax_code.approved')->where('resource_id', $taxCode->id)->count());
+        $this->assertSame(1, AuditLog::query()->where('action', 'accounting.tax_code.approved')->where('resource_id', $taxCode->id)->count());
 
         $this->actingAs($approver)->post("/accounting/posting-rules/{$postingRule->id}/approve")->assertRedirect();
         $this->assertSame('approved', $postingRule->fresh()->config_status);

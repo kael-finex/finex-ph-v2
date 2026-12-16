@@ -1,4 +1,5 @@
-import { Head } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { useState } from 'react';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,9 +10,10 @@ import { formatPhp } from '@/lib/format';
 export default function AccountingAnalytics({
     ratios,
     subledgerReconciliation,
+    filters,
 }: {
     analytics: Record<string, any>;
-    ratios: Record<string, { label: string; value: string | null; unit: string; formula: string }>;
+    ratios: Record<string, { label: string; value: string | null; unit: string; formula: string; explanation: string }>;
     subledgerReconciliation: {
         subledger_principal: string;
         gl_principal: string;
@@ -19,7 +21,9 @@ export default function AccountingAnalytics({
         is_reconciled: boolean;
         open_exceptions: Array<any>;
     };
+    filters: { date_from?: string; date_to?: string; as_of_date?: string };
 }) {
+    const [period, setPeriod] = useState(filters ?? {});
     const ratioList = Object.entries(ratios).map(([key, r]) => ({ key, ...r }));
 
     return (
@@ -30,6 +34,15 @@ export default function AccountingAnalytics({
                 description="Documented financial health ratios, zero-denominator safe metrics, and Lending Subledger vs GL reconciliation."
             />
 
+            <Card>
+                <CardContent className="flex flex-wrap items-end gap-3 pt-6">
+                    <label className="grid gap-1 text-xs font-medium">From<input type="date" value={period.date_from ?? ''} onChange={(e) => setPeriod({ ...period, date_from: e.target.value })} className="h-9 rounded-md border px-2 text-sm" /></label>
+                    <label className="grid gap-1 text-xs font-medium">To<input type="date" value={period.date_to ?? ''} onChange={(e) => setPeriod({ ...period, date_to: e.target.value, as_of_date: e.target.value })} className="h-9 rounded-md border px-2 text-sm" /></label>
+                    <label className="grid gap-1 text-xs font-medium">As of<input type="date" value={period.as_of_date ?? ''} onChange={(e) => setPeriod({ ...period, as_of_date: e.target.value })} className="h-9 rounded-md border px-2 text-sm" /></label>
+                    <button type="button" className="h-9 rounded-md bg-primary px-3 text-sm text-primary-foreground" onClick={() => router.get('/accounting/analytics', period, { preserveState: true, preserveScroll: true })}>Apply period</button>
+                </CardContent>
+            </Card>
+
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {ratioList.map((r) => (
                     <Card key={r.key}>
@@ -39,7 +52,7 @@ export default function AccountingAnalytics({
                                 {r.value === null ? 'Unavailable' : `${r.value}${r.unit}`}
                             </CardTitle>
                         </CardHeader>
-                        <CardContent className="text-xs text-muted-foreground">{r.formula}</CardContent>
+                        <CardContent className="space-y-1 text-xs text-muted-foreground"><div>{r.formula}</div><div>{r.explanation}</div></CardContent>
                     </Card>
                 ))}
             </div>
