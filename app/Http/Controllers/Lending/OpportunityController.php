@@ -296,7 +296,7 @@ class OpportunityController extends Controller
 
     public function transition(Request $request, LoanApplication $loanApplication, PipelineTransitionService $service): RedirectResponse
     {
-        abort_unless($request->user()?->can('loan-applications.update') || $request->user()?->can('workflow-instances.transition'), 403);
+        abort_unless($request->user()?->can('loan-applications.transition') || $request->user()?->can('loan-applications.update') || $request->user()?->can('workflow-instances.transition'), 403);
         Gate::authorize('view', $loanApplication);
 
         $validated = $request->validate([

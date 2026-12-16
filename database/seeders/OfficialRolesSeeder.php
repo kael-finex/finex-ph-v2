@@ -83,20 +83,29 @@ class OfficialRolesSeeder extends Seeder
                 'executive.dashboard', 'board.view', 'approval-authority.view', 'approval-authority.configure',
                 'committees.view', 'committees.manage', 'approvals.view', 'approvals.decide',
                 'credit-committee.view', 'credit-committee.decide',
-                'clients.view', 'loan-applications.view', 'loan-applications.transition', 'loan-applications.update',
-                'financial-assessments.view', 'disbursements.view', 'disbursements.approve',
-                'servicing.view', 'collections.view', 'legal.view', 'reports.view', 'reports.export',
-                'dashboards.credit-assessment', 'workflow-instances.view', 'workflow-instances.transition',
-                'documents.view', 'documents.download', 'industries.manage', 'tasks.view', 'activities.view',
+                'crm.view', 'clients.view', 'loan-applications.view', 'loan-applications.transition',
+                'credit-verifications.view', 'credit-investigations.view', 'financial-assessments.view',
+                'insurance.view', 'loan-documentation.view', 'loan-computations.view',
+                'disbursements.view', 'disbursements.approve',
+                'servicing.view', 'collections.view', 'legal.view',
+                'accounting.view', 'accounting.reports.view',
+                'reports.view', 'reports.export', 'audit-logs.view',
+                'dashboards.credit-assessment', 'workflow-instances.view',
+                'documents.view', 'documents.download', 'tasks.view', 'activities.view',
+                'chatter.view', 'saved-views.manage',
             ],
             'Chief Operating Officer' => [
                 'executive.dashboard', 'board.view', 'approval-authority.view', 'committees.view',
                 'approvals.view', 'approvals.decide', 'credit-committee.view', 'credit-committee.decide',
-                'clients.view', 'loan-applications.view', 'loan-applications.transition', 'loan-applications.update',
-                'financial-assessments.view', 'servicing.view', 'collections.view',
-                'reports.view', 'reports.export', 'dashboards.credit-assessment',
-                'workflow-instances.view', 'workflow-instances.transition',
+                'crm.view', 'clients.view', 'loan-applications.view', 'loan-applications.transition',
+                'credit-verifications.view', 'credit-investigations.view', 'financial-assessments.view',
+                'insurance.view', 'loan-documentation.view', 'loan-computations.view',
+                'disbursements.view', 'servicing.view', 'collections.view',
+                'accounting.view', 'accounting.reports.view',
+                'reports.view', 'reports.export', 'audit-logs.view',
+                'dashboards.credit-assessment', 'workflow-instances.view',
                 'documents.view', 'documents.download', 'tasks.view', 'activities.view',
+                'chatter.view', 'saved-views.manage',
             ],
             'Sales Manager' => [
                 'crm.view', 'crm.create', 'crm.update', 'crm.convert',
@@ -161,6 +170,9 @@ class OfficialRolesSeeder extends Seeder
 
         DB::transaction(function () use ($rolePermissions): void {
             foreach ($rolePermissions as $roleName => $perms) {
+                foreach ($perms as $perm) {
+                    Permission::findOrCreate($perm, 'web');
+                }
                 $role = Role::findOrCreate($roleName, 'web');
                 $role->forceFill(['is_active' => true, 'archived_at' => null])->save();
                 $role->syncPermissions($perms);

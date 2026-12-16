@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\DevQuickLoginController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\CRM\CrmLeadController;
+use App\Http\Controllers\Documents\FileExplorerController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
 use App\Http\Controllers\Governance\OperationsController;
 use App\Http\Controllers\Lending\ChecklistCatalogController;
@@ -137,7 +138,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
             ->middleware('password.confirm')
             ->name('approvals.decide');
 
-        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::get('documents', fn () => redirect('/files'))->name('documents.index');
         Route::post('instances/{instance}/documents', [DocumentController::class, 'store'])->name('documents.store');
         Route::post('documents/{document}/review', [DocumentController::class, 'review'])->name('documents.review');
         Route::get('documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview');
@@ -158,6 +159,19 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
         Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
         Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
+    });
+
+    // Universal Company File Explorer (/files)
+    Route::prefix('files')->name('files.')->group(function () {
+        Route::get('/', [FileExplorerController::class, 'index'])->name('index');
+        Route::post('star', [FileExplorerController::class, 'toggleStar'])->name('star');
+        Route::post('folders', [FileExplorerController::class, 'storeFolder'])->name('folders.store');
+        Route::post('upload', [FileExplorerController::class, 'upload'])->name('upload');
+        Route::patch('{document}/rename', [FileExplorerController::class, 'rename'])->name('rename');
+        Route::post('{document}/archive', [FileExplorerController::class, 'archive'])->name('archive');
+        Route::post('{document}/restore', [FileExplorerController::class, 'restore'])->name('restore');
+        Route::post('{document}/share', [FileExplorerController::class, 'share'])->name('share');
+        Route::delete('{document}/share/{recipient}', [FileExplorerController::class, 'revokeShare'])->name('share.revoke');
     });
 
     // Executive & Board Governance

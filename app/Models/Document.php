@@ -11,8 +11,12 @@ class Document extends Model
 {
     protected $fillable = [
         'uuid', 'reference_no', 'document_type_id', 'subject_type', 'subject_id',
-        'workflow_instance_id', 'requirement_uuid', 'checklist_item_id', 'title', 'status', 'current_version_no',
-        'physical_custody_location', 'uploaded_by',
+        'workflow_instance_id', 'requirement_uuid', 'checklist_item_id', 'title', 'display_name', 'status', 'current_version_no',
+        'physical_custody_location', 'uploaded_by', 'archived_at', 'archived_by', 'virtual_folder_id',
+    ];
+
+    protected $casts = [
+        'archived_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -45,5 +49,25 @@ class Document extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(DocumentReview::class)->orderByDesc('reviewed_at');
+    }
+
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'uploaded_by');
+    }
+
+    public function stars(): HasMany
+    {
+        return $this->hasMany(DocumentStar::class);
+    }
+
+    public function shares(): HasMany
+    {
+        return $this->hasMany(DocumentShare::class)->whereNull('revoked_at');
+    }
+
+    public function virtualFolder(): BelongsTo
+    {
+        return $this->belongsTo(DocumentFolder::class, 'virtual_folder_id');
     }
 }

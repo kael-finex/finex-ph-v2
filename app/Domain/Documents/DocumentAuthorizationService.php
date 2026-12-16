@@ -134,9 +134,8 @@ class DocumentAuthorizationService
 
     private function isRestrictedLeadUser(User $user): bool
     {
-        return $user->hasRole('User')
+        return $user->hasAnyRole(['User', 'Client Relations Officer'])
             && ! $user->hasAnyRole([
-                'Client Relations Officer',
                 'Sales Manager',
                 'Chief Executive Officer',
                 'Chief Operating Officer',

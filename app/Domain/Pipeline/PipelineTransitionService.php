@@ -230,7 +230,7 @@ class PipelineTransitionService
         ?int $expectedVersionLock = null,
         ?string $lostReason = null,
     ): LoanApplication {
-        if (! $actor->can('loan-applications.update') && ! $actor->can('workflow-instances.transition')) {
+        if (! $actor->can('loan-applications.transition') && ! $actor->can('loan-applications.update') && ! $actor->can('workflow-instances.transition')) {
             throw new LogicException('Unauthorized to transition opportunity stage.');
         }
 
