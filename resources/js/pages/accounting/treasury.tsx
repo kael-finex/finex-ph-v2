@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { PageContainer } from '@/components/page-container';
@@ -18,17 +18,24 @@ export default function TreasuryPage({
     payments,
     transfers,
     glCashAccounts,
+    bankTransactions,
+    reconciliations,
+    statementLines,
 }: {
     bankAccounts: Array<any>;
     payments: Array<any>;
     transfers: Array<any>;
     glCashAccounts: Array<any>;
+    bankTransactions: Array<any>;
+    reconciliations: Array<any>;
+    statementLines: Array<any>;
 }) {
     const { can } = usePermissions();
     const [bankOpen, setBankOpen] = useState(false);
     const [payOpen, setPayOpen] = useState(false);
     const [reconOpen, setReconOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
+    const [matchSelection, setMatchSelection] = useState<Record<number, string>>({});
 
     const bankForm = useForm({ bank_name: '', account_name: '', account_number: '', opening_balance: '0', gl_account_id: glCashAccounts[0]?.id ? String(glCashAccounts[0].id) : '' });
     const payForm = useForm({
@@ -41,6 +48,7 @@ export default function TreasuryPage({
         amount: '',
         reference_no: '',
         notes: '',
+        idempotency_key: `tr-${Date.now()}`,
     });
     const reconForm = useForm({ bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', statement_date: new Date().toISOString().slice(0, 10), statement_ending_balance: '' });
     const importForm = useForm<{ bank_account_id: string; statement_file: File | null }>({ bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', statement_file: null });
@@ -73,7 +81,7 @@ export default function TreasuryPage({
                                 <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Record Cash Flow</Button></DialogTrigger>
                                 <DialogContent>
                                     <DialogHeader><DialogTitle>Record Cash Inflow / Outflow</DialogTitle></DialogHeader>
-                                    <form onSubmit={(e) => { e.preventDefault(); payForm.post('/accounting/payments', { onSuccess: () => { payForm.reset('counterparty_name', 'amount', 'reference_no', 'notes'); setPayOpen(false); } }); }} className="space-y-3 pt-2">
+                                    <form onSubmit={(e) => { e.preventDefault(); payForm.post('/accounting/payments', { onSuccess: () => { payForm.reset('counterparty_name', 'amount', 'reference_no', 'notes'); payForm.setData('idempotency_key', `tr-${Date.now()}-${Math.random().toString(36).slice(2)}`); setPayOpen(false); } }); }} className="space-y-3 pt-2">
                                         <div className="grid grid-cols-2 gap-2">
                                             <div>
                                                 <Label className="text-xs">Direction</Label>
@@ -88,8 +96,8 @@ export default function TreasuryPage({
                                         <div className="grid grid-cols-2 gap-2">
                                             <div>
                                                 <Label className="text-xs">Bank Account</Label>
-                                                <select value={payForm.data.bank_account_id} onChange={(e) => payForm.setData('bank_account_id', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                                                    <option value="">None (Cash)</option>
+                                                <select value={payForm.data.bank_account_id} onChange={(e) => payForm.setData('bank_account_id', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs" required>
+                                                    <option value="">Select bank account</option>
                                                     {bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bank_name} ({b.account_number_masked})</option>)}
                                                 </select>
                                             </div>
@@ -117,6 +125,39 @@ export default function TreasuryPage({
                     </Card>
                 ))}
             </div>
+
+            <DataTable
+                title="Bank Reconciliations"
+                data={reconciliations}
+                rowKey={(reconciliation: any) => reconciliation.id}
+                columns={[
+                    { key: 'number', header: 'Reference', render: (r: any) => r.reconciliation_number },
+                    { key: 'bank', header: 'Bank', render: (r: any) => r.bank_account?.bank_name ?? '—' },
+                    { key: 'date', header: 'Statement Date', render: (r: any) => String(r.statement_date).slice(0, 10) },
+                    { key: 'statement', header: 'Statement Balance', align: 'right', render: (r: any) => formatPhp(r.statement_ending_balance) },
+                    { key: 'book', header: 'Book Balance', align: 'right', render: (r: any) => formatPhp(r.book_ending_balance) },
+                    { key: 'difference', header: 'Difference', align: 'right', render: (r: any) => formatPhp(r.difference) },
+                    { key: 'status', header: 'Status', render: (r: any) => <Badge variant="outline">{r.status}</Badge> },
+                ] satisfies DataTableColumn<any>[]}
+                emptyMessage="No bank reconciliations recorded."
+            />
+
+            <DataTable
+                title="Imported Bank Statement Lines"
+                data={statementLines}
+                rowKey={(line: any) => line.id}
+                searchPlaceholder="Search statement reference or description..."
+                searchValue={(line: any) => `${line.reference_no ?? ''} ${line.description}`}
+                columns={[
+                    { key: 'date', header: 'Date', render: (line: any) => String(line.line_date).slice(0, 10) },
+                    { key: 'description', header: 'Description', render: (line: any) => line.description },
+                    { key: 'debit', header: 'Debit', align: 'right', render: (line: any) => formatPhp(line.debit_amount) },
+                    { key: 'credit', header: 'Credit', align: 'right', render: (line: any) => formatPhp(line.credit_amount) },
+                    { key: 'status', header: 'Status', render: (line: any) => <Badge variant="outline">{line.match_status}</Badge> },
+                    { key: 'match', header: 'Book Match', render: (line: any) => line.match_status === 'matched' || !can('accounting.transactions.approve') ? '—' : <div className="flex gap-2"><select aria-label={`Book transaction for statement line ${line.id}`} value={matchSelection[line.id] ?? ''} onChange={(e) => setMatchSelection((current) => ({ ...current, [line.id]: e.target.value }))} className="h-8 rounded border border-input bg-background px-2 text-xs"><option value="">Select transaction</option>{bankTransactions.filter((transaction) => transaction.bank_account_id === line.bank_account_id && !transaction.is_reconciled).map((transaction) => <option key={transaction.id} value={transaction.id}>{transaction.reference_no ?? transaction.id} — {formatPhp(transaction.amount)}</option>)}</select><Button size="sm" variant="outline" disabled={!matchSelection[line.id]} onClick={() => router.post(`/accounting/bank-statements/${line.id}/match`, { bank_transaction_id: matchSelection[line.id] })}>Match</Button></div> },
+                ] satisfies DataTableColumn<any>[]}
+                emptyMessage="No imported statement lines."
+            />
 
             <DataTable
                 title="Cash Inflows & Outflows"

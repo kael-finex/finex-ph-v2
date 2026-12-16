@@ -48,6 +48,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -342,6 +343,7 @@ class AccountingWorkspaceController extends Controller
             'transfers' => InternalTransfer::query()->latest()->limit(30)->get(),
             'bankTransactions' => BankTransaction::query()->with('bankAccount:id,bank_name,account_code')->latest()->limit(50)->get(),
             'reconciliations' => BankReconciliation::query()->with('bankAccount:id,bank_name,account_code')->latest()->limit(20)->get(),
+            'statementLines' => BankStatementLine::query()->latest()->limit(100)->get(),
             'pettyCashFunds' => PettyCashFund::query()->with('custodian:id,name')->get(),
             'cashAdvances' => CashAdvance::query()->with('employee:id,name', 'department:id,name')->latest()->limit(30)->get(),
             'glCashAccounts' => ChartOfAccount::query()->where('account_type', 'asset')->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),
@@ -363,13 +365,11 @@ class AccountingWorkspaceController extends Controller
             'statement_ending_balance' => $statement->toDecimal(),
             'book_ending_balance' => $book->toDecimal(),
             'difference' => $difference->toDecimal(),
-            'status' => $difference->isZero() ? 'reconciled' : 'draft',
-            'reconciled_by' => $difference->isZero() ? $request->user()->id : null,
-            'reconciled_at' => $difference->isZero() ? now() : null,
+            'status' => 'draft',
         ]);
         $this->auditLogger->log('accounting.bank.reconciliation.created', BankReconciliation::class, $reconciliation->id, null, ['status' => $reconciliation->status, 'difference' => $reconciliation->difference], $request->user());
 
-        return back()->with('status', $difference->isZero() ? 'Bank reconciliation completed.' : 'Bank reconciliation saved with an exception for review.');
+        return back()->with('status', 'Draft bank reconciliation saved for statement-line matching and review.');
     }
 
     public function importBankStatement(Request $request): RedirectResponse
@@ -412,22 +412,38 @@ class AccountingWorkspaceController extends Controller
     {
         abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
         $validated = $request->validate(['bank_transaction_id' => ['required', 'integer', 'exists:bank_transactions,id']]);
-        $transaction = BankTransaction::query()->findOrFail($validated['bank_transaction_id']);
-        abort_unless((int) $transaction->bank_account_id === (int) $line->bank_account_id, 422);
-        $lineAmount = Money::fromDecimal((string) $line->credit_amount)->add(Money::fromDecimal((string) $line->debit_amount));
-        if ($lineAmount->centavos() !== Money::fromDecimal((string) $transaction->amount)->centavos()) {
-            return back()->withErrors(['line' => 'Statement line and book transaction amounts do not match.']);
+        try {
+            DB::transaction(function () use ($line, $validated, $request): void {
+                $lockedLine = BankStatementLine::query()->whereKey($line->id)->lockForUpdate()->firstOrFail();
+                $transaction = BankTransaction::query()->whereKey($validated['bank_transaction_id'])->lockForUpdate()->firstOrFail();
+                if ($lockedLine->match_status === 'matched' || $transaction->is_reconciled
+                    || BankReconciliationMatch::query()->where('bank_statement_line_id', $lockedLine->id)->orWhere('bank_transaction_id', $transaction->id)->exists()) {
+                    throw new \LogicException('The statement line or bank transaction is already matched.');
+                }
+                if ((int) $transaction->bank_account_id !== (int) $lockedLine->bank_account_id) {
+                    throw new \LogicException('The statement line and bank transaction belong to different accounts.');
+                }
+                $isInflow = in_array($transaction->transaction_type, ['deposit', 'transfer_in', 'interest'], true);
+                $isOutflow = in_array($transaction->transaction_type, ['withdrawal', 'transfer_out', 'fee'], true);
+                $lineAmount = Money::fromDecimal((string) ($isInflow ? $lockedLine->credit_amount : $lockedLine->debit_amount));
+                $oppositeAmount = Money::fromDecimal((string) ($isInflow ? $lockedLine->debit_amount : $lockedLine->credit_amount));
+                if ((! $isInflow && ! $isOutflow) || ! $oppositeAmount->isZero()
+                    || ! $lineAmount->equals(Money::fromDecimal((string) $transaction->amount))) {
+                    throw new \LogicException('Statement direction and amount must match the book transaction.');
+                }
+                $reconciliation = BankReconciliation::query()->where('bank_account_id', $lockedLine->bank_account_id)
+                    ->where('status', 'draft')->latest('id')->first();
+                if (! $reconciliation || $lockedLine->line_date->greaterThan($reconciliation->statement_date)) {
+                    throw new \LogicException('Create a draft reconciliation covering this statement date before matching.');
+                }
+                BankReconciliationMatch::query()->create(['bank_reconciliation_id' => $reconciliation->id, 'bank_statement_line_id' => $lockedLine->id, 'bank_transaction_id' => $transaction->id, 'matched_amount' => $transaction->amount]);
+                $lockedLine->update(['match_status' => 'matched']);
+                $transaction->update(['is_reconciled' => true]);
+                $this->auditLogger->log('accounting.bank.statement.matched', BankStatementLine::class, $lockedLine->id, ['match_status' => 'unmatched'], ['match_status' => 'matched', 'bank_transaction_id' => $transaction->id], $request->user());
+            });
+        } catch (\LogicException $e) {
+            return back()->withErrors(['line' => $e->getMessage()]);
         }
-        $reconciliationId = BankReconciliation::query()->where('bank_account_id', $line->bank_account_id)->latest('id')->value('id');
-        if (! $reconciliationId) {
-            return back()->withErrors(['line' => 'Create a reconciliation for this bank account before matching statement lines.']);
-        }
-        DB::transaction(function () use ($line, $transaction, $reconciliationId): void {
-            BankReconciliationMatch::query()->create(['bank_reconciliation_id' => $reconciliationId, 'bank_statement_line_id' => $line->id, 'bank_transaction_id' => $transaction->id, 'matched_amount' => $transaction->amount]);
-            $line->update(['match_status' => 'matched']);
-            $transaction->update(['is_reconciled' => true]);
-        });
-        $this->auditLogger->log('accounting.bank.statement.matched', BankStatementLine::class, $line->id, ['match_status' => $line->getOriginal('match_status')], ['match_status' => 'matched', 'bank_transaction_id' => $transaction->id], $request->user());
 
         return back()->with('status', 'Bank statement line matched.');
     }

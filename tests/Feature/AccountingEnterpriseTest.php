@@ -13,6 +13,10 @@ use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Accounting\AccountingSupplier;
 use App\Models\Accounting\AssetCategory;
 use App\Models\Accounting\BankAccount;
+use App\Models\Accounting\BankReconciliation;
+use App\Models\Accounting\BankStatementImport;
+use App\Models\Accounting\BankStatementLine;
+use App\Models\Accounting\BankTransaction;
 use App\Models\Accounting\FixedAsset;
 use App\Models\Accounting\TaxCode;
 use App\Models\AuditLog;
@@ -28,6 +32,7 @@ use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use InvalidArgumentException;
 use LogicException;
 use Tests\TestCase;
@@ -109,6 +114,44 @@ class AccountingEnterpriseTest extends TestCase
         $viewer->givePermissionTo('accounting.transactions.view');
         $this->actingAs($viewer)->get("/accounting/customers/{$customer->id}/statement.csv")->assertOk();
         $this->actingAs($viewer)->get("/accounting/suppliers/{$supplier->id}/statement.csv")->assertOk();
+    }
+
+    public function test_bank_reconciliation_stays_draft_until_review_and_rejects_duplicate_or_wrong_direction_matches(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $checker = User::factory()->create(['account_status' => 'active']);
+        $maker->givePermissionTo('accounting.transactions.create');
+        $checker->givePermissionTo('accounting.transactions.approve');
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-TEST-REC', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Operating', 'account_number_masked' => '****1234', 'opening_balance' => '0.00', 'book_balance' => '100.00', 'available_balance' => '100.00']);
+
+        $this->actingAs($maker)->post('/accounting/reconciliations', ['bank_account_id' => $bank->id, 'statement_date' => '2026-12-15', 'statement_ending_balance' => '100.00'])->assertRedirect();
+        $this->assertSame('draft', BankReconciliation::query()->firstOrFail()->status);
+
+        $import = BankStatementImport::query()->create(['bank_account_id' => $bank->id, 'filename' => 'synthetic.csv', 'file_hash' => str_repeat('a', 64), 'statement_from' => '2026-12-15', 'statement_to' => '2026-12-15', 'line_count' => 1, 'imported_by' => $maker->id]);
+        $line = BankStatementLine::query()->create(['bank_statement_import_id' => $import->id, 'bank_account_id' => $bank->id, 'line_date' => '2026-12-15', 'description' => 'Synthetic deposit', 'debit_amount' => '0.00', 'credit_amount' => '100.00', 'match_status' => 'unmatched']);
+        $transaction = BankTransaction::query()->create(['bank_account_id' => $bank->id, 'transaction_date' => '2026-12-15', 'transaction_type' => 'deposit', 'amount' => '100.00', 'description' => 'Synthetic deposit']);
+        $this->actingAs($checker)->from('/accounting/treasury')->post("/accounting/bank-statements/{$line->id}/match", ['bank_transaction_id' => $transaction->id])->assertRedirect('/accounting/treasury')->assertSessionHasNoErrors();
+        $this->assertSame('matched', $line->fresh()->match_status);
+        $this->assertSame('draft', BankReconciliation::query()->firstOrFail()->status);
+        $this->actingAs($checker)->from('/accounting/treasury')->post("/accounting/bank-statements/{$line->id}/match", ['bank_transaction_id' => $transaction->id])->assertSessionHasErrors('line');
+
+        $wrongLine = BankStatementLine::query()->create(['bank_statement_import_id' => $import->id, 'bank_account_id' => $bank->id, 'line_date' => '2026-12-15', 'description' => 'Wrong direction', 'debit_amount' => '100.00', 'credit_amount' => '0.00', 'match_status' => 'unmatched']);
+        $otherDeposit = BankTransaction::query()->create(['bank_account_id' => $bank->id, 'transaction_date' => '2026-12-15', 'transaction_type' => 'deposit', 'amount' => '100.00', 'description' => 'Other deposit']);
+        $this->actingAs($checker)->from('/accounting/treasury')->post("/accounting/bank-statements/{$wrongLine->id}/match", ['bank_transaction_id' => $otherDeposit->id])->assertSessionHasErrors('line');
+        $this->assertSame('unmatched', $wrongLine->fresh()->match_status);
+    }
+
+    public function test_bank_statement_csv_import_persists_lines_and_rejects_duplicate_file(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $maker->givePermissionTo('accounting.transactions.create');
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-TEST-CSV', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Operating', 'account_number_masked' => '****4321', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00']);
+        $csv = "date,description,debit,credit,reference\n2026-12-15,Synthetic deposit,0.00,100.00,DEP-001\n";
+
+        $this->actingAs($maker)->from('/accounting/treasury')->post('/accounting/bank-statements/import', ['bank_account_id' => $bank->id, 'statement_file' => UploadedFile::fake()->createWithContent('statement.csv', $csv)])->assertRedirect('/accounting/treasury')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('bank_statement_lines', ['bank_account_id' => $bank->id, 'reference_no' => 'DEP-001', 'credit_amount' => '100.00']);
+        $this->actingAs($maker)->from('/accounting/treasury')->post('/accounting/bank-statements/import', ['bank_account_id' => $bank->id, 'statement_file' => UploadedFile::fake()->createWithContent('statement.csv', $csv)])->assertSessionHasErrors('statement_file');
+        $this->assertDatabaseCount('bank_statement_imports', 1);
     }
 
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
