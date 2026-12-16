@@ -259,6 +259,10 @@ class IndustryChecklistService
             throw new LogicException('Checklist item does not belong to this lead.');
         }
 
+        if ($this->isRestrictedLeadUser($actor) && (int) $lead->assigned_cro_id !== (int) $actor->id) {
+            throw new LogicException('You may only update checklist items for Leads assigned to you.');
+        }
+
         if (! in_array($status, self::ALL_STATUSES, true)) {
             throw new LogicException("Invalid checklist status [{$status}].");
         }
@@ -314,6 +318,10 @@ class IndustryChecklistService
     ): LeadChecklistItem {
         if ((int) $item->lead_id !== (int) $lead->id) {
             throw new LogicException('Checklist item does not belong to this lead.');
+        }
+
+        if ($this->isRestrictedLeadUser($actor) && (int) $lead->assigned_cro_id !== (int) $actor->id) {
+            throw new LogicException('You may only upload documents for Leads assigned to you.');
         }
 
         if (! $actor->can('documents.upload') && ! $actor->can('crm.update')) {
@@ -437,5 +445,17 @@ class IndustryChecklistService
     public function summarizeLeadChecklist(Lead $lead): array
     {
         return app(DocumentProgressService::class)->summarizeLead($lead);
+    }
+
+    private function isRestrictedLeadUser(User $user): bool
+    {
+        return $user->hasRole('User')
+            && ! $user->hasAnyRole([
+                'Client Relations Officer',
+                'Sales Manager',
+                'Chief Executive Officer',
+                'Chief Operating Officer',
+                'Developer',
+            ]);
     }
 }

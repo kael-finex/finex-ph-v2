@@ -33,6 +33,7 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
+        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
         $this->seed(ChecklistCatalogSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
@@ -55,12 +56,12 @@ class Phase7UnifiedLifecycleTest extends TestCase
     public function test_complete_multi_role_unified_lifecycle_from_lead_to_collections(): void
     {
         $cro = $this->roleUser('Client Relations Officer');
-        $cad = $this->roleUser('Internal CAD Officer', ['credit-verifications.manage', 'credit-investigations.manage', 'financial-assessments.manage']);
-        $compliance = $this->roleUser('Compliance Officer');
-        $crecom = $this->roleUser('Credit Committee Approver', ['loan-applications.update']);
-        $ldoc = $this->roleUser('Loan Documentation Officer', ['insurance.manage', 'loan-documentation.manage', 'disbursements.prepare', 'loan-applications.update']);
-        $finance = $this->roleUser('Finance Manager', ['disbursements.approve', 'disbursements.release', 'payments.record', 'loan-applications.update']);
-        $collector = $this->roleUser('Collections Accounting Officer');
+        $cad = $this->roleUser('Credit Assessment Department', ['credit-verifications.manage', 'credit-investigations.manage', 'financial-assessments.manage']);
+        $compliance = $this->roleUser('Chief Operating Officer', ['compliance-screenings.manage', 'compliance-screenings.certify']);
+        $crecom = $this->roleUser('Chief Executive Officer', ['loan-applications.update', 'credit-committee.decide', 'approvals.decide']);
+        $ldoc = $this->roleUser('Credit Assessment Department', ['insurance.manage', 'loan-documentation.manage', 'disbursements.prepare', 'loan-applications.update']);
+        $finance = $this->roleUser('Chief Executive Officer', ['disbursements.approve', 'disbursements.release', 'payments.record', 'loan-applications.update']);
+        $collector = $this->roleUser('Credit Assessment Department', ['collections.view', 'collections.manage']);
 
         // 1-3: CRO creates Lead, qualifies, converts to Opportunity
         $this->actingAs($cro)->post('/crm/leads', [
@@ -89,9 +90,18 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->actingAs($crecom)->post("/lending/applications/{$opp->id}/committee-decisions", ['decision' => 'approved', 'decision_notes' => 'Approved by CRECOM'])->assertRedirect();
 
         // Move Opportunity through stages up to awaiting_insurance
-        foreach (['scheduled', 'ongoing', 'for_approval', 'contracted', 'awaiting_insurance'] as $st) {
-            $this->actingAs($crecom)->post("/opportunities/{$opp->id}/transition", ['stage' => $st, 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        foreach (['scheduled', 'ongoing', 'for_approval'] as $st) {
+            $this->actingAs($cad)->post("/opportunities/{$opp->id}/transition", ['stage' => $st, 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
         }
+        $this->actingAs($crecom)->post("/opportunities/{$opp->id}/transition", ['stage' => 'contracted', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'awaiting_insurance', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+
+        \App\Models\LoanDocumentation::query()->create([
+            'loan_application_id' => $opp->id,
+            'client_approval_status' => 'client_approved',
+            'signing_status' => 'signed',
+            'updated_by' => $ldoc->id,
+        ]);
 
         // 9-10: Unconfirmed insurance must block transition to 'for_disbursement'
         $this->actingAs($ldoc)->post("/lending/applications/{$opp->id}/insurance", [

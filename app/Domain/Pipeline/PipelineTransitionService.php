@@ -286,16 +286,7 @@ class PipelineTransitionService
             }
 
             if ($targetStage === 'for_disbursement') {
-                $hasConfirmedInsurance = $locked->insuranceRecords()
-                    ->where('status', 'policy_confirmed')
-                    ->exists()
-                    || $locked->pioneerDeclarations()
-                        ->whereIn('status', ['confirmed', 'issued', 'approved'])
-                        ->exists();
-
-                if ($locked->opportunity_stage === 'awaiting_insurance' && ! $hasConfirmedInsurance) {
-                    throw new LogicException('Cannot move to For disbursement until insurance is confirmed (policy_confirmed).');
-                }
+                $this->assertDisbursementReadiness($locked);
             }
 
             if ($targetStage === 'lost' && trim((string) $lostReason) === '') {
@@ -382,10 +373,57 @@ class PipelineTransitionService
             }
         }
 
+        if ($targetStage === 'for_disbursement') {
+            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources'])) {
+                throw new LogicException('Only CAD or HR may transition an application to Disbursement.');
+            }
+        }
+
         if ($currentStage === 'awaiting_insurance' && in_array($targetStage, ['for_disbursement', 'lost'], true)) {
             if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources'])) {
                 throw new LogicException('Only CAD or HR may transition Processing Insurance.');
             }
+        }
+    }
+
+    private function assertDisbursementReadiness(LoanApplication $locked): void
+    {
+        $hasApprovedDecision = CreditCommitteeReview::query()
+            ->where('loan_application_id', $locked->id)
+            ->whereIn('decision', ['approved', 'conditionally_approved'])
+            ->exists()
+            || CreditApprovalMemo::query()
+                ->where('loan_application_id', $locked->id)
+                ->where('status', 'approved')
+                ->exists();
+
+        if (! $hasApprovedDecision) {
+            throw new LogicException('Cannot move to Disbursement without an approved Credit Committee decision or Credit Approval Memo.');
+        }
+
+        $doc = $locked->documentation()->first();
+        if (! $doc || $doc->client_approval_status !== 'client_approved' || $doc->signing_status !== 'signed') {
+            throw new LogicException('Cannot move to Disbursement until client confirmation and signed contract are recorded.');
+        }
+
+        $hasConfirmedInsurance = $locked->insuranceRecords()
+            ->where('status', 'policy_confirmed')
+            ->exists()
+            || $locked->pioneerDeclarations()
+                ->whereIn('status', ['confirmed', 'issued', 'approved'])
+                ->exists();
+
+        if (! $hasConfirmedInsurance) {
+            throw new LogicException('Cannot move to Disbursement until insurance is confirmed (policy_confirmed).');
+        }
+
+        $missingMandatory = $locked->checklistItems()
+            ->where('requirement_level', 'required')
+            ->whereNotIn('status', ['verified', 'not_applicable'])
+            ->count();
+
+        if ($missingMandatory > 0) {
+            throw new LogicException("Cannot move to Disbursement while {$missingMandatory} mandatory checklist requirement(s) remain unverified.");
         }
     }
 }

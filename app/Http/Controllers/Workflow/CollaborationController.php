@@ -32,19 +32,28 @@ class CollaborationController extends Controller
             ->paginate(25)
             ->withQueryString();
 
-        $isInvestigatorOnly = $user->hasRole('Credit Investigator')
-            && ! $user->hasAnyRole(['Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Developer']);
+        $hasGlobalInvestigationScope = $user->hasAnyRole([
+            'Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Developer',
+        ]);
+        $isInvestigator = $user->hasRole('Credit Investigator');
+        $isCroOrSales = $user->hasAnyRole(['Client Relations Officer', 'Sales Manager']);
 
-        $investigations = \App\Models\CreditInvestigation::query()
-            ->with(['loanApplication:id,application_no,opportunity_stage,primary_client_id', 'loanApplication.primaryClient:id,display_name', 'investigator:id,name'])
-            ->whereNotNull('scheduled_date')
-            ->when($isInvestigatorOnly, fn ($q) => $q->where('assigned_investigator_id', $user->id))
-            ->when($investigatorFilter, fn ($q) => $q->where('assigned_investigator_id', $investigatorFilter))
-            ->when($statusFilter !== '', fn ($q) => $q->where('appointment_status', $statusFilter))
-            ->orderBy('scheduled_date')
-            ->orderBy('start_time')
-            ->get();
+        if ($hasGlobalInvestigationScope || $isInvestigator || $isCroOrSales) {
+            $investigations = \App\Models\CreditInvestigation::query()
+                ->with(['loanApplication:id,application_no,opportunity_stage,primary_client_id,assigned_cro_id', 'loanApplication.primaryClient:id,display_name', 'investigator:id,name'])
+                ->whereNotNull('scheduled_date')
+                ->when(! $hasGlobalInvestigationScope && $isInvestigator, fn ($q) => $q->where('assigned_investigator_id', $user->id))
+                ->when(! $hasGlobalInvestigationScope && ! $isInvestigator && $isCroOrSales, fn ($q) => $q->whereHas('loanApplication', fn ($lq) => $lq->where('assigned_cro_id', $user->id)))
+                ->when($investigatorFilter && $hasGlobalInvestigationScope, fn ($q) => $q->where('assigned_investigator_id', $investigatorFilter))
+                ->when($statusFilter !== '', fn ($q) => $q->where('appointment_status', $statusFilter))
+                ->orderBy('scheduled_date')
+                ->orderBy('start_time')
+                ->get();
+        } else {
+            $investigations = collect();
+        }
 
+        $canSchedule = $user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']);
         $todayManila = now('Asia/Manila')->toDateString();
 
         return Inertia::render('workflows/activities/index', [
@@ -55,14 +64,18 @@ class CollaborationController extends Controller
             'investigations' => $investigations,
             'todayAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) === $todayManila && $i->appointment_status === 'scheduled')->values(),
             'upcomingAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) > $todayManila && $i->appointment_status === 'scheduled')->values(),
-            'investigators' => \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
-            'opportunitiesForScheduling' => \App\Models\LoanApplication::query()
-                ->with('primaryClient:id,display_name')
-                ->whereIn('opportunity_stage', ['new', 'scheduled'])
-                ->orderByDesc('id')
-                ->limit(50)
-                ->get(['id', 'application_no', 'opportunity_stage', 'primary_client_id']),
-            'canScheduleInvestigations' => $user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Credit Investigator']),
+            'investigators' => $canSchedule
+                ? \App\Models\User::query()->where('account_status', 'active')->role(['Credit Investigator', 'Credit Assessment Department'])->orderBy('name')->get(['id', 'name'])
+                : [],
+            'opportunitiesForScheduling' => $canSchedule
+                ? \App\Models\LoanApplication::query()
+                    ->with('primaryClient:id,display_name')
+                    ->whereIn('opportunity_stage', ['new', 'scheduled'])
+                    ->orderByDesc('id')
+                    ->limit(50)
+                    ->get(['id', 'application_no', 'opportunity_stage', 'primary_client_id'])
+                : [],
+            'canScheduleInvestigations' => $canSchedule || $isInvestigator,
             'filters' => [
                 'investigator_id' => $investigatorFilter ? (string) $investigatorFilter : '',
                 'appointment_status' => $statusFilter,

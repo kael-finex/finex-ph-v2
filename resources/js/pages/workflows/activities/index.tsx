@@ -50,10 +50,22 @@ export default function ActivitiesIndex({
         notes: '',
     });
 
-    const selectedDay = todayManila || new Date().toISOString().slice(0, 10);
+    const formatLocalYmd = (dt: Date): string => {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
+
+    const parseYmdLocal = (ymd: string): Date => {
+        const [y, m, d] = ymd.split('-').map(Number);
+        return new Date(y, (m || 1) - 1, d || 1);
+    };
+
+    const selectedDay = todayManila || formatLocalYmd(new Date());
 
     const monthDays = useMemo(() => {
-        const base = new Date(`${selectedDay}T00:00:00`);
+        const base = parseYmdLocal(selectedDay);
         const year = base.getFullYear();
         const month = base.getMonth();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -65,12 +77,11 @@ export default function ActivitiesIndex({
     }, [selectedDay]);
 
     const weekDays = useMemo(() => {
-        const base = new Date(`${selectedDay}T00:00:00`);
+        const base = parseYmdLocal(selectedDay);
         const dayOfWeek = base.getDay();
         return Array.from({ length: 7 }, (_, i) => {
-            const dt = new Date(base);
-            dt.setDate(base.getDate() - dayOfWeek + i);
-            return dt.toISOString().slice(0, 10);
+            const dt = new Date(base.getFullYear(), base.getMonth(), base.getDate() - dayOfWeek + i);
+            return formatLocalYmd(dt);
         });
     }, [selectedDay]);
 

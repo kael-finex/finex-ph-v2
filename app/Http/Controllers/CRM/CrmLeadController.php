@@ -354,6 +354,14 @@ class CrmLeadController extends Controller
         \App\Models\LeadChecklistItem $checklistItem,
         \App\Domain\Lending\IndustryChecklistService $service,
     ): RedirectResponse {
+        abort_unless(
+            $request->user()?->can('crm.update')
+                || $request->user()?->can('documents.review')
+                || $request->user()?->can('documents.reject'),
+            403,
+        );
+        $this->authorizeLeadRecord($request->user(), $lead);
+
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:pending,received,verified,not_applicable,rejected,resubmission_required'],
             'remarks' => ['nullable', 'string', 'max:1000'],
@@ -380,6 +388,9 @@ class CrmLeadController extends Controller
         \App\Models\LeadChecklistItem $checklistItem,
         \App\Domain\Lending\IndustryChecklistService $service,
     ): RedirectResponse {
+        abort_unless($request->user()?->can('crm.update') || $request->user()?->can('documents.upload'), 403);
+        $this->authorizeLeadRecord($request->user(), $lead);
+
         $validated = $request->validate([
             'file' => ['required', 'file', 'max:10240'],
             'remarks' => ['nullable', 'string', 'max:1000'],

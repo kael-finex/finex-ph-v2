@@ -198,6 +198,13 @@ class OfficialRolesSimplificationTest extends TestCase
         $service->transitionOpportunity($opp->fresh(), 'awaiting_insurance', $cad);
         $this->assertSame('awaiting_insurance', $opp->fresh()->opportunity_stage);
 
+        \App\Models\LoanDocumentation::query()->create([
+            'loan_application_id' => $opp->id,
+            'client_approval_status' => 'client_approved',
+            'signing_status' => 'signed',
+            'updated_by' => $cad->id,
+        ]);
+
         \App\Models\InsuranceRecord::query()->create([
             'loan_application_id' => $opp->id,
             'provider_or_broker' => 'Pioneer',

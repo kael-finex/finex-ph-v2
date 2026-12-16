@@ -45,7 +45,93 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, HasRoles, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable {
+        HasRoles::hasRole as protected spatieHasRole;
+        HasRoles::hasAnyRole as protected spatieHasAnyRole;
+        HasRoles::hasAllRoles as protected spatieHasAllRoles;
+        HasRoles::getRoleNames as protected spatieGetRoleNames;
+        HasRoles::getPermissionsViaRoles as protected spatieGetPermissionsViaRoles;
+    }
+
+    /**
+     * Active (non-archived) Spatie roles assigned to this user.
+     */
+    public function activeRoles(): \Illuminate\Support\Collection
+    {
+        return $this->roles->filter(
+            fn ($role) => (bool) ($role->is_active ?? true) && $role->archived_at === null
+        )->values();
+    }
+
+    public function hasRole($roles, ?string $guard = null): bool
+    {
+        $activeNames = $this->activeRoles()
+            ->when($guard !== null, fn ($c) => $c->where('guard_name', $guard))
+            ->pluck('name')
+            ->all();
+
+        if (is_string($roles)) {
+            if (str_contains($roles, '|')) {
+                $roles = explode('|', $roles);
+            } else {
+                return in_array($roles, $activeNames, true);
+            }
+        }
+
+        if ($roles instanceof \Spatie\Permission\Contracts\Role) {
+            return (bool) ($roles->is_active ?? true)
+                && $roles->archived_at === null
+                && in_array($roles->name, $activeNames, true);
+        }
+
+        if (is_iterable($roles)) {
+            foreach ($roles as $role) {
+                if ($this->hasRole($role, $guard)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    public function hasAnyRole(...$roles): bool
+    {
+        $flat = count($roles) === 1 && is_iterable($roles[0]) ? $roles[0] : $roles;
+
+        return $this->hasRole($flat);
+    }
+
+    public function hasAllRoles($roles, ?string $guard = null): bool
+    {
+        if (is_string($roles)) {
+            $roles = str_contains($roles, '|') ? explode('|', $roles) : [$roles];
+        }
+
+        foreach ($roles as $role) {
+            if (! $this->hasRole($role, $guard)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function getRoleNames(): \Illuminate\Support\Collection
+    {
+        return $this->activeRoles()->pluck('name');
+    }
+
+    public function getPermissionsViaRoles(): \Illuminate\Support\Collection
+    {
+        return $this->loadMissing('roles', 'roles.permissions')
+            ->activeRoles()
+            ->flatMap(fn ($role) => $role->permissions)
+            ->sort()
+            ->values();
+    }
 
     public const PRIVILEGED_MFA_ROLES = [
         'Developer',

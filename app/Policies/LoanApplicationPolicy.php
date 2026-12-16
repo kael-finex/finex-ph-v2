@@ -19,17 +19,32 @@ class LoanApplicationPolicy
         }
 
         if ($user->hasAnyRole([
-            'Developer', 'Chief Executive Officer', 'Chief Operating Officer',
-            'Credit Assessment Department', 'Credit Investigator', 'Human Resources', 'Sales Manager',
-            'System Administrator', 'CAD Manager', 'Internal CAD Officer', 'Compliance Officer',
-            'Credit Committee Approver', 'Executive Approver', 'Loan Documentation Officer', 'Office Admin', 'Credit Analyst',
+            'Developer',
+            'Chief Executive Officer',
+            'Chief Operating Officer',
+            'Credit Assessment Department',
+            'Sales Manager',
         ])) {
             return true;
         }
 
-        return $application->assigned_cro_id === $user->id
-            || $application->assigned_cad_id === $user->id
-            || ($application->assigned_department_id !== null && $user->belongsToDepartment($application->assigned_department_id));
+        if ($user->hasRole('Credit Investigator')) {
+            return $application->investigations()
+                ->where('assigned_investigator_id', $user->id)
+                ->exists();
+        }
+
+        if ($user->hasRole('Human Resources')) {
+            return $application->opportunity_stage === 'awaiting_insurance'
+                || $application->insuranceRecords()->where('assigned_to', $user->id)->exists();
+        }
+
+        if ($user->hasRole('Client Relations Officer')) {
+            return (int) $application->assigned_cro_id === (int) $user->id
+                || ($application->assigned_department_id !== null && $user->belongsToDepartment($application->assigned_department_id));
+        }
+
+        return false;
     }
 
     public function create(User $user): bool

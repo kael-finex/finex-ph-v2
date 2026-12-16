@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Workflow;
 
+use App\Domain\Documents\DocumentAuthorizationService;
 use App\Domain\Documents\PrivateDocumentService;
+use App\Domain\Workflow\SubjectRegistry;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\DocumentType;
@@ -16,11 +18,11 @@ use Throwable;
 
 class DocumentController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, DocumentAuthorizationService $authService): Response
     {
         abort_unless($request->user()?->can('documents.view'), 403);
 
-        $documents = Document::query()
+        $documents = $authService->scopeDocumentsQuery(Document::query(), $request->user())
             ->with(['documentType:id,code,name', 'workflowInstance:id,uuid,reference_no,title', 'versions'])
             ->latest('updated_at')
             ->paginate(25)
@@ -32,9 +34,17 @@ class DocumentController extends Controller
         ]);
     }
 
-    public function store(Request $request, WorkflowInstance $instance, PrivateDocumentService $service): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        WorkflowInstance $instance,
+        PrivateDocumentService $service,
+        DocumentAuthorizationService $authService,
+    ): RedirectResponse {
         abort_unless($request->user()?->can('documents.upload'), 403);
+
+        $canonicalSubjectId = (int) ($instance->subject_id ?: $instance->id);
+        $canonicalSubjectType = SubjectRegistry::resolve($instance->subject_type);
+        $authService->authorizeSubject($request->user(), $canonicalSubjectType, $canonicalSubjectId);
 
         $validated = $request->validate([
             'document_type_id' => ['required', 'integer', 'exists:document_types,id'],
@@ -48,12 +58,25 @@ class DocumentController extends Controller
             ? Document::query()->findOrFail($validated['existing_document_id'])
             : null;
 
+        if ($existing) {
+            $existingClass = class_exists($existing->subject_type)
+                ? $existing->subject_type
+                : SubjectRegistry::resolve($existing->subject_type);
+
+            abort_unless(
+                $existingClass === $canonicalSubjectType
+                    && (int) $existing->subject_id === $canonicalSubjectId,
+                403,
+                'Replacement document does not belong to the authorized parent record.',
+            );
+        }
+
         try {
             $service->upload(
                 file: $request->file('file'),
                 docType: $docType,
                 subjectType: $instance->subject_type,
-                subjectId: $instance->id,
+                subjectId: $canonicalSubjectId,
                 instance: $instance,
                 title: $validated['title'],
                 actor: $request->user(),
@@ -66,9 +89,14 @@ class DocumentController extends Controller
         return back()->with('status', 'Document uploaded to private storage.');
     }
 
-    public function review(Request $request, Document $document, PrivateDocumentService $service): RedirectResponse
-    {
+    public function review(
+        Request $request,
+        Document $document,
+        PrivateDocumentService $service,
+        DocumentAuthorizationService $authService,
+    ): RedirectResponse {
         abort_unless($request->user()?->can('documents.review'), 403);
+        $authService->authorizeDocument($request->user(), $document);
 
         $validated = $request->validate([
             'decision' => ['required', 'in:verified,rejected,correction_requested'],
@@ -80,9 +108,14 @@ class DocumentController extends Controller
         return back()->with('status', "Document marked [{$validated['decision']}].");
     }
 
-    public function download(Request $request, Document $document, PrivateDocumentService $service): StreamedResponse
-    {
+    public function download(
+        Request $request,
+        Document $document,
+        PrivateDocumentService $service,
+        DocumentAuthorizationService $authService,
+    ): StreamedResponse {
         abort_unless($request->user()?->can('documents.download'), 403);
+        $authService->authorizeDocument($request->user(), $document);
 
         return $service->download($document, $request->user(), (string) $request->ip());
     }

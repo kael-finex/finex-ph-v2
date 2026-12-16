@@ -30,6 +30,7 @@ use App\Models\UserViewPreference;
 use App\Models\WorkflowTask;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use LogicException;
@@ -44,6 +45,7 @@ class OpportunityController extends Controller
         $outcome = trim((string) $request->query('outcome', 'active'));
         $stageFilter = trim((string) $request->query('stage', ''));
 
+        $user = $request->user();
         $query = LoanApplication::query()
             ->with([
                 'primaryClient:id,client_code,display_name',
@@ -63,6 +65,23 @@ class OpportunityController extends Controller
             ])
             ->withCount('documents')
             ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
+
+        $hasGlobalOppScope = $user->hasAnyRole([
+            'Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager',
+        ]);
+        if (! $hasGlobalOppScope) {
+            if ($user->hasRole('Credit Investigator')) {
+                $query->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id));
+            } elseif ($user->hasRole('Human Resources')) {
+                $query->where(fn ($q) => $q
+                    ->where('opportunity_stage', 'awaiting_insurance')
+                    ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)));
+            } elseif ($user->hasRole('Client Relations Officer')) {
+                $query->where('assigned_cro_id', $user->id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
 
         if ($outcome === 'disbursed') {
             $query->whereNotNull('disbursed_outcome');
@@ -112,11 +131,18 @@ class OpportunityController extends Controller
     public function show(Request $request, LoanApplication $loanApplication): Response
     {
         abort_unless($request->user()?->can('loan-applications.view'), 403);
+        Gate::authorize('view', $loanApplication);
+
+        $user = $request->user();
+        $isHrOnly = $user->hasRole('Human Resources')
+            && ! $user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department']);
+        $isCiOnly = $user->hasRole('Credit Investigator')
+            && ! $user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department']);
 
         $loanApplication->load([
-            'primaryClient',
-            'lead',
-            'industry',
+            'primaryClient:id,client_code,display_name',
+            'lead:id,lead_code,company_or_name',
+            'industry:id,code,name',
             'assignedCro:id,name',
             'assignedCad:id,name',
             'assignedDepartment:id,code,name',
@@ -124,8 +150,6 @@ class OpportunityController extends Controller
             'workflowInstance.currentPhase',
             'workflowInstance.currentStep',
         ]);
-
-        $user = $request->user();
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'opportunities')
             ->where('is_active', true)
@@ -173,32 +197,70 @@ class OpportunityController extends Controller
             ],
             'checklist' => $checklist,
             'checklistGroupSummary' => $checklistGroupSummary,
-            'investigators' => \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
+            'investigators' => ($user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']))
+                ? \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
+                : [],
             'documents' => Document::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
-            'kycProfile' => LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first(),
-            'complianceScreenings' => $user->can('compliance-screenings.view')
+            'kycProfile' => (! $isHrOnly && ! $isCiOnly)
+                ? LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first()
+                : null,
+            'complianceScreenings' => (! $isHrOnly && ! $isCiOnly && $user->can('compliance-screenings.view'))
                 ? ComplianceScreening::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
                 : [],
-            'verifications' => CreditVerification::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'investigations' => CreditInvestigation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'externalCiReports' => ExternalCiReport::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'financialAssessments' => $user->can('financial-assessments.view')
+            'verifications' => ! $isHrOnly
+                ? CreditVerification::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'investigations' => ! $isHrOnly
+                ? CreditInvestigation::query()
+                    ->where('loan_application_id', $loanApplication->id)
+                    ->when($isCiOnly, fn ($q) => $q->where('assigned_investigator_id', $user->id))
+                    ->latest()
+                    ->get()
+                : [],
+            'externalCiReports' => ! $isHrOnly
+                ? ExternalCiReport::query()
+                    ->where('loan_application_id', $loanApplication->id)
+                    ->when($isCiOnly, fn ($q) => $q->where('investigator_id', $user->id))
+                    ->latest()
+                    ->get()
+                : [],
+            'financialAssessments' => (! $isHrOnly && ! $isCiOnly && $user->can('financial-assessments.view'))
                 ? FinancialAssessment::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
                 : [],
-            'committeeReviews' => CreditCommitteeReview::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'creditMemos' => CreditApprovalMemo::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'insuranceRecords' => InsuranceRecord::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'pioneerDeclarations' => PioneerInsuranceDeclaration::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'documentations' => LoanDocumentation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'calculations' => LoanCalculation::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'disbursements' => DisbursementRequest::query()->where('loan_application_id', $loanApplication->id)->latest()->get(),
-            'loanAccount' => LoanAccount::query()->where('loan_application_id', $loanApplication->id)->first(),
-            'handoffs' => DepartmentHandoff::query()->where('loan_application_id', $loanApplication->id)->with(['fromDepartment:id,name', 'toDepartment:id,name'])->latest()->get(),
+            'committeeReviews' => (! $isHrOnly && ! $isCiOnly)
+                ? CreditCommitteeReview::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'creditMemos' => (! $isHrOnly && ! $isCiOnly)
+                ? CreditApprovalMemo::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'insuranceRecords' => ! $isCiOnly
+                ? InsuranceRecord::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'pioneerDeclarations' => ! $isCiOnly
+                ? PioneerInsuranceDeclaration::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'documentations' => (! $isHrOnly && ! $isCiOnly)
+                ? LoanDocumentation::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'calculations' => (! $isHrOnly && ! $isCiOnly)
+                ? LoanCalculation::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'disbursements' => (! $isHrOnly && ! $isCiOnly)
+                ? DisbursementRequest::query()->where('loan_application_id', $loanApplication->id)->latest()->get()
+                : [],
+            'loanAccount' => (! $isHrOnly && ! $isCiOnly)
+                ? LoanAccount::query()->where('loan_application_id', $loanApplication->id)->first()
+                : null,
+            'handoffs' => (! $isHrOnly && ! $isCiOnly)
+                ? DepartmentHandoff::query()->where('loan_application_id', $loanApplication->id)->with(['fromDepartment:id,name', 'toDepartment:id,name'])->latest()->get()
+                : [],
             'tasks' => $loanApplication->workflow_instance_id
                 ? WorkflowTask::query()->where('workflow_instance_id', $loanApplication->workflow_instance_id)->latest()->get()
                 : [],
             'activities' => RecordActivity::query()->where('activitable_type', LoanApplication::class)->where('activitable_id', $loanApplication->id)->latest()->get(),
-            'communications' => CommunicationLog::query()->where('loan_application_id', $loanApplication->id)->with('logger:id,name')->latest()->get(),
+            'communications' => ! $isHrOnly
+                ? CommunicationLog::query()->where('loan_application_id', $loanApplication->id)->with('logger:id,name')->latest()->get()
+                : [],
             'history' => AuditLog::query()->where('resource_type', LoanApplication::class)->where('resource_id', $loanApplication->id)->with('actor:id,name')->latest()->limit(50)->get(),
             'capabilities' => [
                 'verify' => $user->can('credit-verifications.manage'),
@@ -217,6 +279,7 @@ class OpportunityController extends Controller
     public function transition(Request $request, LoanApplication $loanApplication, PipelineTransitionService $service): RedirectResponse
     {
         abort_unless($request->user()?->can('loan-applications.update') || $request->user()?->can('workflow-instances.transition'), 403);
+        Gate::authorize('view', $loanApplication);
 
         $validated = $request->validate([
             'stage' => ['required', 'string', 'max:40'],

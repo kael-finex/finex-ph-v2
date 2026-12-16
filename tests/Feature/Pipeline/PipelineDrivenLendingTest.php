@@ -30,6 +30,7 @@ class PipelineDrivenLendingTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
+        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
 
@@ -48,7 +49,7 @@ class PipelineDrivenLendingTest extends TestCase
     public function test_leads_pipeline_conversion_idempotency_and_opportunities_gates(): void
     {
         $cro = $this->userWithRole('Client Relations Officer');
-        $cadMgr = $this->userWithRole('CAD Manager');
+        $cadMgr = $this->userWithRole('Credit Assessment Department');
 
         $this->assertSame(6, PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('is_active', true)->where('stage_key', '!=', 'lost')->count());
         $this->assertSame(8, PipelineStage::query()->where('pipeline_key', 'opportunities')->count());
@@ -111,11 +112,13 @@ class PipelineDrivenLendingTest extends TestCase
         $this->actingAs($cro)->post("/opportunities/{$opportunity->id}/transition", [
             'stage' => 'contracted',
             'version_lock' => $opportunity->fresh()->version_lock,
-        ])->assertSessionHas('error');
+        ])->assertForbidden();
         $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
 
-        // Gate: CAD Manager cannot move to 'contracted' without an actual recorded approval decision
-        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+        $ceo = $this->userWithRole('Chief Executive Officer');
+
+        // Gate: CEO cannot move to 'contracted' without an actual recorded approval decision
+        $this->actingAs($ceo)->post("/opportunities/{$opportunity->id}/transition", [
             'stage' => 'contracted',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertSessionHas('error');
@@ -125,11 +128,11 @@ class PipelineDrivenLendingTest extends TestCase
         \App\Models\CreditCommitteeReview::query()->create([
             'loan_application_id' => $opportunity->id,
             'decision' => 'approved',
-            'decided_by' => $cadMgr->id,
+            'decided_by' => $ceo->id,
             'decided_at' => now(),
         ]);
 
-        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+        $this->actingAs($ceo)->post("/opportunities/{$opportunity->id}/transition", [
             'stage' => 'contracted',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertRedirect();
@@ -137,7 +140,7 @@ class PipelineDrivenLendingTest extends TestCase
 
         // Disbursed opportunity cannot be marked Lost
         $opportunity->update(['disbursed_outcome' => 'disbursed']);
-        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+        $this->actingAs($ceo)->post("/opportunities/{$opportunity->id}/transition", [
             'stage' => 'lost',
             'lost_reason' => 'Test invalid lost',
             'version_lock' => $opportunity->fresh()->version_lock,

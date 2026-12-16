@@ -155,6 +155,30 @@ class PrivateDocumentService
         }
     }
 
+    public const SCAN_CLEAN = 'clean';
+    public const SCAN_PENDING = 'pending';
+    public const SCAN_QUARANTINED = 'quarantined';
+    public const SCAN_FAILED = 'scan_failed';
+    public const SCAN_UNAVAILABLE = 'scanner_unavailable';
+
+    public function assertScanAllowsOperation(DocumentVersion $version, string $operation): void
+    {
+        $status = (string) ($version->scan_status ?? self::SCAN_UNAVAILABLE);
+
+        if (in_array($status, [self::SCAN_QUARANTINED, self::SCAN_FAILED, self::SCAN_PENDING], true)) {
+            abort(403, "Document access blocked: scan status is [{$status}].");
+        }
+
+        if ($status === self::SCAN_UNAVAILABLE) {
+            $allowDevUnscanned = config('app.env') !== 'production'
+                && (bool) config('filesystems.allow_unscanned_in_dev', true);
+
+            if (! $allowDevUnscanned) {
+                abort(403, "Document {$operation} blocked: malware scanner is unavailable and unscanned access is disabled.");
+            }
+        }
+    }
+
     public function review(Document $document, User $reviewer, string $decision, ?string $remarks = null): Document
     {
         if (! in_array($decision, ['verified', 'rejected', 'correction_requested'], true)) {
@@ -162,6 +186,9 @@ class PrivateDocumentService
         }
 
         $latestVersion = $document->versions()->firstOrFail();
+        if ($decision === 'verified') {
+            $this->assertScanAllowsOperation($latestVersion, 'verification');
+        }
 
         return DB::transaction(function () use ($document, $latestVersion, $reviewer, $decision, $remarks): Document {
             DocumentReview::query()->create([
@@ -192,6 +219,7 @@ class PrivateDocumentService
     public function download(Document $document, User $actor, string $ipAddress): StreamedResponse
     {
         $latest = $document->versions()->firstOrFail();
+        $this->assertScanAllowsOperation($latest, 'download');
 
         if (! Storage::disk($latest->storage_disk)->exists($latest->storage_path)) {
             abort(404, 'Document file not found.');
@@ -215,6 +243,7 @@ class PrivateDocumentService
     public function preview(Document $document, User $actor, string $ipAddress): StreamedResponse
     {
         $latest = $document->versions()->firstOrFail();
+        $this->assertScanAllowsOperation($latest, 'preview');
 
         if (! Storage::disk($latest->storage_disk)->exists($latest->storage_path)) {
             abort(404, 'Document file not found.');

@@ -6,6 +6,7 @@ use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Events\WorkflowSynchronized;
+use App\Enums\AccountStatus;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
 use App\Models\LoanApplication;
@@ -31,11 +32,17 @@ class InvestigationSchedulingService
         $startTime = (string) $data['start_time'];
         $endTime = (string) $data['end_time'];
 
-        if ($endTime <= $startTime) {
-            throw new LogicException('End time must be after start time.');
+        $this->assertValidTimeWindow($date, $startTime, $endTime);
+        $this->assertEligibleInvestigator($investigatorId);
+
+        if ($this->isInvestigatorOnly($actor) && $investigatorId !== (int) $actor->id) {
+            throw new LogicException('Credit Investigators may only schedule appointments assigned to themselves.');
         }
 
         return DB::transaction(function () use ($opportunity, $data, $actor, $investigatorId, $date, $startTime, $endTime): CreditInvestigation {
+            // Serialize concurrent bookings for the same investigator on MariaDB/InnoDB.
+            User::query()->whereKey($investigatorId)->lockForUpdate()->firstOrFail();
+
             $this->assertNoScheduleOverlap($investigatorId, $date, $startTime, $endTime);
 
             $duplicate = CreditInvestigation::query()
@@ -106,25 +113,30 @@ class InvestigationSchedulingService
 
     public function rescheduleAppointment(CreditInvestigation $appointment, array $data, User $actor): CreditInvestigation
     {
-        $this->assertCanSchedule($actor);
-
-        if (in_array($appointment->appointment_status, ['cancelled', 'completed'], true)) {
-            throw new LogicException('Cancelled or completed appointments cannot be rescheduled.');
-        }
+        $this->assertCanMutateAppointment($appointment, $actor);
 
         $investigatorId = (int) ($data['assigned_investigator_id'] ?? $appointment->assigned_investigator_id);
         $date = (string) $data['scheduled_date'];
         $startTime = (string) $data['start_time'];
         $endTime = (string) $data['end_time'];
 
-        if ($endTime <= $startTime) {
-            throw new LogicException('End time must be after start time.');
+        $this->assertValidTimeWindow($date, $startTime, $endTime);
+        $this->assertEligibleInvestigator($investigatorId);
+
+        if ($this->isInvestigatorOnly($actor) && $investigatorId !== (int) $actor->id) {
+            throw new LogicException('Credit Investigators may not reassign appointments to another investigator.');
         }
 
         return DB::transaction(function () use ($appointment, $data, $actor, $investigatorId, $date, $startTime, $endTime): CreditInvestigation {
-            $this->assertNoScheduleOverlap($investigatorId, $date, $startTime, $endTime, $appointment->id);
+            $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAppt->appointment_status !== 'scheduled') {
+                throw new LogicException('Only active scheduled appointments can be rescheduled.');
+            }
 
-            $appointment->update([
+            User::query()->whereKey($investigatorId)->lockForUpdate()->firstOrFail();
+            $this->assertNoScheduleOverlap($investigatorId, $date, $startTime, $endTime, $lockedAppt->id);
+
+            $lockedAppt->update([
                 'appointment_status' => 'rescheduled',
                 'status' => 'rescheduled',
             ]);
@@ -161,28 +173,35 @@ class InvestigationSchedulingService
 
     public function cancelAppointment(CreditInvestigation $appointment, string $reason, User $actor): CreditInvestigation
     {
-        $this->assertCanSchedule($actor);
+        $this->assertCanMutateAppointment($appointment, $actor);
 
         if (trim($reason) === '') {
             throw new LogicException('A cancellation reason is required.');
         }
 
-        $appointment->update([
-            'appointment_status' => 'cancelled',
-            'status' => 'cancelled',
-            'cancellation_reason' => trim($reason),
-        ]);
+        return DB::transaction(function () use ($appointment, $reason, $actor): CreditInvestigation {
+            $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAppt->appointment_status !== 'scheduled') {
+                throw new LogicException('Only active scheduled appointments can be cancelled.');
+            }
 
-        $this->auditLogger->log(
-            'investigation.cancelled',
-            CreditInvestigation::class,
-            $appointment->id,
-            null,
-            ['reason' => trim($reason)],
-            $actor,
-        );
+            $lockedAppt->update([
+                'appointment_status' => 'cancelled',
+                'status' => 'cancelled',
+                'cancellation_reason' => trim($reason),
+            ]);
 
-        return $appointment->fresh();
+            $this->auditLogger->log(
+                'investigation.cancelled',
+                CreditInvestigation::class,
+                $lockedAppt->id,
+                null,
+                ['reason' => trim($reason)],
+                $actor,
+            );
+
+            return $lockedAppt->fresh();
+        });
     }
 
     public function completeInvestigation(
@@ -191,10 +210,15 @@ class InvestigationSchedulingService
         ?UploadedFile $file,
         User $actor,
     ): CreditInvestigation {
-        $this->assertCanSchedule($actor);
+        $this->assertCanMutateAppointment($appointment, $actor);
 
         return DB::transaction(function () use ($appointment, $data, $file, $actor): CreditInvestigation {
-            $documentId = $appointment->document_id;
+            $lockedAppt = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAppt->appointment_status !== 'scheduled') {
+                throw new LogicException('Only active scheduled appointments can be marked completed.');
+            }
+
+            $documentId = $lockedAppt->document_id;
 
             if ($file) {
                 $opportunity = $appointment->loanApplication;
@@ -251,9 +275,50 @@ class InvestigationSchedulingService
     {
         if (
             ! $actor->can('credit-investigations.manage')
-            && ! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator'])
+            && ! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator', 'Developer'])
         ) {
             throw new LogicException('Only CAD or Credit Investigator may manage investigation appointments.');
+        }
+    }
+
+    private function isInvestigatorOnly(User $actor): bool
+    {
+        return $actor->hasRole('Credit Investigator')
+            && ! $actor->hasAnyRole(['Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Developer']);
+    }
+
+    private function assertCanMutateAppointment(CreditInvestigation $appointment, User $actor): void
+    {
+        $this->assertCanSchedule($actor);
+
+        if ($this->isInvestigatorOnly($actor) && (int) $appointment->assigned_investigator_id !== (int) $actor->id) {
+            throw new LogicException('You may only modify investigation appointments assigned to you.');
+        }
+    }
+
+    private function assertEligibleInvestigator(int $investigatorId): void
+    {
+        $investigator = User::query()->find($investigatorId);
+        if (! $investigator || $investigator->account_status !== AccountStatus::Active) {
+            throw new LogicException('Assigned investigator must be an active user account.');
+        }
+
+        if (! $investigator->hasAnyRole(['Credit Investigator', 'Credit Assessment Department'])) {
+            throw new LogicException('Assigned user must hold an active Credit Investigator or CAD role.');
+        }
+    }
+
+    private function assertValidTimeWindow(string $date, string $startTime, string $endTime): void
+    {
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+            throw new LogicException('Scheduled date must use YYYY-MM-DD format.');
+        }
+        $hhmm = '/^([01]\d|2[0-3]):[0-5]\d$/';
+        if (! preg_match($hhmm, $startTime) || ! preg_match($hhmm, $endTime)) {
+            throw new LogicException('Start and end times must use 24-hour HH:mm format.');
+        }
+        if ($endTime <= $startTime) {
+            throw new LogicException('End time must be after start time.');
         }
     }
 

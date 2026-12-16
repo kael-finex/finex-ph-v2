@@ -182,8 +182,40 @@ class CreditAssessmentController extends Controller
             'amla_cic_reported' => ['nullable', 'boolean'],
             'dst_reported' => ['nullable', 'boolean'],
             'phase6_handoff_ready' => ['nullable', 'boolean'],
+            'contract_file' => ['nullable', 'file', 'max:10240'],
+            'contract_stage' => ['nullable', 'in:draft_contract,signed_contract'],
         ]);
 
+        if ($request->hasFile('contract_file')) {
+            $docType = \App\Models\DocumentType::query()->where('code', 'DOC-0006')->first()
+                ?? \App\Models\DocumentType::query()->firstOrCreate(
+                    ['code' => 'DOC-0006'],
+                    [
+                        'name' => 'Contract & Documentation',
+                        'category' => 'contract',
+                        'allowed_mimes' => 'application/pdf,image/jpeg,image/png,text/plain',
+                        'max_size_kb' => 10240,
+                        'is_active' => true,
+                    ],
+                );
+            $label = ($validated['contract_stage'] ?? 'draft_contract') === 'signed_contract'
+                ? 'Signed Loan Contract'
+                : 'Draft Loan Contract';
+
+            app(\App\Domain\Documents\PrivateDocumentService::class)->upload(
+                file: $request->file('contract_file'),
+                docType: $docType,
+                subjectType: LoanApplication::class,
+                subjectId: $loanApplication->id,
+                instance: $loanApplication->workflowInstance,
+                title: $label,
+                actor: $request->user(),
+                recordUuid: $loanApplication->uuid,
+                requirementUuid: $validated['contract_stage'] ?? 'draft_contract',
+            );
+        }
+
+        unset($validated['contract_file'], $validated['contract_stage']);
         $service->updateDocumentation($loanApplication, $validated, $request->user());
 
         return back()->with('status', 'Loan documentation status updated.');
@@ -205,9 +237,9 @@ class CreditAssessmentController extends Controller
     ): RedirectResponse {
         $validated = $request->validate([
             'assigned_investigator_id' => ['required', 'integer', 'exists:users,id'],
-            'scheduled_date' => ['required', 'date'],
-            'start_time' => ['required', 'string', 'max:10'],
-            'end_time' => ['required', 'string', 'max:10'],
+            'scheduled_date' => ['required', 'date_format:Y-m-d'],
+            'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
+            'end_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'visit_type' => ['required', 'in:business,residence'],
             'investigation_type' => ['nullable', 'in:internal,external'],
             'location' => ['required', 'string', 'max:255'],

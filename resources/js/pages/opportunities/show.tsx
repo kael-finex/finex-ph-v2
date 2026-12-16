@@ -78,7 +78,25 @@ export default function OpportunityShow({
     const finForm = useForm({ gross_income: '', operating_expenses: '', net_cash_flow: '', analyst_findings: '', recommendation: '' });
     const comForm = useForm({ decision: 'approved', conditions: '', decision_notes: '' });
     const insForm = useForm({ provider_or_broker: 'Pioneer Insurance', application_reference: '', status: 'policy_confirmed', policy_number: '' });
-    const docForm = useForm({ lcps_reference: '', tila_reference: '', client_approval_status: 'client_approved', signing_status: 'signed' });
+    const docForm = useForm<{
+        lcps_reference: string;
+        tila_reference: string;
+        noa_reference: string;
+        client_approval_status: string;
+        signing_status: string;
+        notarization_status: string;
+        contract_stage: string;
+        contract_file: File | null;
+    }>({
+        lcps_reference: documentations[0]?.lcps_reference ?? '',
+        tila_reference: documentations[0]?.tila_reference ?? '',
+        noa_reference: documentations[0]?.noa_reference ?? '',
+        client_approval_status: documentations[0]?.client_approval_status ?? 'pending',
+        signing_status: documentations[0]?.signing_status ?? 'pending',
+        notarization_status: documentations[0]?.notarization_status ?? 'pending',
+        contract_stage: 'draft_contract',
+        contract_file: null,
+    });
     const commForm = useForm({ loan_application_id: opportunity.id, client_id: opportunity.primary_client_id, channel: 'phone', direction: 'outbound', summary: '' });
 
     return (
@@ -417,16 +435,86 @@ export default function OpportunityShow({
 
             {activeTab === 'Loan Documentation' && (
                 <Card>
-                    <CardHeader><CardTitle className="text-sm">Loan Documentation ({documentations.length})</CardTitle></CardHeader>
+                    <CardHeader className="flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="text-sm">Contract &amp; Loan Documentation ({documentations.length})</CardTitle>
+                            <CardDescription>Prepare contract references, record client confirmation &amp; signing, and attach draft/signed contracts.</CardDescription>
+                        </div>
+                        {capabilities.documentation && opportunity.opportunity_stage === 'contracted' && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => router.post(`/opportunities/${opportunity.id}/transition`, { stage: 'awaiting_insurance', version_lock: opportunity.version_lock })}
+                            >
+                                Proceed to Processing Insurance
+                            </Button>
+                        )}
+                    </CardHeader>
                     <CardContent className="space-y-3">
                         {capabilities.documentation && (
-                            <form onSubmit={(e) => { e.preventDefault(); docForm.post(`/lending/applications/${opportunity.id}/documentation`); }} className="grid gap-2 sm:grid-cols-3">
-                                <Input value={docForm.data.lcps_reference} onChange={(e) => docForm.setData('lcps_reference', e.target.value)} placeholder="LCPS Ref #" />
-                                <Input value={docForm.data.tila_reference} onChange={(e) => docForm.setData('tila_reference', e.target.value)} placeholder="TILA Ref #" />
-                                <Button type="submit" size="sm" disabled={docForm.processing}>Update Documentation</Button>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    docForm.post(`/lending/applications/${opportunity.id}/documentation`, { forceFormData: true });
+                                }}
+                                className="grid gap-3 sm:grid-cols-3"
+                            >
+                                <div><Label className="text-xs">LCPS Ref #</Label><Input value={docForm.data.lcps_reference} onChange={(e) => docForm.setData('lcps_reference', e.target.value)} placeholder="LCPS Ref #" /></div>
+                                <div><Label className="text-xs">TILA Ref #</Label><Input value={docForm.data.tila_reference} onChange={(e) => docForm.setData('tila_reference', e.target.value)} placeholder="TILA Ref #" /></div>
+                                <div><Label className="text-xs">NOA Ref #</Label><Input value={docForm.data.noa_reference} onChange={(e) => docForm.setData('noa_reference', e.target.value)} placeholder="NOA Ref #" /></div>
+                                <div>
+                                    <Label className="text-xs">Client Confirmation</Label>
+                                    <select value={docForm.data.client_approval_status} onChange={(e) => docForm.setData('client_approval_status', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="pending">Pending</option>
+                                        <option value="email_sent">Email Sent</option>
+                                        <option value="client_approved">Client Approved</option>
+                                        <option value="declined">Declined / Return for Correction</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <Label className="text-xs">Signing Status</Label>
+                                    <select value={docForm.data.signing_status} onChange={(e) => docForm.setData('signing_status', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="pending">Pending</option>
+                                        <option value="scheduled">Scheduled</option>
+                                        <option value="signed">Signed</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <Label className="text-xs">Notarization</Label>
+                                    <select value={docForm.data.notarization_status} onChange={(e) => docForm.setData('notarization_status', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="pending">Pending</option>
+                                        <option value="notarized">Notarized</option>
+                                        <option value="uploaded">Uploaded</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <Label className="text-xs">Contract Attachment Type</Label>
+                                    <select value={docForm.data.contract_stage} onChange={(e) => docForm.setData('contract_stage', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                        <option value="draft_contract">Draft Contract</option>
+                                        <option value="signed_contract">Signed Contract</option>
+                                    </select>
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <Label className="text-xs">Upload Draft / Signed Contract</Label>
+                                    <Input type="file" onChange={(e) => docForm.setData('contract_file', e.target.files?.[0] ?? null)} />
+                                </div>
+                                <div className="sm:col-span-3">
+                                    <Button type="submit" size="sm" disabled={docForm.processing}>Save Contract &amp; Documentation</Button>
+                                </div>
                             </form>
                         )}
-                        {documentations.map((d: any) => <div key={d.id} className="rounded border p-2 text-xs">Client Approval: {d.client_approval_status} • Signing: {d.signing_status}</div>)}
+                        {documentations.map((d: any) => (
+                            <div key={d.id} className="rounded border p-2.5 text-xs">
+                                Client Confirmation: <Badge variant="outline">{d.client_approval_status}</Badge> • Signing: <Badge variant="outline">{d.signing_status}</Badge> • Notarization: <Badge variant="outline">{d.notarization_status ?? 'pending'}</Badge>
+                            </div>
+                        ))}
+                        {documents.filter((doc: any) => doc.requirement_uuid === 'draft_contract' || doc.requirement_uuid === 'signed_contract').map((doc: any) => (
+                            <div key={`contract-${doc.id}`} className="flex items-center justify-between rounded border p-2 text-xs">
+                                <span>{doc.title} ({doc.reference_no} v{doc.current_version_no ?? 1})</span>
+                                <a href={`/workflows/documents/${doc.id}/download`} className="text-primary hover:underline">Download</a>
+                            </div>
+                        ))}
                     </CardContent>
                 </Card>
             )}
