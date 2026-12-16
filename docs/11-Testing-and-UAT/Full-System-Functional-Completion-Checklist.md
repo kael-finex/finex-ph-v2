@@ -27,10 +27,14 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] Demo seeder no longer backfills unrelated contacts or fabricates verified documents and missing file versions
 - [x] Proposed impairment rules use a distinct allowance control account; rerunning the Accounting seeder preserves approved posting rules and rejects conflicting account-code identities
 - [x] Demo command requires an exact isolated database designation and rejects non-demo operational records; isolated SQLite command seeding and reseeding passed
+- [x] Customer/supplier statement summary download links added; permission regression, TypeScript check and production build passed
+- [x] Payment HTTP path now retains idempotency keys; service rejects changed-payload key reuse, wrong-direction allocation, unapproved targets and missing funds source
 
 ## In progress
 
-- [ ] Statement links in workspace
+- [ ] Customer/supplier summary CSV links implemented in workspaces; TypeScript, build, and download authorization regression passed; actual browser download and payment-level statement detail remain to verify
+- [ ] Verify actual browser statement download and payment allocation; current CSVs only show invoice/bill summaries, not payment-level history
+- [ ] Payment recording must post reconciled GL entries through approved rules, enforce period and maker-checker controls, and prove concurrent duplicate protection before financial acceptance
 - [ ] Treasury reconciliation detail UI and statement-line matching UI
 - [ ] Expense/asset/budget posting, revision and disposal workflows
 - [ ] Remaining accounting configuration and reporting actions
@@ -46,4 +50,4 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
 
-Latest financial integrity evidence: full isolated PHPUnit run passed 171 tests (160 passed, 11 skipped; 1,204 assertions) after the demo command safety regression. `graphify update` rebuilt the local code graph with 4,894 nodes and 14,208 edges.
+Latest financial integrity evidence: full isolated PHPUnit run passed 172 tests (161 passed, 11 skipped; 1,211 assertions) after the payment and statement regressions. `npm run types:check` and `npm run build` passed. `graphify update` rebuilt the local code graph with 4,895 nodes and 14,229 edges.

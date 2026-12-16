@@ -43,7 +43,7 @@ export default function PayablesPage({
         ewt_rate: '0',
     });
     const editBillForm = useForm({ supplier_invoice_no: '', bill_date: '', due_date: '', description: '', quantity: '1', unit_price: '', tax_rate: '0' });
-    const paymentForm = useForm({ direction: 'outflow', payment_category: 'supplier_payment', counterparty_name: '', payment_date: new Date().toISOString().slice(0, 10), payment_method: 'bank_transfer', bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', amount: '', allocatable_type: 'supplier_bill', allocatable_id: bills[0]?.id ? String(bills[0].id) : '', idempotency_key: `ap-${Date.now()}`, notes: '' });
+    const paymentForm = useForm({ direction: 'outflow', payment_category: 'supplier_payment', counterparty_name: '', payment_date: new Date().toISOString().slice(0, 10), payment_method: 'bank_transfer', bank_account_id: '', amount: '', allocatable_type: 'supplier_bill', allocatable_id: '', idempotency_key: `ap-${Date.now()}`, notes: '' });
     const openBillEditor = (bill: any) => {
         setEditingBill(bill);
         const line = bill.lines?.[0];
@@ -78,7 +78,7 @@ export default function PayablesPage({
                                     </form>
                                 </DialogContent>
                             </Dialog>
-                            <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}><DialogTrigger asChild><Button variant="outline" size="sm">Record payment</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Allocate Supplier Payment</DialogTitle></DialogHeader><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); paymentForm.post('/accounting/payments', { onSuccess: () => { paymentForm.reset('amount', 'notes'); setPaymentOpen(false); } }); }}><select value={paymentForm.data.allocatable_id} onChange={(e) => paymentForm.setData('allocatable_id', e.target.value)} className="h-9 w-full rounded border px-2 text-sm">{bills.filter((b) => Number(b.balance_due) > 0).map((b) => <option key={b.id} value={b.id}>{b.bill_number} — {formatPhp(b.balance_due)}</option>)}</select><Input type="date" value={paymentForm.data.payment_date} onChange={(e) => paymentForm.setData('payment_date', e.target.value)} required /><Input placeholder="Counterparty" value={paymentForm.data.counterparty_name} onChange={(e) => paymentForm.setData('counterparty_name', e.target.value)} required /><Input type="number" step="0.01" placeholder="Amount" value={paymentForm.data.amount} onChange={(e) => paymentForm.setData('amount', e.target.value)} required /><Button type="submit" disabled={paymentForm.processing}>Save allocation</Button></form></DialogContent></Dialog>
+                            {can('accounting.payments.release') && <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}><DialogTrigger asChild><Button variant="outline" size="sm">Record payment</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Allocate Supplier Payment</DialogTitle></DialogHeader><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); paymentForm.post('/accounting/payments', { onSuccess: () => { paymentForm.reset('amount', 'notes'); paymentForm.setData('idempotency_key', `ap-${Date.now()}-${Math.random().toString(36).slice(2)}`); setPaymentOpen(false); } }); }}><select value={paymentForm.data.allocatable_id} onChange={(e) => paymentForm.setData('allocatable_id', e.target.value)} className="h-9 w-full rounded border px-2 text-sm" required><option value="">Select outstanding bill</option>{bills.filter((b) => Number(b.balance_due) > 0 && ['for_payment', 'partially_paid'].includes(b.status)).map((b) => <option key={b.id} value={b.id}>{b.bill_number} — {formatPhp(b.balance_due)}</option>)}</select><select value={paymentForm.data.bank_account_id} onChange={(e) => paymentForm.setData('bank_account_id', e.target.value)} className="h-9 w-full rounded border px-2 text-sm" required><option value="">Select bank account</option>{bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bank_name} — {b.account_number_masked}</option>)}</select><Input type="date" value={paymentForm.data.payment_date} onChange={(e) => paymentForm.setData('payment_date', e.target.value)} required /><Input placeholder="Counterparty" value={paymentForm.data.counterparty_name} onChange={(e) => paymentForm.setData('counterparty_name', e.target.value)} required /><Input type="number" step="0.01" placeholder="Amount" value={paymentForm.data.amount} onChange={(e) => paymentForm.setData('amount', e.target.value)} required /><Button type="submit" disabled={paymentForm.processing}>Save allocation</Button></form></DialogContent></Dialog>}
 
                             <Dialog open={billOpen} onOpenChange={setBillOpen}>
                                 <DialogTrigger asChild>
@@ -118,6 +118,19 @@ export default function PayablesPage({
                         </div>
                     ) : undefined
                 }
+            />
+
+            <DataTable
+                title="Supplier Statements"
+                data={suppliers}
+                rowKey={(supplier: any) => supplier.id}
+                searchPlaceholder="Search supplier..."
+                searchValue={(supplier: any) => `${supplier.supplier_code} ${supplier.name}`}
+                columns={[
+                    { key: 'supplier_code', header: 'Code', render: (supplier: any) => supplier.supplier_code },
+                    { key: 'name', header: 'Supplier', sortable: true, sortValue: (supplier: any) => supplier.name, render: (supplier: any) => supplier.name },
+                    { key: 'statement', header: 'Statement', align: 'right', render: (supplier: any) => <Button asChild size="sm" variant="outline"><a href={`/accounting/suppliers/${supplier.id}/statement.csv`}>Download CSV</a></Button> },
+                ] satisfies DataTableColumn<any>[]}
             />
 
             <Dialog open={Boolean(editingBill)} onOpenChange={(open) => !open && setEditingBill(null)}>

@@ -96,6 +96,21 @@ class AccountingEnterpriseTest extends TestCase
         $this->seed(AccountingEnterpriseSeeder::class);
     }
 
+    public function test_statement_downloads_require_accounting_view_permission(): void
+    {
+        $viewer = User::factory()->create(['account_status' => 'active']);
+        $outsider = User::factory()->create(['account_status' => 'active']);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUST-STMT-001', 'name' => 'Synthetic Customer']);
+        $supplier = AccountingSupplier::query()->create(['supplier_code' => 'SUP-STMT-001', 'name' => 'Synthetic Supplier']);
+
+        $this->actingAs($outsider)->get("/accounting/customers/{$customer->id}/statement.csv")->assertForbidden();
+        $this->actingAs($outsider)->get("/accounting/suppliers/{$supplier->id}/statement.csv")->assertForbidden();
+
+        $viewer->givePermissionTo('accounting.transactions.view');
+        $this->actingAs($viewer)->get("/accounting/customers/{$customer->id}/statement.csv")->assertOk();
+        $this->actingAs($viewer)->get("/accounting/suppliers/{$supplier->id}/statement.csv")->assertOk();
+    }
+
     public function test_double_entry_engine_enforces_balance_sod_immutability_reversal_and_period_locks(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);
@@ -338,6 +353,24 @@ class AccountingEnterpriseTest extends TestCase
         $firstPayment = $ops->recordPayment($paymentData, $approver);
         $this->assertSame($firstPayment->id, $ops->recordPayment($paymentData, $approver)->id);
         $this->assertSame('450.00', $invoice->fresh()->balance_due);
+        try {
+            $ops->recordPayment([...$paymentData, 'amount' => '301.00'], $approver);
+            $this->fail('Expected a reused key with a changed amount to be rejected.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame('450.00', $invoice->fresh()->balance_due);
+        }
+        try {
+            $ops->recordPayment([...$paymentData, 'idempotency_key' => 'wrong-direction', 'direction' => 'outflow'], $approver);
+            $this->fail('Expected wrong-direction allocation to be rejected.');
+        } catch (InvalidArgumentException) {
+            $this->assertDatabaseCount('accounting_payments', 1);
+        }
+        try {
+            $ops->recordPayment([...$paymentData, 'idempotency_key' => 'no-funds-source', 'bank_account_id' => null], $approver);
+            $this->fail('Expected a payment without a funds source to be rejected.');
+        } catch (InvalidArgumentException) {
+            $this->assertDatabaseCount('accounting_payments', 1);
+        }
         try {
             $ops->recordPayment([...$paymentData, 'idempotency_key' => 'lifecycle-payment-2', 'amount' => '500.00'], $approver);
             $this->fail('Expected over-allocation to be rejected.');

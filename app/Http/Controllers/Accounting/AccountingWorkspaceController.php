@@ -482,12 +482,17 @@ class AccountingWorkspaceController extends Controller
             'cash_account_id' => ['nullable', 'integer', 'exists:cash_accounts,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'reference_no' => ['nullable', 'string', 'max:64'],
-            'allocatable_type' => ['nullable', 'in:customer_invoice,supplier_bill'],
-            'allocatable_id' => ['nullable', 'integer'],
+            'allocatable_type' => ['required_with:allocatable_id', 'nullable', 'in:customer_invoice,supplier_bill'],
+            'allocatable_id' => ['required_with:allocatable_type', 'nullable', 'integer'],
+            'idempotency_key' => ['required', 'string', 'max:128'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $this->operations->recordPayment($validated, $request->user());
+        try {
+            $this->operations->recordPayment($validated, $request->user());
+        } catch (Throwable $e) {
+            return back()->withErrors(['payment' => $e->getMessage()]);
+        }
 
         return back()->with('status', 'Payment recorded.');
     }

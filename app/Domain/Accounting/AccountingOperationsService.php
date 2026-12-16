@@ -445,6 +445,16 @@ class AccountingOperationsService
         if (! empty($data['idempotency_key'])) {
             $existing = AccountingPayment::query()->where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {
+                $allocation = $existing->allocations()->first();
+                if ($existing->direction !== $data['direction']
+                    || $existing->payment_category !== $data['payment_category']
+                    || $existing->payment_date->toDateString() !== $data['payment_date']
+                    || ! Money::fromDecimal((string) $existing->amount)->equals(Money::fromDecimal((string) $data['amount']))
+                    || (int) ($existing->bank_account_id ?? 0) !== (int) ($data['bank_account_id'] ?? 0)
+                    || (string) ($allocation?->allocatable_type ?? '') !== (string) ($data['allocatable_type'] ?? '')
+                    || (int) ($allocation?->allocatable_id ?? 0) !== (int) ($data['allocatable_id'] ?? 0)) {
+                    throw new InvalidArgumentException('Idempotency key was already used for a different payment.');
+                }
                 return $existing;
             }
         }
@@ -452,6 +462,9 @@ class AccountingOperationsService
         $amount = Money::fromDecimal($data['amount']);
         if (! $amount->isPositive()) {
             throw new InvalidArgumentException('Payment amount must be positive.');
+        }
+        if (empty($data['bank_account_id']) === empty($data['cash_account_id'])) {
+            throw new InvalidArgumentException('Select exactly one bank or cash account for the payment.');
         }
 
         return DB::transaction(function () use ($data, $amount, $actor): AccountingPayment {
@@ -510,6 +523,13 @@ class AccountingOperationsService
                 $target = $data['allocatable_type'] === 'customer_invoice'
                     ? CustomerInvoice::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail()
                     : SupplierBill::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                if (($data['allocatable_type'] === 'customer_invoice' && $direction !== 'inflow')
+                    || ($data['allocatable_type'] === 'supplier_bill' && $direction !== 'outflow')) {
+                    throw new InvalidArgumentException('Payment direction does not match the allocation target.');
+                }
+                if (! in_array($target->status, ['approved', 'partially_paid', 'for_payment'], true)) {
+                    throw new InvalidArgumentException('Only approved, outstanding invoices or bills can receive payments.');
+                }
                 $targetBalance = Money::fromDecimal((string) $target->balance_due);
                 if ($amount->centavos() > $targetBalance->centavos()) {
                     throw new InvalidArgumentException('Payment allocation cannot exceed the target balance.');
