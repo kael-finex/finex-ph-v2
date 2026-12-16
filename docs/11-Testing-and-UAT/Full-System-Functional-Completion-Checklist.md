@@ -32,6 +32,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] Approved invoice, supplier bill and unapplied receipt payments create linked posted GL journals atomically; unsupported unallocated outflows are blocked
 - [x] Payment reversal restores bank/cash and invoice/bill balances through a posted contra journal with audit logging
 - [x] Payment service supports atomic multi-invoice or multi-bill allocations whose amounts must equal the payment total
+- [x] Payment posting rejects closed-period dates before creating payment or changing cash
 - [x] Treasury workspace exposes draft reconciliation balances and imported statement lines with authorized match actions
 - [x] Bank CSV import and matching endpoints execute in isolated HTTP regressions; duplicate file, duplicate match and wrong-direction match are rejected
 - [x] Equal bank statement and book balances no longer auto-label a reconciliation complete
@@ -46,7 +47,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [ ] Customer/supplier summary CSV links implemented in workspaces; TypeScript, build, and download authorization regression passed; actual browser download and payment-level statement detail remain to verify
 - [ ] Verify actual browser statement download and payment allocation; current CSVs only show invoice/bill summaries, not payment-level history
 - [ ] Payment recording must post reconciled GL entries through approved rules, enforce period and maker-checker controls, and prove concurrent duplicate protection before financial acceptance
-- [ ] Add closed-period and concurrent payment tests; implement refunds and loan repayment cash-source integration
+- [ ] Add concurrent payment tests; implement refunds and loan repayment cash-source integration
 - [ ] Browser-verify Treasury reconciliation detail and statement-line matching UI
 - [ ] Actual browser Treasury workflow, full reconciliation finalization, statement line validation, match uniqueness constraints and bank/GL agreement remain open
 - [ ] Expense/asset/budget posting, revision and disposal workflows
@@ -64,7 +65,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 
 No external mailbox, mobile device, malware scanner, stakeholder policy or production readiness claim is accepted without actual evidence.
 
-Latest financial integrity evidence: full isolated PHPUnit run passed 180 tests (169 passed, 11 skipped; 1,266 assertions) after multi-invoice allocation. `npm run types:check` passed. `graphify update` rebuilt the local code graph with 4,910 nodes and 14,270 edges.
+Latest financial integrity evidence: full isolated PHPUnit run passed 181 tests (170 passed, 11 skipped; 1,269 assertions) after closed-period payment coverage. `npm run types:check` passed. `graphify update` rebuilt the local code graph with 4,911 nodes and 14,271 edges.
 
 ## Exact next task
 

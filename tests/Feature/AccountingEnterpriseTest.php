@@ -237,6 +237,27 @@ class AccountingEnterpriseTest extends TestCase
         app(AccountingOperationsService::class)->recordPayment(['direction' => 'outflow', 'payment_category' => 'other', 'counterparty_name' => 'Unknown payee', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '75.00', 'idempotency_key' => 'unapplied-outflow-1'], $actor);
     }
 
+    public function test_payment_posting_is_rejected_in_a_closed_accounting_period_before_cash_mutation(): void
+    {
+        $actor = User::factory()->create(['account_status' => 'active']);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-PAY-CLOSED', 'name' => 'Closed Period Customer']);
+        $income = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+        $ops = app(AccountingOperationsService::class);
+        $invoice = $ops->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-01', 'due_date' => '2026-05-31'], [['chart_of_account_id' => $income->id, 'description' => 'Closed period test', 'quantity' => 1, 'unit_price' => '50.00']], $actor);
+        $invoice = $ops->approveCustomerInvoice($invoice, User::factory()->create(['account_status' => 'active']));
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-PAY-CLOSED', 'bank_name' => 'Synthetic Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****3434', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00', 'gl_account_id' => ChartOfAccount::query()->where('account_code', '1020')->value('id')]);
+        AccountingPostingRule::query()->where('event_code', 'customer_invoice_payment')->update(['config_status' => 'approved']);
+        AccountingPeriod::query()->where('code', '2026-05')->update(['status' => 'closed']);
+
+        $this->expectException(LogicException::class);
+        try {
+            $ops->recordPayment(['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Closed Period Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '50.00', 'allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoice->id, 'idempotency_key' => 'closed-payment-1'], $actor);
+        } finally {
+            $this->assertSame('0.00', $bank->fresh()->book_balance);
+            $this->assertDatabaseMissing('accounting_payments', ['idempotency_key' => 'closed-payment-1']);
+        }
+    }
+
     public function test_payment_reversal_restores_bank_and_invoice_balances_and_posts_a_contra_entry(): void
     {
         $maker = User::factory()->create(['account_status' => 'active']);
