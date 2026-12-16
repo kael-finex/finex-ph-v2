@@ -64,7 +64,7 @@ class AccountingWorkspaceController extends Controller
 
         return Inertia::render('accounting/receivables', [
             'customers' => AccountingCustomer::query()->orderBy('name')->get(),
-            'invoices' => CustomerInvoice::query()->with('customer:id,name,customer_code')->latest()->limit(50)->get(),
+            'invoices' => CustomerInvoice::query()->with(['customer:id,name,customer_code', 'lines'])->latest()->limit(50)->get(),
             'payments' => AccountingPayment::query()->where('direction', 'inflow')->latest()->limit(50)->get(),
             'loanReceivables' => LoanAccount::query()->with('primaryClient:id,display_name,client_code')->latest()->limit(50)->get(),
             'aging' => $this->reporting->agingDistribution('receivables'),
@@ -153,7 +153,7 @@ class AccountingWorkspaceController extends Controller
 
         return Inertia::render('accounting/payables', [
             'suppliers' => AccountingSupplier::query()->orderBy('name')->get(),
-            'bills' => SupplierBill::query()->with('supplier:id,name,supplier_code')->latest()->limit(50)->get(),
+            'bills' => SupplierBill::query()->with(['supplier:id,name,supplier_code', 'lines'])->latest()->limit(50)->get(),
             'payments' => AccountingPayment::query()->where('direction', 'outflow')->latest()->limit(50)->get(),
             'aging' => $this->reporting->agingDistribution('payables'),
             'expenseAccounts' => ChartOfAccount::query()->whereIn('account_type', ['expense', 'asset'])->where('is_active', true)->orderBy('account_code')->get(['id', 'account_code', 'account_name']),

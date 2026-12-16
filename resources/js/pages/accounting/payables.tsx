@@ -24,6 +24,7 @@ export default function PayablesPage({
     const { can } = usePermissions();
     const [supOpen, setSupOpen] = useState(false);
     const [billOpen, setBillOpen] = useState(false);
+    const [editingBill, setEditingBill] = useState<any | null>(null);
 
     const supForm = useForm({ name: '', tin: '', tax_classification: 'vat_registered', email: '', phone: '', address: '' });
     const billForm = useForm({
@@ -38,6 +39,12 @@ export default function PayablesPage({
         tax_rate: '0',
         ewt_rate: '0',
     });
+    const editBillForm = useForm({ supplier_invoice_no: '', bill_date: '', due_date: '', description: '', quantity: '1', unit_price: '', tax_rate: '0' });
+    const openBillEditor = (bill: any) => {
+        setEditingBill(bill);
+        const line = bill.lines?.[0];
+        editBillForm.setData({ supplier_invoice_no: String(bill.supplier_invoice_no ?? ''), bill_date: String(bill.bill_date).slice(0, 10), due_date: String(bill.due_date).slice(0, 10), description: line?.description ?? '', quantity: String(line?.quantity ?? '1'), unit_price: String(line?.unit_price ?? bill.total_amount ?? ''), tax_rate: String(line?.tax_rate ?? '0') });
+    };
 
     return (
         <PageContainer width="full" className="space-y-6 p-6">
@@ -108,6 +115,19 @@ export default function PayablesPage({
                 }
             />
 
+            <Dialog open={Boolean(editingBill)} onOpenChange={(open) => !open && setEditingBill(null)}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>Edit Draft Bill {editingBill?.bill_number}</DialogTitle></DialogHeader>
+                    <form onSubmit={(e) => { e.preventDefault(); editBillForm.patch(`/accounting/bills/${editingBill.id}`, { onSuccess: () => setEditingBill(null) }); }} className="space-y-3">
+                        <Input placeholder="Supplier invoice #" value={editBillForm.data.supplier_invoice_no} onChange={(e) => editBillForm.setData('supplier_invoice_no', e.target.value)} />
+                        <div className="grid grid-cols-2 gap-2"><Input type="date" value={editBillForm.data.bill_date} onChange={(e) => editBillForm.setData('bill_date', e.target.value)} required /><Input type="date" value={editBillForm.data.due_date} onChange={(e) => editBillForm.setData('due_date', e.target.value)} required /></div>
+                        <Input placeholder="Description" value={editBillForm.data.description} onChange={(e) => editBillForm.setData('description', e.target.value)} required />
+                        <div className="grid grid-cols-3 gap-2"><Input type="number" step="0.01" value={editBillForm.data.quantity} onChange={(e) => editBillForm.setData('quantity', e.target.value)} required /><Input type="number" step="0.01" value={editBillForm.data.unit_price} onChange={(e) => editBillForm.setData('unit_price', e.target.value)} required /><Input type="number" step="0.01" value={editBillForm.data.tax_rate} onChange={(e) => editBillForm.setData('tax_rate', e.target.value)} /></div>
+                        <Button type="submit" disabled={editBillForm.processing}>Save bill</Button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             <DataTable
                 title="Supplier Bills"
                 data={bills}
@@ -125,9 +145,7 @@ export default function PayablesPage({
                         key: 'actions',
                         header: 'Actions',
                         align: 'right',
-                        render: (b: any) => can('accounting.transactions.approve') && b.status === 'draft' ? (
-                            <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/bills/${b.id}/approve`)}>Approve</Button>
-                        ) : null,
+                        render: (b: any) => b.status === 'draft' ? <div className="flex justify-end gap-2">{can('accounting.transactions.create') && <Button size="sm" variant="ghost" onClick={() => openBillEditor(b)}>Edit</Button>}{can('accounting.transactions.approve') && <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/bills/${b.id}/approve`)}>Approve</Button>}</div> : null,
                     },
                 ] satisfies DataTableColumn<any>[]}
                 printable
