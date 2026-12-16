@@ -1,0 +1,70 @@
+/* Scoped FullCalendar v7 Breezy theme integration for FINEX Investigation Calendar */
+
+.finex-fc {
+    --fc-breezy-primary: #0d9f80;
+    --fc-breezy-primary-over: #0b8a6f;
+    --fc-breezy-primary-foreground: #ffffff;
+    --fc-breezy-event: #0d9f80;
+    --fc-breezy-event-contrast: #ffffff;
+    --fc-breezy-background-event: rgba(13, 159, 128, 0.12);
+    --fc-breezy-highlight: rgba(13, 159, 128, 0.08);
+    --fc-breezy-now: #0d9f80;
+
+    --fc-breezy-background: var(--card);
+    --fc-breezy-faint: color-mix(in oklab, var(--muted) 35%, transparent);
+    --fc-breezy-muted: color-mix(in oklab, var(--muted) 60%, transparent);
+    --fc-breezy-strong: color-mix(in oklab, var(--muted) 85%, transparent);
+    --fc-breezy-stronger: var(--border);
+    --fc-breezy-strongest: var(--border);
+
+    --fc-breezy-foreground: var(--foreground);
+    --fc-breezy-faint-foreground: var(--muted-foreground);
+    --fc-breezy-muted-foreground: var(--muted-foreground);
+    --fc-breezy-strong-foreground: var(--foreground);
+
+    --fc-breezy-border: var(--border);
+    --fc-breezy-muted-border: color-mix(in oklab, var(--border) 65%, transparent);
+    --fc-breezy-strong-border: var(--border);
+
+    --fc-breezy-popover: var(--popover);
+    --fc-breezy-popover-border: var(--border);
+    --fc-breezy-selected: color-mix(in oklab, var(--primary) 14%, transparent);
+}
+
+.dark .finex-fc {
+    --fc-breezy-primary: #10b981;
+    --fc-breezy-primary-over: #34d399;
+    --fc-breezy-background: var(--card);
+    --fc-breezy-faint: rgba(255, 255, 255, 0.03);
+    --fc-breezy-muted: rgba(255, 255, 255, 0.07);
+    --fc-breezy-strong: rgba(255, 255, 255, 0.12);
+    --fc-breezy-border: var(--border);
+    --fc-breezy-muted-border: rgba(255, 255, 255, 0.08);
+    --fc-breezy-strong-border: rgba(255, 255, 255, 0.16);
+    --fc-breezy-foreground: var(--foreground);
+    --fc-breezy-muted-foreground: var(--muted-foreground);
+    --fc-breezy-strong-foreground: var(--foreground);
+    --fc-breezy-highlight: rgba(16, 185, 129, 0.12);
+}
+
+.finex-fc .fc-breezy-n5m {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.finex-fc td[data-date]:hover {
+    background-color: color-mix(in oklab, var(--primary) 5%, transparent);
+    cursor: pointer;
+}
+
+.finex-fc .finex-cal-event {
+    border-radius: 0.375rem;
+    border-left-width: 3px;
+    padding: 0.1875rem 0.375rem;
+    transition: box-shadow 150ms ease, transform 150ms ease;
+    cursor: pointer;
+}
+
+.finex-fc .finex-cal-event:hover {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}

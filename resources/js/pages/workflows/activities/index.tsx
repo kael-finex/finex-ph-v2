@@ -1,10 +1,12 @@
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
 import '@fullcalendar/react/themes/breezy/palettes/emerald.css';
+import '@/../css/investigation-calendar.css';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import listPlugin from '@fullcalendar/react/list';
+import breezyTheme from '@fullcalendar/react/themes/breezy';
 import timeGridPlugin from '@fullcalendar/react/timegrid';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
@@ -278,12 +280,20 @@ export default function ActivitiesIndex({
     };
 
     const renderEventContent = (arg: any) => {
-        const { startHm, investigatorName, visitType } = arg.event.extendedProps as any;
+        const { startHm, endHm, investigatorName, visitType, status, statusLabel } = arg.event.extendedProps as any;
+        const isCancelled = status === 'cancelled';
         return (
-            <div className="w-full overflow-hidden px-1 py-0.5 leading-tight">
-                <div className="flex items-center gap-1 truncate text-[11px] font-semibold">
-                    <span>{startHm}</span>
-                    <span className="truncate">{arg.event.title}</span>
+            <div
+                className={`finex-cal-event w-full overflow-hidden leading-tight ${isCancelled ? 'opacity-75' : ''}`}
+                title={`${startHm}–${endHm} • ${arg.event.title} (${visitType}) • ${investigatorName} [${statusLabel}]`}
+            >
+                <div className="flex items-center justify-between gap-1 truncate text-[11px] font-semibold">
+                    <span className="truncate">
+                        <span className="font-mono">{startHm}</span> {arg.event.title}
+                    </span>
+                    {isCancelled && (
+                        <span className="shrink-0 rounded bg-black/20 px-1 text-[9px] uppercase">Cancelled</span>
+                    )}
                 </div>
                 <div className="truncate text-[10px] opacity-90">
                     {visitType} • {investigatorName}
@@ -295,28 +305,6 @@ export default function ActivitiesIndex({
     return (
         <PageContainer width="full" className="flex flex-col space-y-3 px-6 pt-4 pb-3 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
             <Head title="Investigation Calendar & Activities" />
-
-            <style>{`
-                .finex-fc .fc {
-                    --fc-border-color: var(--border);
-                    --fc-page-bg-color: transparent;
-                    --fc-neutral-bg-color: color-mix(in oklab, var(--muted) 45%, transparent);
-                    --fc-today-bg-color: color-mix(in oklab, var(--primary) 10%, transparent);
-                    --fc-now-indicator-color: var(--primary);
-                    font-size: 0.78rem;
-                }
-                .finex-fc .fc-col-header-cell-cushion,
-                .finex-fc .fc-daygrid-day-number,
-                .finex-fc .fc-timegrid-slot-label-cushion,
-                .finex-fc .fc-list-day-text,
-                .finex-fc .fc-list-day-side-text {
-                    color: var(--foreground);
-                    text-decoration: none;
-                }
-                .finex-fc .fc-list-event:hover td {
-                    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
-                }
-            `}</style>
 
             {activeError && (
                 <div
@@ -562,11 +550,12 @@ export default function ActivitiesIndex({
                 <div className="finex-fc min-h-[34rem] min-w-0 flex-1 overflow-auto rounded-xl border bg-card p-3 lg:min-h-0">
                     <FullCalendar
                         ref={calendarRef}
-                        plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
+                        plugins={[breezyTheme, dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
                         initialView={FC_VIEW_MAP[calendarView]}
                         initialDate={defaultDay}
                         headerToolbar={false}
                         height="100%"
+                        fixedWeekCount={false}
                         timeZone={timezone}
                         nowIndicator
                         dayMaxEvents={3}
