@@ -1,7 +1,7 @@
 # Communications and Notification Stabilization Report
 
-**Date:** 2026-12-16  
-**Branch:** `feature/accounting-financial-management-executive-intelligence`  
+**Date:** 2026-12-16
+**Branch:** `feature/accounting-financial-management-executive-intelligence`
 **Baseline:** `c878dadaa20dd84aa40ecc629a7d3af0ae51bef2`
 
 ---
