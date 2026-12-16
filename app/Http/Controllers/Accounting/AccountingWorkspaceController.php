@@ -47,6 +47,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class AccountingWorkspaceController extends Controller
@@ -174,6 +175,22 @@ class AccountingWorkspaceController extends Controller
         return back()->with('status', 'Credit note posted and allocated to the invoice.');
     }
 
+    public function customerStatement(Request $request, AccountingCustomer $customer): StreamedResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+        $invoices = CustomerInvoice::query()->where('accounting_customer_id', $customer->id)->orderBy('invoice_date')->get();
+
+        return response()->streamDownload(function () use ($customer, $invoices): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Customer Statement', $customer->customer_code, $customer->name]);
+            fputcsv($out, ['Invoice', 'Date', 'Due Date', 'Status', 'Total', 'Paid', 'Balance']);
+            foreach ($invoices as $invoice) {
+                fputcsv($out, [$invoice->invoice_number, $invoice->invoice_date?->toDateString(), $invoice->due_date?->toDateString(), $invoice->status, $invoice->total_amount, $invoice->paid_amount, $invoice->balance_due]);
+            }
+            fclose($out);
+        }, 'customer-statement-'.$customer->customer_code.'.csv');
+    }
+
     public function payables(Request $request): Response
     {
         abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
@@ -292,6 +309,22 @@ class AccountingWorkspaceController extends Controller
         }
 
         return back()->with('status', 'Debit note posted and allocated to the supplier bill.');
+    }
+
+    public function supplierStatement(Request $request, AccountingSupplier $supplier): StreamedResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.view') || $request->user()?->can('accounting.view'), 403);
+        $bills = SupplierBill::query()->where('accounting_supplier_id', $supplier->id)->orderBy('bill_date')->get();
+
+        return response()->streamDownload(function () use ($supplier, $bills): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Supplier Statement', $supplier->supplier_code, $supplier->name]);
+            fputcsv($out, ['Bill', 'Date', 'Due Date', 'Status', 'Total', 'Paid', 'Balance']);
+            foreach ($bills as $bill) {
+                fputcsv($out, [$bill->bill_number, $bill->bill_date?->toDateString(), $bill->due_date?->toDateString(), $bill->status, $bill->total_amount, $bill->paid_amount, $bill->balance_due]);
+            }
+            fclose($out);
+        }, 'supplier-statement-'.$supplier->supplier_code.'.csv');
     }
 
     public function treasury(Request $request): Response

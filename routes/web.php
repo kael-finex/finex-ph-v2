@@ -325,6 +325,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::patch('invoices/{invoice}', [AccountingWorkspaceController::class, 'updateInvoice'])->name('accounting.invoices.update');
         Route::post('invoices/{invoice}/cancel', [AccountingWorkspaceController::class, 'cancelInvoice'])->name('accounting.invoices.cancel');
         Route::post('invoices/{invoice}/credit-note', [AccountingWorkspaceController::class, 'createCreditNote'])->name('accounting.invoices.credit-note');
+        Route::get('customers/{customer}/statement.csv', [AccountingWorkspaceController::class, 'customerStatement'])->name('accounting.customers.statement');
 
         Route::get('payables', [AccountingWorkspaceController::class, 'payables'])->name('accounting.payables');
         Route::post('suppliers', [AccountingWorkspaceController::class, 'storeSupplier'])->name('accounting.suppliers.store');
@@ -333,6 +334,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::patch('bills/{bill}', [AccountingWorkspaceController::class, 'updateBill'])->name('accounting.bills.update');
         Route::post('bills/{bill}/cancel', [AccountingWorkspaceController::class, 'cancelBill'])->name('accounting.bills.cancel');
         Route::post('bills/{bill}/debit-note', [AccountingWorkspaceController::class, 'createDebitNote'])->name('accounting.bills.debit-note');
+        Route::get('suppliers/{supplier}/statement.csv', [AccountingWorkspaceController::class, 'supplierStatement'])->name('accounting.suppliers.statement');
 
         // Treasury, Bank, Petty Cash & Advances
         Route::get('treasury', [AccountingWorkspaceController::class, 'treasury'])->name('accounting.treasury');
