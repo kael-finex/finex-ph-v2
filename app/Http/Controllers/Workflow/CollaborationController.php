@@ -48,7 +48,11 @@ class CollaborationController extends Controller
                 ->when(! $hasGlobalInvestigationScope && ! $isInvestigator && $isCroOrSales, fn ($q) => $q->whereHas('loanApplication', fn ($lq) => $lq->where('assigned_cro_id', $user->id)))
                 ->when($myAppointments, fn ($q) => $q->where('assigned_investigator_id', $user->id))
                 ->when($investigatorFilter && $hasGlobalInvestigationScope, fn ($q) => $q->where('assigned_investigator_id', $investigatorFilter))
-                ->when($statusFilter !== '', fn ($q) => $q->where('appointment_status', $statusFilter))
+                ->when(
+                    $statusFilter !== '',
+                    fn ($q) => $q->where('appointment_status', $statusFilter),
+                    fn ($q) => $q->whereNotIn('appointment_status', ['rescheduled', 'cancelled']),
+                )
                 ->orderBy('scheduled_date')
                 ->orderBy('start_time')
                 ->get();
