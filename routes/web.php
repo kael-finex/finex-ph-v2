@@ -138,7 +138,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
         Route::post('instances/{instance}/documents', [DocumentController::class, 'store'])->name('documents.store');
         Route::post('documents/{document}/review', [DocumentController::class, 'review'])->name('documents.review');
+        Route::get('documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview');
         Route::get('documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
+        Route::get('documents/{document}/meta', [DocumentController::class, 'meta'])->name('documents.meta');
 
         Route::get('activities', [CollaborationController::class, 'activitiesIndex'])->name('activities.index');
         Route::post('instances/{instance}/comments', [CollaborationController::class, 'postComment'])->name('comments.store');

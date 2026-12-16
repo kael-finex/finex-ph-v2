@@ -158,7 +158,14 @@ class OpportunityController extends Controller
 
         $checklist = ApplicationChecklistItem::query()
             ->where('loan_application_id', $loanApplication->id)
-            ->with(['catalogItem', 'document:id,uuid,reference_no,title,status'])
+            ->with([
+                'catalogItem',
+                'document:id,uuid,reference_no,title,status,current_version_no',
+                'document.versions:id,document_id,version_no,original_filename,mime_type,size_bytes,sha256_hash,scan_status,uploaded_by,created_at',
+                'document.versions.uploader:id,name',
+                'document.reviews:id,document_id,document_version_id,reviewer_id,decision,remarks,reviewed_at',
+                'document.reviews.reviewer:id,name',
+            ])
             ->orderBy('id')
             ->get();
 
@@ -200,7 +207,18 @@ class OpportunityController extends Controller
             'investigators' => ($user->can('credit-investigations.manage') || $user->hasAnyRole(['Credit Assessment Department', 'Developer']))
                 ? \App\Models\User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])
                 : [],
-            'documents' => Document::query()->where('subject_type', LoanApplication::class)->where('subject_id', $loanApplication->id)->latest()->get(),
+            'documents' => Document::query()
+                ->where('subject_type', LoanApplication::class)
+                ->where('subject_id', $loanApplication->id)
+                ->with([
+                    'documentType:id,code,name',
+                    'versions:id,document_id,version_no,original_filename,mime_type,size_bytes,sha256_hash,scan_status,uploaded_by,created_at',
+                    'versions.uploader:id,name',
+                    'reviews:id,document_id,document_version_id,reviewer_id,decision,remarks,reviewed_at',
+                    'reviews.reviewer:id,name',
+                ])
+                ->latest()
+                ->get(),
             'kycProfile' => (! $isHrOnly && ! $isCiOnly)
                 ? LoanApplicationKycProfile::query()->where('loan_application_id', $loanApplication->id)->first()
                 : null,

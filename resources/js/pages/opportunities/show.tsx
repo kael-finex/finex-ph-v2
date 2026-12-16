@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -71,6 +72,47 @@ export default function OpportunityShow({
             : (STAGE_DEFAULT_TAB[opportunity.opportunity_stage] ?? 'Overview');
 
     const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>(initialTab);
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+
+    const galleryItems = useMemo<GalleryDocumentItem[]>(() => {
+        const map = new Map<number, GalleryDocumentItem>();
+        for (const c of (checklist ?? []) as any[]) {
+            if (c.document && c.document.versions?.length > 0) {
+                map.set(c.document.id, {
+                    documentId: c.document.id,
+                    checklistItemId: c.id,
+                    referenceNo: c.document.reference_no,
+                    title: c.document.title,
+                    requirementCode: c.catalog_item?.item_code ?? c.item_code,
+                    requirementName: c.catalog_item?.title ?? c.title,
+                    packGroup: c.catalog_item?.pack_group ?? c.pack_group ?? 'completion',
+                    status: c.status,
+                    currentVersionNo: c.document.current_version_no ?? 1,
+                    remarks: c.notes,
+                    versions: c.document.versions ?? [],
+                    reviews: c.document.reviews ?? [],
+                });
+            }
+        }
+        for (const d of (documents ?? []) as any[]) {
+            if (!map.has(d.id) && d.versions?.length > 0) {
+                map.set(d.id, {
+                    documentId: d.id,
+                    referenceNo: d.reference_no,
+                    title: d.title,
+                    requirementCode: d.document_type?.code ?? null,
+                    requirementName: d.title,
+                    packGroup: d.requirement_uuid === 'draft_contract' || d.requirement_uuid === 'signed_contract' ? 'contract' : 'completion',
+                    status: d.status,
+                    currentVersionNo: d.current_version_no ?? 1,
+                    versions: d.versions ?? [],
+                    reviews: d.reviews ?? [],
+                });
+            }
+        }
+        return Array.from(map.values());
+    }, [checklist, documents]);
 
     const compForm = useForm({ screening_type: 'aml', status: 'clear', findings: '' });
     const verForm = useForm({ provider: 'CIC', reference_no: '', status: 'completed', findings: '' });
@@ -251,7 +293,23 @@ export default function OpportunityShow({
                                 <CardTitle className="text-sm">Checklist ({checklist.length}) &amp; Documents ({documents.length})</CardTitle>
                                 <CardDescription>Endorsement Pack, Completion Pack &amp; Industry-Specific Requirements</CardDescription>
                             </div>
-                            <Link href="/workflows/documents"><Button size="sm" variant="outline">Open Document Vault</Button></Link>
+                            <div className="flex items-center gap-2">
+                                {galleryItems.length > 0 && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="default"
+                                        data-testid="open-opp-gallery-btn"
+                                        onClick={() => {
+                                            setPreviewDocId(galleryItems[0]?.documentId ?? null);
+                                            setPreviewOpen(true);
+                                        }}
+                                    >
+                                        Open Gallery ({galleryItems.length})
+                                    </Button>
+                                )}
+                                <Link href="/workflows/documents"><Button size="sm" variant="outline">Open Document Vault</Button></Link>
+                            </div>
                         </div>
 
                         {checklistGroupSummary && (
@@ -305,7 +363,16 @@ export default function OpportunityShow({
                                                         <Badge variant="secondary" className="text-[10px]">Draft</Badge>
                                                     )}
                                                     {c.document && (
-                                                        <span className="font-mono text-[10px] text-primary">{c.document.reference_no}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPreviewDocId(c.document.id);
+                                                                setPreviewOpen(true);
+                                                            }}
+                                                            className="font-mono text-[10px] text-primary hover:underline"
+                                                        >
+                                                            Preview ({c.document.reference_no})
+                                                        </button>
                                                     )}
                                                 </div>
                                                 <Badge variant={c.status === 'verified' ? 'default' : 'outline'} className="capitalize">
@@ -512,7 +579,19 @@ export default function OpportunityShow({
                         {documents.filter((doc: any) => doc.requirement_uuid === 'draft_contract' || doc.requirement_uuid === 'signed_contract').map((doc: any) => (
                             <div key={`contract-${doc.id}`} className="flex items-center justify-between rounded border p-2 text-xs">
                                 <span>{doc.title} ({doc.reference_no} v{doc.current_version_no ?? 1})</span>
-                                <a href={`/workflows/documents/${doc.id}/download`} className="text-primary hover:underline">Download</a>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPreviewDocId(doc.id);
+                                            setPreviewOpen(true);
+                                        }}
+                                        className="text-primary hover:underline"
+                                    >
+                                        Preview
+                                    </button>
+                                    <a href={`/workflows/documents/${doc.id}/download`} className="text-primary hover:underline">Download</a>
+                                </div>
                             </div>
                         ))}
                     </CardContent>
@@ -569,6 +648,12 @@ export default function OpportunityShow({
                     </CardContent>
                 </Card>
             )}
+            <DocumentPreviewModal
+                open={previewOpen}
+                onOpenChange={setPreviewOpen}
+                initialDocumentId={previewDocId}
+                items={galleryItems}
+            />
         </PageContainer>
     );
 }

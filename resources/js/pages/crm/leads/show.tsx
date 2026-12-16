@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AlertTriangle, ArrowRightCircle, ChevronDown, ChevronRight, Download, FileCheck2, Upload } from 'lucide-react';
 import { useState } from 'react';
+import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +35,8 @@ export default function CrmLeadShow({
         superseded: false,
     });
     const [remarksDraft, setRemarksDraft] = useState<Record<number, string>>({});
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const [previewDocId, setPreviewDocId] = useState<number | null>(null);
 
     const form = useForm({
         first_name: lead.first_name ?? '',
@@ -261,6 +264,22 @@ export default function CrmLeadShow({
                         </CardTitle>
                         {checklistSummary?.overall && (
                             <div className="flex flex-wrap items-center gap-2">
+                                {activeItems.some((i) => i.document && i.document.versions?.length > 0) && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-7 text-xs"
+                                        data-testid="open-lead-gallery-btn"
+                                        onClick={() => {
+                                            const first = activeItems.find((i) => i.document && i.document.versions?.length > 0);
+                                            setPreviewDocId(first?.document?.id ?? null);
+                                            setPreviewOpen(true);
+                                        }}
+                                    >
+                                        Open Gallery ({activeItems.filter((i) => i.document && i.document.versions?.length > 0).length})
+                                    </Button>
+                                )}
                                 <Badge variant="outline" className="font-mono text-xs">
                                     Collection: {checklistSummary.overall.collected}/{checklistSummary.overall.total} ({checklistSummary.overall.percent}%)
                                 </Badge>
@@ -360,14 +379,17 @@ export default function CrmLeadShow({
                                                                     {item.document.versions?.[0]?.scan_status === 'scanner_unavailable' && (
                                                                         <Badge variant="outline" className="text-[9px]">Unscanned</Badge>
                                                                     )}
-                                                                    <a
-                                                                        href={`/crm/leads/${lead.id}/checklist-items/${item.id}/preview`}
-                                                                        target="_blank"
-                                                                        rel="noreferrer"
+                                                                    <button
+                                                                        type="button"
+                                                                        data-testid={`preview-checklist-item-${item.id}`}
+                                                                        onClick={() => {
+                                                                            setPreviewDocId(item.document.id);
+                                                                            setPreviewOpen(true);
+                                                                        }}
                                                                         className="inline-flex items-center gap-1 text-primary hover:underline"
                                                                     >
                                                                         Preview
-                                                                    </a>
+                                                                    </button>
                                                                     <a
                                                                         href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
                                                                         className="inline-flex items-center gap-1 text-primary hover:underline"
@@ -521,6 +543,45 @@ export default function CrmLeadShow({
                     </div>
                 </DialogContent>
             </Dialog>
+
+            <DocumentPreviewModal
+                open={previewOpen}
+                onOpenChange={setPreviewOpen}
+                initialDocumentId={previewDocId}
+                canReview={Boolean(canVerifyChecklist)}
+                items={activeItems
+                    .filter((i) => i.document && i.document.versions && i.document.versions.length > 0)
+                    .map((i): GalleryDocumentItem => ({
+                        documentId: i.document.id,
+                        checklistItemId: i.id,
+                        referenceNo: i.document.reference_no,
+                        title: i.document.title,
+                        requirementCode: i.item_code,
+                        requirementName: i.title,
+                        packGroup: i.pack_group,
+                        status: i.status,
+                        currentVersionNo: i.document.current_version_no ?? 1,
+                        remarks: i.remarks,
+                        versions: i.document.versions ?? [],
+                        reviews: i.document.reviews ?? [],
+                    }))}
+                onReviewDecision={(item, decision, remarks) => {
+                    if (!item.checklistItemId) return;
+                    router.post(
+                        `/crm/leads/${lead.id}/checklist-items/${item.checklistItemId}/status`,
+                        { status: decision, remarks },
+                        { preserveScroll: true },
+                    );
+                }}
+                onUploadReplacement={(item, file, remarks) => {
+                    if (!item.checklistItemId) return;
+                    router.post(
+                        `/crm/leads/${lead.id}/checklist-items/${item.checklistItemId}/upload`,
+                        { file, remarks },
+                        { forceFormData: true, preserveScroll: true },
+                    );
+                }}
+            />
         </PageContainer>
     );
 }

@@ -1,4 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,6 +12,22 @@ export default function DocumentsIndex({
     documents: { data: any[] };
 }) {
     const { can } = usePermissions();
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+
+    const galleryItems: GalleryDocumentItem[] = documents.data
+        .filter((d) => d.versions && d.versions.length > 0)
+        .map((d) => ({
+            documentId: d.id,
+            referenceNo: d.reference_no,
+            title: d.title,
+            requirementCode: d.document_type?.code ?? null,
+            requirementName: d.document_type?.name ?? d.title,
+            packGroup: 'completion',
+            status: d.status,
+            currentVersionNo: d.current_version_no ?? 1,
+            versions: d.versions ?? [],
+        }));
 
     return (
         <>
@@ -29,6 +47,18 @@ export default function DocumentsIndex({
                                         <td>v{d.current_version_no}</td>
                                         <td><Badge variant="outline">{d.status}</Badge></td>
                                         <td className="flex justify-end gap-1.5 py-2">
+                                            {d.versions && d.versions.length > 0 && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setPreviewDocId(d.id);
+                                                        setPreviewOpen(true);
+                                                    }}
+                                                >
+                                                    Preview
+                                                </Button>
+                                            )}
                                             {can('documents.review') && d.status !== 'verified' && (
                                                 <Button size="sm" variant="outline" onClick={() => router.post(`/workflows/documents/${d.id}/review`, { decision: 'verified' })}>Verify</Button>
                                             )}
@@ -46,6 +76,12 @@ export default function DocumentsIndex({
                     </CardContent>
                 </Card>
             </div>
+            <DocumentPreviewModal
+                open={previewOpen}
+                onOpenChange={setPreviewOpen}
+                initialDocumentId={previewDocId}
+                items={galleryItems}
+            />
         </>
     );
 }

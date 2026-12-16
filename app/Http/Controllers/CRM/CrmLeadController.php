@@ -144,6 +144,8 @@ class CrmLeadController extends Controller
                     'document:id,uuid,reference_no,title,status,current_version_no',
                     'document.versions:id,document_id,version_no,original_filename,mime_type,size_bytes,sha256_hash,scan_status,uploaded_by,created_at',
                     'document.versions.uploader:id,name',
+                    'document.reviews:id,document_id,document_version_id,reviewer_id,decision,remarks,reviewed_at',
+                    'document.reviews.reviewer:id,name',
                     'receiver:id,name',
                     'verifier:id,name',
                 ])

@@ -216,9 +216,18 @@ class PrivateDocumentService
         });
     }
 
-    public function download(Document $document, User $actor, string $ipAddress): StreamedResponse
+    public function resolveAuthorizedVersion(Document $document, ?int $versionId = null): DocumentVersion
     {
-        $latest = $document->versions()->firstOrFail();
+        if ($versionId !== null) {
+            return $document->versions()->whereKey($versionId)->firstOrFail();
+        }
+
+        return $document->versions()->firstOrFail();
+    }
+
+    public function download(Document $document, User $actor, string $ipAddress, ?int $versionId = null): StreamedResponse
+    {
+        $latest = $this->resolveAuthorizedVersion($document, $versionId);
         $this->assertScanAllowsOperation($latest, 'download');
 
         if (! Storage::disk($latest->storage_disk)->exists($latest->storage_path)) {
@@ -240,18 +249,31 @@ class PrivateDocumentService
         ]);
     }
 
-    public function preview(Document $document, User $actor, string $ipAddress): StreamedResponse
+    public function preview(Document $document, User $actor, string $ipAddress, ?int $versionId = null): StreamedResponse
     {
-        $latest = $document->versions()->firstOrFail();
+        $latest = $this->resolveAuthorizedVersion($document, $versionId);
         $this->assertScanAllowsOperation($latest, 'preview');
 
         if (! Storage::disk($latest->storage_disk)->exists($latest->storage_path)) {
             abort(404, 'Document file not found.');
         }
 
-        $safeInlineMimes = ['application/pdf', 'image/jpeg', 'image/png', 'text/plain'];
-        if (! in_array($latest->mime_type, $safeInlineMimes, true)) {
-            return $this->download($document, $actor, $ipAddress);
+        $safePreviewMimes = [
+            'application/pdf',
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/gif',
+            'image/bmp',
+            'image/x-ms-bmp',
+            'text/plain',
+            'text/csv',
+            'application/csv',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ];
+        if (! in_array($latest->mime_type, $safePreviewMimes, true)) {
+            return $this->download($document, $actor, $ipAddress, $versionId);
         }
 
         DocumentAccessLog::query()->create([
