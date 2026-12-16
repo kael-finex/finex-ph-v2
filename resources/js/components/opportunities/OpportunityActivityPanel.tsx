@@ -50,8 +50,8 @@ export function OpportunityActivityPanel({
     const noteForm = useForm({
         loan_application_id: opportunity.id,
         client_id: opportunity.primary_client_id,
-        channel: 'internal_note',
-        direction: 'internal',
+        channel: 'phone',
+        direction: 'outbound',
         summary: '',
     });
 
@@ -83,8 +83,8 @@ export function OpportunityActivityPanel({
                 id: `comm-${c.id}`,
                 kind: 'comms',
                 title: c.summary,
-                actor: c.author?.name ?? formatStatusLabel(c.channel),
-                timestamp: c.created_at ?? '',
+                actor: c.logger?.name ?? c.author?.name ?? formatStatusLabel(c.channel),
+                timestamp: c.logged_at ?? c.created_at ?? '',
             });
         }
 
@@ -171,18 +171,25 @@ export function OpportunityActivityPanel({
                         onSuccess: () => noteForm.reset('summary'),
                     });
                 }}
-                className="flex gap-1.5 border-t border-border pt-3"
+                className="space-y-1.5 border-t border-border pt-3"
             >
-                <Input
-                    value={noteForm.data.summary}
-                    onChange={(e) => noteForm.setData('summary', e.target.value)}
-                    placeholder="Add an internal note..."
-                    className="h-8 text-xs"
-                    required
-                />
-                <Button type="submit" size="sm" className="h-8 px-2.5" disabled={noteForm.processing} aria-label="Post note">
-                    <Send className="h-3.5 w-3.5" />
-                </Button>
+                <div className="flex gap-1.5">
+                    <Input
+                        value={noteForm.data.summary}
+                        onChange={(e) => noteForm.setData('summary', e.target.value)}
+                        placeholder="Add an internal note..."
+                        className="h-8 text-xs"
+                        required
+                    />
+                    <Button type="submit" size="sm" className="h-8 px-2.5" disabled={noteForm.processing} aria-label="Post note">
+                        <Send className="h-3.5 w-3.5" />
+                    </Button>
+                </div>
+                {(noteForm.errors.summary || noteForm.errors.channel || noteForm.errors.direction) && (
+                    <p className="text-[11px] text-destructive">
+                        {noteForm.errors.summary || noteForm.errors.channel || noteForm.errors.direction}
+                    </p>
+                )}
             </form>
         </aside>
     );
