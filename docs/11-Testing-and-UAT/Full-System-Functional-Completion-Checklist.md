@@ -35,6 +35,7 @@ Last committed baseline at this update: `c0fc97e2ee9fe58fab26071068c1c2c37c62b6d
 - [x] New budgets start as drafts and require a different authorized approver; expense makers cannot decide their own submissions
 - [x] Depreciation refuses to mark a schedule posted when category journal mappings are absent
 - [x] Asset retirement UI captures an actual reason instead of submitting a hardcoded phrase
+- [x] Primary Philippine lending, EOPT/BIR, and SEC reportorial references recorded as proposed requirements, with 2026 invoice changes flagged for policy review
 
 ## In progress
 
