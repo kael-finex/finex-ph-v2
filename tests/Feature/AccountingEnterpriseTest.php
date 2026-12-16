@@ -27,7 +27,6 @@ use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
-use Database\Seeders\SyntheticDemoDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use LogicException;
@@ -61,7 +60,8 @@ class AccountingEnterpriseTest extends TestCase
     {
         User::factory()->create(['account_status' => 'active']);
         Industry::query()->create(['code' => 'IND-DEMO-TEST', 'name' => 'Synthetic test industry', 'is_active' => true]);
-        $this->seed(SyntheticDemoDataSeeder::class);
+        config()->set('finex.demo_database', ':memory:');
+        $this->artisan('demo:seed')->assertSuccessful();
 
         $reconciliation = app(LendingAccountingService::class)->reconcileSubledgerVsGl();
         $this->assertSame('2100000.00', $reconciliation['subledger_principal']);
@@ -75,7 +75,7 @@ class AccountingEnterpriseTest extends TestCase
             'debit_amount' => '26250.00',
         ]);
 
-        $this->seed(SyntheticDemoDataSeeder::class);
+        $this->artisan('demo:seed')->assertSuccessful();
         $this->assertSame(4, \App\Models\JournalEntry::query()->where('entry_number', 'like', 'JE-DEMO-%')->count());
         $this->assertSame('0.00', app(LendingAccountingService::class)->reconcileSubledgerVsGl()['variance']);
     }

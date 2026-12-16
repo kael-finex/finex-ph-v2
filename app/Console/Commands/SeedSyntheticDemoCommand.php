@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use Database\Seeders\SyntheticDemoDataSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class SeedSyntheticDemoCommand extends Command
@@ -42,6 +43,33 @@ class SeedSyntheticDemoCommand extends Command
             $this->error('Reset is intentionally unavailable until every demo-owned table has a verified dependency-safe cleanup plan.');
 
             return self::FAILURE;
+        }
+
+        $expectedDatabase = trim((string) config('finex.demo_database'));
+        $actualDatabase = (string) $db->connection()->getDatabaseName();
+        if ($expectedDatabase === '' || $actualDatabase !== $expectedDatabase) {
+            $this->error('Demo seeding requires FINEX_DEMO_DATABASE to exactly match the isolated active database.');
+
+            return self::FAILURE;
+        }
+
+        foreach ([
+            'clients' => ['client_code', 'CL-DEMO-%'],
+            'loan_accounts' => ['account_no', 'LN-DEMO-%'],
+            'journal_entries' => ['entry_number', 'JE-DEMO-%'],
+            'accounting_payments' => ['payment_number', 'PAY-DISB-%'],
+        ] as $table => [$column, $demoPattern]) {
+            $query = DB::table($table);
+            if ($table === 'accounting_payments') {
+                $query->whereNotIn($column, ['PAY-DISB-0001', 'PAY-FEE-0001', 'PAY-COL-0001']);
+            } else {
+                $query->where($column, 'not like', $demoPattern);
+            }
+            if ($query->exists()) {
+                $this->error("Demo seeding refused: {$table} contains records outside the synthetic dataset.");
+
+                return self::FAILURE;
+            }
         }
 
         $this->info("Dataset: {$dataset}");
