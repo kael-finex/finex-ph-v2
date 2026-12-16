@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Search } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { AlertCircle, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { PageContainer } from '@/components/page-container';
@@ -17,6 +17,7 @@ interface StageDef {
     label: string;
     color: string;
     sort_order: number;
+    allowed_transitions?: string[] | null;
 }
 
 interface OpportunityRow {
@@ -176,9 +177,21 @@ export default function OpportunitiesIndex({
         };
     });
 
+    const pageProps = usePage<{ flash?: { error?: string; success?: string } }>().props;
+    const [transitionError, setTransitionError] = useState<string | null>(null);
+    const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const activeError = transitionError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
+
+    const canDrop = (sourceColId: string, targetColId: string): boolean => {
+        const sourceDef = stages.find((s) => s.stage_key === sourceColId);
+        if (!sourceDef?.allowed_transitions || sourceDef.allowed_transitions.length === 0) return true;
+        return sourceDef.allowed_transitions.includes(targetColId);
+    };
+
     const handleMoveCard = (card: KanbanCardItem, targetColumnId: string) => {
         const opp = opportunities.data.find((o) => o.id === card.id);
         if (!opp) return;
+        setTransitionError(null);
         if (targetColumnId === 'lost') {
             setLostModal({ opp, reason: '' });
             return;
@@ -186,15 +199,50 @@ export default function OpportunitiesIndex({
         router.post(
             `/opportunities/${opp.id}/transition`,
             { stage: targetColumnId, version_lock: opp.version_lock },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    const msg = Object.values(errors).flat().join(' ') || 'Unable to transition opportunity stage.';
+                    setTransitionError(msg);
+                },
+            },
         );
     };
 
     return (
-        <PageContainer width="full" className={`flex flex-col space-y-4 px-6 pt-5 ${view === 'kanban' ? 'pb-2' : 'pb-6'}`}>
+        <PageContainer
+            width="full"
+            className={`flex flex-col space-y-4 px-6 pt-5 ${
+                view === 'kanban' ? 'pb-2 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden' : 'pb-6'
+            }`}
+        >
             <Head title="Opportunities" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {activeError && (
+                <div
+                    role="alert"
+                    data-testid="kanban-transition-error"
+                    className="flex shrink-0 items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive"
+                >
+                    <span className="flex items-center gap-2 font-medium">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {activeError}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setTransitionError(null);
+                            setDismissedFlash(pageProps.flash?.error ?? null);
+                        }}
+                        aria-label="Dismiss error"
+                        className="rounded p-0.5 hover:bg-destructive/20"
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
+
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight">Opportunities</h1>
                     <p className="text-xs text-muted-foreground">
@@ -234,7 +282,7 @@ export default function OpportunitiesIndex({
             </div>
 
             {view === 'kanban' ? (
-                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} />
+                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
             ) : (
                 <Card>
                     <CardContent className="overflow-x-auto p-0">

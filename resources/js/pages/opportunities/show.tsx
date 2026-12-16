@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatPhp } from '@/lib/format';
+import { formatDateTimeManila, formatPhp } from '@/lib/format';
 
 const TABS = [
     'Overview',
@@ -477,7 +477,7 @@ export default function OpportunityShow({
                                 )}
                             </div>
                         ))}
-                        {history.map((h: any) => <div key={h.id} className="flex justify-between rounded border p-2"><span>{h.action}</span><span className="text-muted-foreground">{h.actor?.name ?? 'System'} • {h.created_at}</span></div>)}
+                        {history.map((h: any) => <div key={h.id} className="flex justify-between rounded border p-2"><span>{h.action}</span><span className="text-muted-foreground">{h.actor?.name ?? 'System'} • {formatDateTimeManila(h.created_at)}</span></div>)}
                     </CardContent>
                 </Card>
             )}

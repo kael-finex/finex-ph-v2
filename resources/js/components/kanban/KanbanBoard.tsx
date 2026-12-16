@@ -1,8 +1,15 @@
 import {
     DndContext,
+    type CollisionDetection,
+    type DragCancelEvent,
     type DragEndEvent,
+    DragOverlay,
+    type DragStartEvent,
     KeyboardSensor,
     PointerSensor,
+    TouchSensor,
+    pointerWithin,
+    rectIntersection,
     useDraggable,
     useDroppable,
     useSensor,
@@ -10,7 +17,8 @@ import {
 } from '@dnd-kit/core';
 import { router } from '@inertiajs/react';
 import { CalendarClock, ChevronLeft, ChevronRight, Clock, FileText, ShieldCheck, User as UserIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,47 +59,24 @@ export interface KanbanCardItem {
     href: string;
 }
 
-function DraggableCard({
+const kanbanCollisionDetection: CollisionDetection = (args) => {
+    const pointerCollisions = pointerWithin(args);
+    if (pointerCollisions.length > 0) {
+        return pointerCollisions;
+    }
+
+    return rectIntersection(args);
+};
+
+function KanbanCardBody({
     card,
     onKeyboardMove,
 }: {
     card: KanbanCardItem;
     onKeyboardMove?: (card: KanbanCardItem) => void;
 }) {
-    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-        id: `card-${card.id}`,
-        data: { card },
-    });
-
-    const style = transform
-        ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-        : undefined;
-
-    const handleCardClick = () => {
-        if (isDragging) return;
-        router.visit(card.href);
-    };
-
     return (
-        <div
-            ref={setNodeRef}
-            style={style}
-            {...listeners}
-            {...attributes}
-            role="link"
-            tabIndex={0}
-            onClick={handleCardClick}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleCardClick();
-                }
-            }}
-            data-testid={`kanban-card-${card.id}`}
-            className={`group cursor-pointer rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground shadow-xs transition-all hover:border-primary/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring ${
-                isDragging ? 'z-50 opacity-70 shadow-lg ring-2 ring-primary' : ''
-            }`}
-        >
+        <>
             <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-medium text-muted-foreground group-hover:text-primary">
                     {card.reference_no}
@@ -202,6 +187,7 @@ function DraggableCard({
                         size="sm"
                         variant="ghost"
                         className="h-6 px-1.5 text-[11px]"
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
                             onKeyboardMove(card);
@@ -211,6 +197,49 @@ function DraggableCard({
                     </Button>
                 )}
             </div>
+        </>
+    );
+}
+
+function DraggableCard({
+    card,
+    onKeyboardMove,
+    wasDraggingRef,
+}: {
+    card: KanbanCardItem;
+    onKeyboardMove?: (card: KanbanCardItem) => void;
+    wasDraggingRef: React.MutableRefObject<boolean>;
+}) {
+    const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+        id: `card-${card.id}`,
+        data: { card },
+    });
+
+    const handleCardClick = () => {
+        if (isDragging || wasDraggingRef.current) return;
+        router.visit(card.href);
+    };
+
+    return (
+        <div
+            ref={setNodeRef}
+            {...listeners}
+            {...attributes}
+            role="link"
+            tabIndex={0}
+            onClick={handleCardClick}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleCardClick();
+                }
+            }}
+            data-testid={`kanban-card-${card.id}`}
+            className={`group cursor-grab touch-none rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground shadow-xs transition-all select-none hover:border-primary/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring active:cursor-grabbing ${
+                isDragging ? 'border-dashed border-primary/60 opacity-30' : ''
+            }`}
+        >
+            <KanbanCardBody card={card} onKeyboardMove={onKeyboardMove} />
         </div>
     );
 }
@@ -221,21 +250,43 @@ function DroppableColumn({
     collapsed,
     onToggleCollapse,
     onKeyboardMove,
+    activeCard,
+    canDrop,
+    wasDraggingRef,
 }: {
     column: KanbanColumnDef;
     cards: KanbanCardItem[];
     collapsed: boolean;
     onToggleCollapse: () => void;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    activeCard: KanbanCardItem | null;
+    canDrop?: (sourceColId: string, targetColId: string) => boolean;
+    wasDraggingRef: React.MutableRefObject<boolean>;
 }) {
     const { setNodeRef, isOver } = useDroppable({
         id: `col-${column.id}`,
         data: { columnId: column.id },
     });
 
+    const isSameCol = activeCard?.column_id === column.id;
+    const isDropAllowed =
+        activeCard && !isSameCol ? (canDrop ? canDrop(activeCard.column_id, column.id) : true) : true;
+
+    const dropRingClass = isOver
+        ? isSameCol
+            ? 'ring-2 ring-border'
+            : isDropAllowed
+              ? 'ring-2 ring-primary bg-primary/5'
+              : 'ring-2 ring-destructive bg-destructive/5'
+        : '';
+
     if (collapsed) {
         return (
-            <div className="flex h-full w-12 shrink-0 flex-col items-center rounded-xl border border-border bg-muted/40 py-3">
+            <div
+                ref={setNodeRef}
+                data-testid={`kanban-col-${column.id}`}
+                className={`flex h-full w-12 shrink-0 flex-col items-center rounded-xl border border-border bg-muted/40 py-3 transition ${dropRingClass}`}
+            >
                 <Button
                     type="button"
                     size="icon"
@@ -259,15 +310,22 @@ function DroppableColumn({
     return (
         <Card
             ref={setNodeRef}
+            data-testid={`kanban-col-${column.id}`}
             style={column.color ? { borderTopColor: column.color, borderTopWidth: '3px' } : undefined}
-            className={`flex h-full w-80 shrink-0 flex-col overflow-hidden bg-muted/35 transition ${
-                isOver ? 'ring-2 ring-primary' : ''
-            }`}
+            className={`flex h-full w-80 shrink-0 flex-col overflow-hidden bg-muted/35 transition ${dropRingClass}`}
         >
             <CardHeader className="shrink-0 border-b border-border/60 bg-muted/20 px-3.5 py-2.5">
                 <CardTitle className="flex items-center justify-between text-xs font-semibold tracking-wide uppercase">
                     <span className="truncate">{column.title}</span>
                     <div className="flex items-center gap-1">
+                        {isOver && activeCard && !isSameCol && (
+                            <Badge
+                                variant={isDropAllowed ? 'default' : 'destructive'}
+                                className="text-[10px] font-medium normal-case"
+                            >
+                                {isDropAllowed ? 'Drop here' : 'Not allowed'}
+                            </Badge>
+                        )}
                         <Badge variant="secondary" className="font-mono text-[11px]">
                             {cards.length}
                         </Badge>
@@ -286,11 +344,30 @@ function DroppableColumn({
             </CardHeader>
             <CardContent className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
                 {cards.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                        No records in this stage
+                    <div
+                        className={`rounded-lg border border-dashed p-4 text-center text-xs transition ${
+                            isOver && activeCard && !isSameCol
+                                ? isDropAllowed
+                                    ? 'border-primary bg-primary/10 text-primary'
+                                    : 'border-destructive bg-destructive/10 text-destructive'
+                                : 'border-border text-muted-foreground'
+                        }`}
+                    >
+                        {isOver && activeCard && !isSameCol
+                            ? isDropAllowed
+                                ? `Move to ${column.title}`
+                                : 'Transition not permitted'
+                            : 'No records in this stage'}
                     </div>
                 ) : (
-                    cards.map((c) => <DraggableCard key={c.id} card={c} onKeyboardMove={onKeyboardMove} />)
+                    cards.map((c) => (
+                        <DraggableCard
+                            key={c.id}
+                            card={c}
+                            onKeyboardMove={onKeyboardMove}
+                            wasDraggingRef={wasDraggingRef}
+                        />
+                    ))
                 )}
             </CardContent>
         </Card>
@@ -302,38 +379,94 @@ export function KanbanBoard({
     cards,
     onCardMove,
     onKeyboardMove,
+    canDrop,
     fullHeight = true,
 }: {
     columns: KanbanColumnDef[];
     cards: KanbanCardItem[];
     onCardMove?: (card: KanbanCardItem, targetColumnId: string) => void;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    canDrop?: (sourceColId: string, targetColId: string) => boolean;
     fullHeight?: boolean;
 }) {
     const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
+    const [activeCard, setActiveCard] = useState<KanbanCardItem | null>(null);
+    const [activeWidth, setActiveWidth] = useState<number>(296);
+    const wasDraggingRef = useRef(false);
+
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 5 } }),
         useSensor(KeyboardSensor),
     );
 
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-        if (!over || !onCardMove) return;
-
-        const card = active.data.current?.card as KanbanCardItem | undefined;
-        const targetColId = over.data.current?.columnId as string | undefined;
-
-        if (card && targetColId && card.column_id !== targetColId) {
-            onCardMove(card, targetColId);
+    const handleDragStart = (event: DragStartEvent) => {
+        const card = event.active.data.current?.card as KanbanCardItem | undefined;
+        if (!card) return;
+        wasDraggingRef.current = true;
+        setActiveCard(card);
+        const rectWidth = event.active.rect.current.initial?.width;
+        if (rectWidth && rectWidth > 0) {
+            setActiveWidth(rectWidth);
         }
     };
 
+    const clearDragState = () => {
+        setActiveCard(null);
+        window.setTimeout(() => {
+            wasDraggingRef.current = false;
+        }, 80);
+    };
+
+    const handleDragEnd = (event: DragEndEvent) => {
+        const { active, over } = event;
+        const card = active.data.current?.card as KanbanCardItem | undefined;
+        const targetColId = over?.data.current?.columnId as string | undefined;
+
+        clearDragState();
+
+        if (!over || !onCardMove || !card || !targetColId || card.column_id === targetColId) {
+            return;
+        }
+
+        if (canDrop && !canDrop(card.column_id, targetColId)) {
+            return;
+        }
+
+        onCardMove(card, targetColId);
+    };
+
+    const handleDragCancel = (_event: DragCancelEvent) => {
+        clearDragState();
+    };
+
+    const overlayContent = activeCard ? (
+        <DragOverlay dropAnimation={null} zIndex={9999}>
+            <div
+                style={{ width: `${activeWidth}px` }}
+                data-testid="kanban-drag-overlay"
+                className="cursor-grabbing rounded-lg border-2 border-primary bg-card p-3.5 text-sm text-card-foreground shadow-2xl ring-2 ring-primary/25"
+            >
+                <KanbanCardBody card={activeCard} />
+            </div>
+        </DragOverlay>
+    ) : (
+        <DragOverlay dropAnimation={null} zIndex={9999} />
+    );
+
     return (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+            sensors={sensors}
+            collisionDetection={kanbanCollisionDetection}
+            autoScroll={{ threshold: { x: 0.15, y: 0.15 }, acceleration: 10 }}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            onDragCancel={handleDragCancel}
+        >
             <div
                 data-testid="kanban-board-scroll"
                 className={`flex min-h-0 gap-4 overflow-x-auto pb-2 ${
-                    fullHeight ? 'h-[calc(100dvh-13.5rem)] min-h-[26rem] flex-1' : ''
+                    fullHeight ? 'min-h-[24rem] flex-1' : ''
                 }`}
             >
                 {columns.map((col) => (
@@ -346,9 +479,14 @@ export function KanbanBoard({
                             setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
                         }
                         onKeyboardMove={onKeyboardMove}
+                        activeCard={activeCard}
+                        canDrop={canDrop}
+                        wasDraggingRef={wasDraggingRef}
                     />
                 ))}
             </div>
+
+            {typeof document !== 'undefined' ? createPortal(overlayContent, document.body) : overlayContent}
         </DndContext>
     );
 }

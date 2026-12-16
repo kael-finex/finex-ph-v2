@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { usePermissions } from '@/hooks/use-permissions';
+import { formatDateTimeManila } from '@/lib/format';
 
 export default function SecurityEventsIndex({
     events,
@@ -23,7 +24,7 @@ export default function SecurityEventsIndex({
                             <tbody>
                                 {events.data.map((ev) => (
                                     <tr key={ev.id} className="border-b last:border-0">
-                                        <td className="py-2 text-xs text-muted-foreground">{ev.created_at}</td>
+                                        <td className="py-2 text-xs text-muted-foreground">{formatDateTimeManila(ev.created_at)}</td>
                                         <td className="font-mono text-xs">{ev.event_type}</td>
                                         <td>{ev.user?.email ?? 'Anonymous'}</td>
                                         <td><Badge variant={ev.severity === 'high' ? 'destructive' : 'secondary'}>{ev.severity}</Badge></td>

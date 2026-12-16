@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatDateTimeManila } from '@/lib/format';
 
 export default function CrmLeadShow({
     lead,
@@ -150,7 +151,7 @@ export default function CrmLeadShow({
                                 Converted / Won — Linked Opportunity: {lead.converted_opportunity.application_no}
                             </p>
                             <p className="text-muted-foreground">
-                                Converted at: {lead.converted_at ?? '—'} • Converted by: {lead.converted_by_user?.name ?? '—'} • Assigned CRO: {lead.assigned_cro?.name ?? '—'}
+                                Converted at: {formatDateTimeManila(lead.converted_at)} • Converted by: {lead.converted_by_user?.name ?? '—'} • Assigned CRO: {lead.assigned_cro?.name ?? '—'}
                             </p>
                         </div>
                         <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
@@ -244,7 +245,7 @@ export default function CrmLeadShow({
                         {history.map((h: any) => (
                             <div key={h.id} className="rounded border p-2">
                                 <p className="font-medium">{h.action}</p>
-                                <p className="text-muted-foreground">{h.actor?.name ?? 'System'} • {h.created_at}</p>
+                                <p className="text-muted-foreground">{h.actor?.name ?? 'System'} • {formatDateTimeManila(h.created_at)}</p>
                             </div>
                         ))}
                     </CardContent>
@@ -350,9 +351,9 @@ export default function CrmLeadShow({
                                                                     <span>
                                                                         {item.document.versions?.[0]?.original_filename ?? item.document.reference_no} (v{item.document.current_version_no ?? 1})
                                                                     </span>
-                                                                    {item.document.versions?.[0]?.uploaded_at || item.document.versions?.[0]?.created_at ? (
-                                                                        <span>• {String(item.document.versions[0].created_at).slice(0, 16).replace('T', ' ')}</span>
-                                                                    ) : null}
+                                                                    {(item.document.versions?.[0]?.uploaded_at || item.document.versions?.[0]?.created_at) && (
+                                                                        <span>• {formatDateTimeManila(item.document.versions[0].uploaded_at ?? item.document.versions[0].created_at)}</span>
+                                                                    )}
                                                                     {item.document.versions?.[0]?.uploader?.name && (
                                                                         <span>• By {item.document.versions[0].uploader.name}</span>
                                                                     )}

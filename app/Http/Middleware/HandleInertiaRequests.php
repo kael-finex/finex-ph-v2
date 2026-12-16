@@ -46,7 +46,11 @@ class HandleInertiaRequests extends Middleware
                 'roles' => $user ? $user->getRoleNames()->values()->all() : [],
                 'primary_role' => $user ? $authService->resolvePrimaryRole($user) : null,
                 'default_dashboard' => $user ? $authService->resolveDefaultDashboard($user) : '/login',
-                'permissions' => $user ? $user->getAllPermissions()->pluck('name')->values()->all() : [],
+                'permissions' => $user
+                    ? ($user->hasRole('Developer')
+                        ? \Spatie\Permission\Models\Permission::query()->pluck('name')->values()->all()
+                        : $user->getAllPermissions()->pluck('name')->values()->all())
+                    : [],
                 'applications' => $user ? $authService->resolveAvailableApplications($user) : [],
                 'sod_restrictions' => $user ? $authService->resolveSodRestrictions($user) : [],
                 'department' => $activeMembership?->department ? [

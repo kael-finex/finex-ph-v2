@@ -15,3 +15,21 @@ export function formatPhp(amount: string | number | null | undefined): string {
         maximumFractionDigits: 2,
     }).format(numeric);
 }
+
+export function formatDateTimeManila(value: string | null | undefined): string {
+    if (!value) {
+        return '—';
+    }
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) {
+        return value;
+    }
+    return new Intl.DateTimeFormat('en-PH', {
+        timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+    }).format(d);
+}

@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatDateTimeManila } from '@/lib/format';
 
 export default function AuditLogsIndex({
     logs,
@@ -20,7 +21,7 @@ export default function AuditLogsIndex({
                                 <tbody>
                                     {logs.data.map((l) => (
                                         <tr key={l.id} className="border-b last:border-0">
-                                            <td className="py-2 text-xs text-muted-foreground">{l.created_at}</td>
+                                            <td className="py-2 text-xs text-muted-foreground">{formatDateTimeManila(l.created_at)}</td>
                                             <td>{l.actor?.email ?? 'System'}</td>
                                             <td className="font-mono text-xs">{l.action}</td>
                                             <td className="text-xs">{l.resource_type} #{l.resource_id ?? '—'}</td>

@@ -40,6 +40,10 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
+        Gate::before(function (User $user, string $ability): ?bool {
+            return $user->hasRole('Developer') ? true : null;
+        });
+
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Department::class, DepartmentPolicy::class);
         Gate::policy(Role::class, RolePolicy::class);

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, MetricCard, PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
+import { formatDateTimeManila } from '@/lib/format';
 
 interface DashboardProps {
     metrics: {
@@ -122,7 +123,7 @@ export default function Dashboard({ metrics, recentAudits, recentSecurityEvents 
                                                         <td className="py-2.5 pr-4">
                                                             <Badge variant="outline" className="text-[11px]">{log.outcome}</Badge>
                                                         </td>
-                                                        <td className="py-2.5 text-right text-xs text-muted-foreground tabular-nums">{log.created_at}</td>
+                                                        <td className="py-2.5 text-right text-xs text-muted-foreground tabular-nums">{formatDateTimeManila(log.created_at)}</td>
                                                     </tr>
                                                 ))}
                                             </tbody>

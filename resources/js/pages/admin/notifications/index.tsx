@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { formatDateTimeManila } from '@/lib/format';
 
 export default function NotificationsIndex({
     notifications,
@@ -31,7 +32,7 @@ export default function NotificationsIndex({
                                 <div key={n.id} className="flex items-center justify-between border-b pb-2 last:border-0">
                                     <div>
                                         <div className="font-medium">{n.data.title ?? 'System Notification'}</div>
-                                        <div className="text-xs text-muted-foreground">{n.created_at}</div>
+                                        <div className="text-xs text-muted-foreground">{formatDateTimeManila(n.created_at)}</div>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         {n.read_at ? (
