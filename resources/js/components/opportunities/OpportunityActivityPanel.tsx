@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { CheckSquare, Clock, FileCheck2, GitBranch, MessageSquare, Send, User } from 'lucide-react';
+import { CheckSquare, GitBranch, MessageSquare, Send, User } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,24 @@ const STAGE_NEXT_ACTION: Record<string, { action: string; owner: string }> = {
     for_disbursement: { action: 'Complete disbursement readiness', owner: 'CAD / Accounting' },
     lost: { action: 'Closed (Terminal Lost)', owner: 'Audit Archived' },
 };
+
+const ACTION_LABELS: Record<string, string> = {
+    'opportunity.stage_updated': 'Moved stage',
+    'loan_application.checklist_carried_over': 'Checklist carried over',
+    'investigation.scheduled': 'Investigation scheduled',
+    'investigation.rescheduled': 'Investigation rescheduled',
+    'document.uploaded': 'Document uploaded',
+    'document.verified': 'Document verified',
+    'document.rejected': 'Document rejected',
+};
+
+function humanizeAction(action: string | null | undefined): string {
+    if (!action) return 'Activity recorded';
+    if (ACTION_LABELS[action]) return ACTION_LABELS[action];
+    const parts = action.split('.');
+    const tail = parts[parts.length - 1] ?? action;
+    return formatStatusLabel(tail);
+}
 
 export function OpportunityActivityPanel({
     opportunity,
@@ -46,7 +64,7 @@ export function OpportunityActivityPanel({
             items.push({
                 id: `hist-${h.id}`,
                 kind: 'workflow',
-                title: formatStatusLabel(h.action),
+                title: humanizeAction(h.action),
                 actor: h.actor?.name ?? 'System',
                 timestamp: h.created_at ?? '',
             });
@@ -55,7 +73,7 @@ export function OpportunityActivityPanel({
             items.push({
                 id: `task-${t.id}`,
                 kind: 'tasks',
-                title: `Task: ${t.title} (${formatStatusLabel(t.status)})`,
+                title: `${t.title} (${formatStatusLabel(t.status)})`,
                 actor: t.assignee?.name ?? 'Unassigned',
                 timestamp: t.updated_at ?? t.created_at ?? '',
             });
@@ -73,13 +91,13 @@ export function OpportunityActivityPanel({
         return items
             .filter((i) => filter === 'all' || i.kind === filter)
             .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
-            .slice(0, 20);
+            .slice(0, 12);
     }, [history, tasks, communications, filter]);
 
     return (
         <aside className="w-full shrink-0 space-y-4 rounded-xl border border-border bg-card p-4 xl:w-80">
             <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Activity &amp; Next Action</h2>
+                <h2 className="text-sm font-semibold">Activity</h2>
                 <Badge variant="outline" className="text-[10px]">Live</Badge>
             </div>
 
@@ -88,7 +106,8 @@ export function OpportunityActivityPanel({
                 <p className="text-[10px] font-semibold tracking-wider text-primary uppercase">Next Action</p>
                 <p className="mt-0.5 text-xs font-semibold text-foreground">{next.action}</p>
                 <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <User className="h-3 w-3" /> {next.owner}
+                    <User className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{next.owner}</span>
                 </p>
             </div>
 
@@ -104,7 +123,7 @@ export function OpportunityActivityPanel({
                         key={f.key}
                         type="button"
                         onClick={() => setFilter(f.key as any)}
-                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                             filter === f.key ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
                         }`}
                     >
@@ -113,33 +132,33 @@ export function OpportunityActivityPanel({
                 ))}
             </div>
 
-            {/* Timeline */}
-            <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+            {/* Clean Vertical Timeline */}
+            <div className="space-y-0.5">
+                <p className="mb-2 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">Recent Activity</p>
                 {timeline.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No recent activity recorded.</p>
                 ) : (
-                    timeline.map((item) => (
-                        <div key={item.id} className="flex items-start gap-2.5 text-xs">
-                            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                                {item.kind === 'workflow' && <GitBranch className="h-3 w-3 text-primary" />}
-                                {item.kind === 'tasks' && <CheckSquare className="h-3 w-3 text-amber-600" />}
-                                {item.kind === 'comms' && <MessageSquare className="h-3 w-3 text-blue-600" />}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                                <p className="font-medium text-foreground">{item.title}</p>
-                                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                                    <span>{item.actor}</span>
+                    <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+                        {timeline.map((item, idx) => (
+                            <div key={item.id} className="relative flex items-start gap-2.5 text-xs">
+                                {idx < timeline.length - 1 && (
+                                    <span className="absolute top-6 bottom-[-12px] left-3 w-px bg-border" aria-hidden="true" />
+                                )}
+                                <div className="relative z-10 mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-background">
+                                    {item.kind === 'workflow' && <GitBranch className="h-3 w-3 text-primary" />}
+                                    {item.kind === 'tasks' && <CheckSquare className="h-3 w-3 text-amber-600" />}
+                                    {item.kind === 'comms' && <MessageSquare className="h-3 w-3 text-blue-600" />}
+                                </div>
+                                <div className="min-w-0 flex-1 pb-1">
+                                    <p className="font-medium text-foreground">{item.title}</p>
+                                    <p className="truncate text-[11px] text-muted-foreground">{item.actor}</p>
                                     {item.timestamp && (
-                                        <>
-                                            <span>•</span>
-                                            <Clock className="h-2.5 w-2.5" />
-                                            <span>{formatDateTimeManila(item.timestamp)}</span>
-                                        </>
+                                        <p className="text-[11px] text-muted-foreground/80">{formatDateTimeManila(item.timestamp)}</p>
                                     )}
-                                </p>
+                                </div>
                             </div>
-                        </div>
-                    ))
+                        ))}
+                    </div>
                 )}
             </div>
 
@@ -168,5 +187,3 @@ export function OpportunityActivityPanel({
         </aside>
     );
 }
-
-export { FileCheck2 };
