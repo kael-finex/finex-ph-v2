@@ -136,7 +136,7 @@ export function DataTable<T>({
             <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <div className="flex flex-wrap items-center gap-2">
                     {searchValue && (
-                        <div className="relative w-64">
+                        <div className="relative w-full sm:w-72">
                             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                             <Input
                                 value={search}

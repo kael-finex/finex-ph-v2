@@ -429,7 +429,11 @@ export default function OpportunityShow({
                     </Card>
 
                     <Card>
-                        <CardHeader><CardTitle className="text-sm">Investigations ({investigations.length}) &amp; External CI ({externalCiReports.length})</CardTitle></CardHeader>
+                        <CardHeader>
+                            <CardTitle className="text-sm">
+                                Investigations ({investigations.filter((i: any) => i.appointment_status !== 'rescheduled').length}) &amp; External CI ({externalCiReports.length})
+                            </CardTitle>
+                        </CardHeader>
                         <CardContent className="space-y-3">
                             {capabilities.investigate && (
                                 <form onSubmit={(e) => { e.preventDefault(); invForm.post(`/lending/applications/${opportunity.id}/investigations`); }} className="grid gap-2 sm:grid-cols-2">
@@ -440,7 +444,19 @@ export default function OpportunityShow({
                                     <div className="sm:col-span-2"><Button type="submit" size="sm" disabled={invForm.processing}>Log Investigation</Button></div>
                                 </form>
                             )}
-                            {investigations.map((i: any) => <div key={i.id} className="flex justify-between rounded border p-2 text-xs"><span>{i.investigation_type}</span><Badge variant="outline">{i.status}</Badge></div>)}
+                            {investigations
+                                .filter((i: any) => i.appointment_status !== 'rescheduled')
+                                .map((i: any) => (
+                                    <div key={i.id} className="flex items-center justify-between rounded border p-2 text-xs">
+                                        <div>
+                                            <span className="font-medium capitalize">{String(i.investigation_type ?? '').replace(/_/g, ' ')}</span>
+                                            {i.scheduled_date && (
+                                                <span className="ml-2 text-muted-foreground">{String(i.scheduled_date).slice(0, 10)}</span>
+                                            )}
+                                        </div>
+                                        <Badge variant="outline">{i.status}</Badge>
+                                    </div>
+                                ))}
                         </CardContent>
                     </Card>
                 </div>

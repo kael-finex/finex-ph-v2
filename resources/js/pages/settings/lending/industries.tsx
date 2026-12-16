@@ -5,6 +5,8 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -17,6 +19,7 @@ export default function IndustryRequirementsAdminPage({
     mappings,
 }: any) {
     const [search, setSearch] = useState('');
+    const [addIndustryOpen, setAddIndustryOpen] = useState(false);
     const newIndustryForm = useForm({ code: '', name: '', description: '' });
     const addForm = useForm({
         title: '',
@@ -55,40 +58,62 @@ export default function IndustryRequirementsAdminPage({
             <div className="grid gap-4 lg:grid-cols-12">
                 <Card className="lg:col-span-4">
                     <CardHeader className="pb-2 space-y-2">
-                        <CardTitle className="text-sm">Industry Templates</CardTitle>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                newIndustryForm.post('/settings/lending/industries', { onSuccess: () => newIndustryForm.reset() });
-                            }}
-                            className="grid gap-1.5 rounded-md border border-border bg-muted/20 p-2"
-                        >
-                            <div className="grid grid-cols-3 gap-1.5">
-                                <Input
-                                    value={newIndustryForm.data.code}
-                                    onChange={(e) => newIndustryForm.setData('code', e.target.value)}
-                                    placeholder="IND-76"
-                                    className="h-7 text-[11px]"
-                                    required
-                                />
-                                <Input
-                                    value={newIndustryForm.data.name}
-                                    onChange={(e) => newIndustryForm.setData('name', e.target.value)}
-                                    placeholder="New Industry Name"
-                                    className="col-span-2 h-7 text-[11px]"
-                                    required
-                                />
-                            </div>
-                            <Button type="submit" size="sm" variant="outline" className="h-7 text-[11px]" disabled={newIndustryForm.processing}>
-                                <Plus className="mr-1 h-3 w-3" /> Add Industry
-                            </Button>
-                        </form>
-                        <div className="relative mt-2">
+                        <div className="flex items-center justify-between gap-2">
+                            <CardTitle className="text-sm">Industry Templates</CardTitle>
+                            <Dialog open={addIndustryOpen} onOpenChange={setAddIndustryOpen}>
+                                <DialogTrigger asChild>
+                                    <Button type="button" size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                                        <Plus className="h-3.5 w-3.5" /> Add
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent className="sm:max-w-md">
+                                    <DialogHeader>
+                                        <DialogTitle>Add Industry Template</DialogTitle>
+                                    </DialogHeader>
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            newIndustryForm.post('/settings/lending/industries', {
+                                                onSuccess: () => {
+                                                    newIndustryForm.reset();
+                                                    setAddIndustryOpen(false);
+                                                },
+                                            });
+                                        }}
+                                        className="space-y-3 pt-2"
+                                    >
+                                        <div>
+                                            <Label className="text-xs">Industry Code</Label>
+                                            <Input
+                                                value={newIndustryForm.data.code}
+                                                onChange={(e) => newIndustryForm.setData('code', e.target.value)}
+                                                placeholder="IND-76"
+                                                required
+                                            />
+                                        </div>
+                                        <div>
+                                            <Label className="text-xs">Industry Name</Label>
+                                            <Input
+                                                value={newIndustryForm.data.name}
+                                                onChange={(e) => newIndustryForm.setData('name', e.target.value)}
+                                                placeholder="New Industry Name"
+                                                required
+                                            />
+                                        </div>
+                                        <div className="flex justify-end gap-2">
+                                            <Button type="button" variant="outline" size="sm" onClick={() => setAddIndustryOpen(false)}>Cancel</Button>
+                                            <Button type="submit" size="sm" disabled={newIndustryForm.processing}>Create Industry</Button>
+                                        </div>
+                                    </form>
+                                </DialogContent>
+                            </Dialog>
+                        </div>
+                        <div className="relative">
                             <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Filter 75 industries..."
+                                placeholder="Filter industries..."
                                 className="h-8 pl-8 text-xs"
                             />
                         </div>
@@ -245,19 +270,58 @@ export default function IndustryRequirementsAdminPage({
                             </form>
                         )}
 
-                        <div className="max-h-[52vh] divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                            {mappings.map((m: any) => (
-                                <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
-                                    <div className="min-w-0 flex-1">
-                                        <span className="mr-1.5 font-mono text-[11px] text-muted-foreground">
-                                            {m.requirement_item?.item_code}
-                                        </span>
-                                        <span className="font-medium">{m.requirement_item?.title}</span>
-                                        <Badge variant="outline" className="ml-2 text-[10px]">
-                                            {m.pack_group.replace(/_/g, ' ')}
-                                        </Badge>
-                                    </div>
-                                    <div className="flex items-center gap-2">
+                        <DataTable
+                            title="Checklist Requirements"
+                            data={mappings}
+                            rowKey={(m: any) => m.id}
+                            searchPlaceholder="Search code or requirement..."
+                            searchValue={(m: any) => `${m.requirement_item?.item_code ?? ''} ${m.requirement_item?.title ?? ''} ${m.pack_group}`}
+                            defaultPageSize={15}
+                            filters={[
+                                {
+                                    key: 'pack_group',
+                                    label: 'Packs',
+                                    options: [
+                                        { value: 'endorsement', label: 'Endorsement' },
+                                        { value: 'completion', label: 'Completion' },
+                                        { value: 'industry_proposed', label: 'Industry-Specific' },
+                                    ],
+                                    match: (m: any, val) => m.pack_group === val,
+                                } satisfies DataTableFilterDef<any>,
+                                {
+                                    key: 'approval_status',
+                                    label: 'Statuses',
+                                    options: [
+                                        { value: 'approved', label: 'Approved' },
+                                        { value: 'provisional_draft', label: 'Provisional Draft' },
+                                    ],
+                                    match: (m: any, val) => m.approval_status === val,
+                                } satisfies DataTableFilterDef<any>,
+                            ]}
+                            columns={[
+                                {
+                                    key: 'code',
+                                    header: 'Code',
+                                    sortable: true,
+                                    sortValue: (m: any) => m.requirement_item?.item_code ?? '',
+                                    render: (m: any) => <span className="font-mono text-xs text-muted-foreground">{m.requirement_item?.item_code}</span>,
+                                },
+                                {
+                                    key: 'title',
+                                    header: 'Requirement',
+                                    sortable: true,
+                                    sortValue: (m: any) => m.requirement_item?.title ?? '',
+                                    render: (m: any) => (
+                                        <div className="space-y-0.5">
+                                            <div className="font-medium">{m.requirement_item?.title}</div>
+                                            <Badge variant="outline" className="text-[10px] capitalize">{m.pack_group.replace(/_/g, ' ')}</Badge>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'responsible_role',
+                                    header: 'Owner',
+                                    render: (m: any) => (
                                         <select
                                             aria-label="Responsible role"
                                             value={m.responsible_role ?? 'Credit Assessment Department'}
@@ -276,7 +340,14 @@ export default function IndustryRequirementsAdminPage({
                                             <option value="Legal">Legal</option>
                                             <option value="Finance">Finance</option>
                                         </select>
+                                    ),
+                                },
+                                {
+                                    key: 'requirement_level',
+                                    header: 'Level',
+                                    render: (m: any) => (
                                         <select
+                                            aria-label="Requirement level"
                                             value={m.requirement_level}
                                             onChange={(e) =>
                                                 router.patch(`/settings/lending/mappings/${m.id}`, {
@@ -291,7 +362,14 @@ export default function IndustryRequirementsAdminPage({
                                             <option value="if_applicable">If Applicable</option>
                                             <option value="conditional">Conditional</option>
                                         </select>
+                                    ),
+                                },
+                                {
+                                    key: 'approval_status',
+                                    header: 'Status',
+                                    render: (m: any) => (
                                         <select
+                                            aria-label="Approval status"
                                             value={m.approval_status}
                                             onChange={(e) =>
                                                 router.patch(`/settings/lending/mappings/${m.id}`, {
@@ -305,10 +383,11 @@ export default function IndustryRequirementsAdminPage({
                                             <option value="provisional_draft">Provisional Draft</option>
                                             <option value="approved">Approved</option>
                                         </select>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                                    ),
+                                },
+                            ] satisfies DataTableColumn<any>[]}
+                            printable
+                        />
                     </CardContent>
                 </Card>
             </div>

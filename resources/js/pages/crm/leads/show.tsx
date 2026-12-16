@@ -365,48 +365,30 @@ export default function CrmLeadShow({
                                                             </Badge>
                                                         </div>
                                                         {item.document && (
-                                                            <div className="space-y-1 text-[11px] text-muted-foreground">
-                                                                <div className="flex flex-wrap items-center gap-2">
-                                                                    <span>
-                                                                        {item.document.versions?.[0]?.original_filename ?? item.document.reference_no} (v{item.document.current_version_no ?? 1})
-                                                                    </span>
-                                                                    {(item.document.versions?.[0]?.uploaded_at || item.document.versions?.[0]?.created_at) && (
-                                                                        <span>• {formatDateTimeManila(item.document.versions[0].uploaded_at ?? item.document.versions[0].created_at)}</span>
-                                                                    )}
-                                                                    {item.document.versions?.[0]?.uploader?.name && (
-                                                                        <span>• By {item.document.versions[0].uploader.name}</span>
-                                                                    )}
-                                                                    {item.document.versions?.[0]?.scan_status === 'scanner_unavailable' && (
-                                                                        <Badge variant="outline" className="text-[9px]">Unscanned</Badge>
-                                                                    )}
-                                                                    <button
-                                                                        type="button"
-                                                                        data-testid={`preview-checklist-item-${item.id}`}
-                                                                        onClick={() => {
-                                                                            setPreviewDocId(item.document.id);
-                                                                            setPreviewOpen(true);
-                                                                        }}
-                                                                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                    >
-                                                                        Preview
-                                                                    </button>
-                                                                    <a
-                                                                        href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
-                                                                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                                                                    >
-                                                                        <Download className="h-3 w-3" /> Download
-                                                                    </a>
-                                                                </div>
-                                                                {item.document.versions && item.document.versions.length > 1 && (
-                                                                    <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                                                                        <span>Versions:</span>
-                                                                        {item.document.versions.map((v: any) => (
-                                                                            <span key={v.id} className="rounded bg-muted px-1 py-0.5 font-mono">
-                                                                                v{v.version_no}: {v.original_filename}
-                                                                            </span>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
+                                                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                                                <span className="truncate font-medium text-foreground/80">
+                                                                    {item.document.versions?.[0]?.original_filename ?? item.document.reference_no}
+                                                                </span>
+                                                                <Badge variant="outline" className="text-[10px]">
+                                                                    v{item.document.current_version_no ?? 1}
+                                                                </Badge>
+                                                                <button
+                                                                    type="button"
+                                                                    data-testid={`preview-checklist-item-${item.id}`}
+                                                                    onClick={() => {
+                                                                        setPreviewDocId(item.document.id);
+                                                                        setPreviewOpen(true);
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                >
+                                                                    Preview
+                                                                </button>
+                                                                <a
+                                                                    href={`/crm/leads/${lead.id}/checklist-items/${item.id}/download`}
+                                                                    className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                                >
+                                                                    <Download className="h-3 w-3" /> Download
+                                                                </a>
                                                             </div>
                                                         )}
                                                     </div>

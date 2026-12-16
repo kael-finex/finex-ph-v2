@@ -3,6 +3,7 @@ import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { formatPhp } from '@/lib/format';
 
@@ -30,13 +31,13 @@ interface DashboardProps {
 }
 
 const PHASES = [
-    ['PHASE-A', 'A: Intake'],
-    ['PHASE-B', 'B: Verification'],
-    ['PHASE-C', 'C: Analysis & Compliance'],
-    ['PHASE-D', 'D: Decision & Insurance'],
-    ['PHASE-E', 'E: Docs & Signing'],
-    ['PHASE-F', 'F: Book & Release'],
-    ['PHASE-G', 'G: Closeout'],
+    ['A', 'A: Intake'],
+    ['B', 'B: Verification'],
+    ['C', 'C: Analysis & Compliance'],
+    ['D', 'D: Decision & Insurance'],
+    ['E', 'E: Docs & Signing'],
+    ['F', 'F: Book & Release'],
+    ['G', 'G: Closeout'],
 ];
 
 export default function CreditAssessmentDashboard({
@@ -112,36 +113,72 @@ export default function CreditAssessmentDashboard({
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle className="text-base">Recent Loan Applications</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {recentApplications.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No loan applications created yet.</p>
-                    ) : (
-                        <div className="divide-y divide-border">
-                            {recentApplications.map((app) => (
-                                <div key={app.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                                    <div>
-                                        <Link href={`/lending/applications/${app.id}`} className="font-semibold text-primary hover:underline">
-                                            {app.application_no}
-                                        </Link>
-                                        <span className="ml-2 text-foreground">{app.primary_client?.display_name}</span>
-                                        <div className="text-xs text-muted-foreground">
-                                            {app.current_phase_code} • {app.current_step_code}
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        <span className="font-medium tabular-nums">{formatPhp(app.requested_amount)}</span>
-                                        <Badge variant="outline">{app.status}</Badge>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+            <DataTable
+                title="Recent Loan Applications"
+                data={recentApplications}
+                rowKey={(app) => app.id}
+                searchPlaceholder="Search app #, client, or phase..."
+                searchValue={(app) => `${app.application_no} ${app.primary_client?.display_name ?? ''} ${app.current_phase_code} ${app.status}`}
+                filters={[
+                    {
+                        key: 'status',
+                        label: 'Statuses',
+                        options: Array.from(new Set(recentApplications.map((a) => a.status).filter(Boolean))).map((s) => ({
+                            value: s,
+                            label: s.replace(/_/g, ' '),
+                        })),
+                        match: (app, val) => app.status === val,
+                    } satisfies DataTableFilterDef<DashboardProps['recentApplications'][number]>,
+                ]}
+                columns={[
+                    {
+                        key: 'application_no',
+                        header: 'Application #',
+                        sortable: true,
+                        sortValue: (app) => app.application_no,
+                        render: (app) => (
+                            <Link href={`/lending/applications/${app.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">
+                                {app.application_no}
+                            </Link>
+                        ),
+                    },
+                    {
+                        key: 'client',
+                        header: 'Client',
+                        sortable: true,
+                        sortValue: (app) => app.primary_client?.display_name ?? '',
+                        render: (app) => <span className="font-medium">{app.primary_client?.display_name ?? '—'}</span>,
+                    },
+                    {
+                        key: 'phase',
+                        header: 'Phase / Step',
+                        sortable: true,
+                        sortValue: (app) => `${app.current_phase_code}-${app.current_step_code}`,
+                        render: (app) => (
+                            <span className="text-xs text-muted-foreground">
+                                Phase {app.current_phase_code} • {app.current_step_code}
+                            </span>
+                        ),
+                    },
+                    {
+                        key: 'requested_amount',
+                        header: 'Amount',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (app) => Number(app.requested_amount),
+                        render: (app) => <span className="font-medium tabular-nums">{formatPhp(app.requested_amount)}</span>,
+                    },
+                    {
+                        key: 'status',
+                        header: 'Status',
+                        sortable: true,
+                        sortValue: (app) => app.status,
+                        render: (app) => <Badge variant="outline" className="capitalize">{app.status.replace(/_/g, ' ')}</Badge>,
+                    },
+                ] satisfies DataTableColumn<DashboardProps['recentApplications'][number]>[]}
+                emptyMessage="No loan applications created yet."
+                printable
+            />
         </PageContainer>
     );
 }

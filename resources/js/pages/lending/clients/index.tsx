@@ -1,34 +1,38 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef, type LaravelPaginationMeta } from '@/components/ui/data-table';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
-import { useState } from 'react';
+
+type ClientRow = {
+    id: number;
+    client_code: string;
+    client_type: string;
+    display_name: string;
+    status: string;
+    duplicate_review_status: string;
+    assigned_cro?: { name: string } | null;
+    individual_borrower?: { id_number_masked: string | null } | null;
+    corporate_client?: { registration_number_masked: string | null; industry_code: string | null } | null;
+};
 
 interface ClientsIndexProps {
     clients: {
-        data: Array<{
-            id: number;
-            client_code: string;
-            client_type: string;
-            display_name: string;
-            status: string;
-            duplicate_review_status: string;
-            assigned_cro?: { name: string } | null;
-            individual_borrower?: { id_number_masked: string | null } | null;
-            corporate_client?: { registration_number_masked: string | null; industry_code: string | null } | null;
-        }>;
-    };
+        data: ClientRow[];
+    } & LaravelPaginationMeta;
     industries: Array<{ id: number; code: string; name: string }>;
     filters: { search: string; type: string };
 }
 
-export default function ClientsIndex({ clients, industries, filters }: ClientsIndexProps) {
+export default function ClientsIndex({ clients, industries }: ClientsIndexProps) {
     const { can } = usePermissions();
-    const [search, setSearch] = useState(filters.search);
+    const [createOpen, setCreateOpen] = useState(false);
     const form = useForm({
         client_type: 'individual',
         email: '',
@@ -46,7 +50,10 @@ export default function ClientsIndex({ clients, industries, filters }: ClientsIn
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
         form.post('/lending/clients', {
-            onSuccess: () => form.reset(),
+            onSuccess: () => {
+                form.reset();
+                setCreateOpen(false);
+            },
         });
     };
 
@@ -57,145 +64,197 @@ export default function ClientsIndex({ clients, industries, filters }: ClientsIn
             <PageHeader
                 title="Clients & Borrowers"
                 description="Centralized individual and corporate borrower registry with masked identifiers and duplicate review."
+                actions={
+                    can('clients.create') ? (
+                        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                            <DialogTrigger asChild>
+                                <Button size="sm" className="gap-1.5">
+                                    <Plus className="h-4 w-4" /> Register Client
+                                </Button>
+                            </DialogTrigger>
+                            <DialogContent className="sm:max-w-lg">
+                                <DialogHeader>
+                                    <DialogTitle>Register New Client</DialogTitle>
+                                </DialogHeader>
+                                <form onSubmit={handleCreate} className="grid gap-3 pt-2 sm:grid-cols-2">
+                                    <div className="sm:col-span-2">
+                                        <select
+                                            value={form.data.client_type}
+                                            onChange={(e) => form.setData('client_type', e.target.value)}
+                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                        >
+                                            <option value="individual">Individual Borrower</option>
+                                            <option value="corporate">Corporate Client</option>
+                                        </select>
+                                    </div>
+
+                                    {form.data.client_type === 'individual' ? (
+                                        <>
+                                            <Input
+                                                placeholder="First name *"
+                                                value={form.data.first_name}
+                                                onChange={(e) => form.setData('first_name', e.target.value)}
+                                                required
+                                            />
+                                            <Input
+                                                placeholder="Last name *"
+                                                value={form.data.last_name}
+                                                onChange={(e) => form.setData('last_name', e.target.value)}
+                                                required
+                                            />
+                                            <Input
+                                                placeholder="ID number (stored masked)"
+                                                value={form.data.id_number}
+                                                onChange={(e) => form.setData('id_number', e.target.value)}
+                                                className="sm:col-span-2"
+                                            />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Input
+                                                placeholder="Registered business name *"
+                                                value={form.data.registered_name}
+                                                onChange={(e) => form.setData('registered_name', e.target.value)}
+                                                required
+                                                className="sm:col-span-2"
+                                            />
+                                            <Input
+                                                placeholder="Trade name"
+                                                value={form.data.trade_name}
+                                                onChange={(e) => form.setData('trade_name', e.target.value)}
+                                            />
+                                            <Input
+                                                placeholder="Registration number (stored masked)"
+                                                value={form.data.registration_number}
+                                                onChange={(e) => form.setData('registration_number', e.target.value)}
+                                            />
+                                            <select
+                                                value={form.data.industry_code}
+                                                onChange={(e) => form.setData('industry_code', e.target.value)}
+                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm sm:col-span-2"
+                                            >
+                                                <option value="">Select Industry...</option>
+                                                {industries.map((ind) => (
+                                                    <option key={ind.id} value={ind.code}>{ind.name}</option>
+                                                ))}
+                                            </select>
+                                        </>
+                                    )}
+
+                                    <Input
+                                        placeholder="Email"
+                                        type="email"
+                                        value={form.data.email}
+                                        onChange={(e) => form.setData('email', e.target.value)}
+                                    />
+                                    <Input
+                                        placeholder="Phone"
+                                        value={form.data.phone}
+                                        onChange={(e) => form.setData('phone', e.target.value)}
+                                    />
+                                    <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+                                        <Button type="button" variant="outline" size="sm" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                                        <Button type="submit" size="sm" disabled={form.processing}>Create Client</Button>
+                                    </div>
+                                </form>
+                            </DialogContent>
+                        </Dialog>
+                    ) : undefined
+                }
             />
 
-            <div className="flex flex-wrap items-center gap-2">
-                <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search client code or name..."
-                    className="max-w-xs"
-                />
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => router.get('/lending/clients', { search }, { preserveState: true })}
-                >
-                    Search
-                </Button>
-            </div>
-
-            {can('clients.create') && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Register New Client</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleCreate} className="grid gap-3 sm:grid-cols-3">
-                            <select
-                                value={form.data.client_type}
-                                onChange={(e) => form.setData('client_type', e.target.value)}
-                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                            >
-                                <option value="individual">Individual Borrower</option>
-                                <option value="corporate">Corporate Client</option>
-                            </select>
-
-                            {form.data.client_type === 'individual' ? (
-                                <>
-                                    <Input
-                                        placeholder="First name *"
-                                        value={form.data.first_name}
-                                        onChange={(e) => form.setData('first_name', e.target.value)}
-                                        required
-                                    />
-                                    <Input
-                                        placeholder="Last name *"
-                                        value={form.data.last_name}
-                                        onChange={(e) => form.setData('last_name', e.target.value)}
-                                        required
-                                    />
-                                    <Input
-                                        placeholder="ID number (stored masked)"
-                                        value={form.data.id_number}
-                                        onChange={(e) => form.setData('id_number', e.target.value)}
-                                    />
-                                </>
-                            ) : (
-                                <>
-                                    <Input
-                                        placeholder="Registered business name *"
-                                        value={form.data.registered_name}
-                                        onChange={(e) => form.setData('registered_name', e.target.value)}
-                                        required
-                                    />
-                                    <Input
-                                        placeholder="Trade name"
-                                        value={form.data.trade_name}
-                                        onChange={(e) => form.setData('trade_name', e.target.value)}
-                                    />
-                                    <Input
-                                        placeholder="Registration number (stored masked)"
-                                        value={form.data.registration_number}
-                                        onChange={(e) => form.setData('registration_number', e.target.value)}
-                                    />
-                                    <select
-                                        value={form.data.industry_code}
-                                        onChange={(e) => form.setData('industry_code', e.target.value)}
-                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                    >
-                                        <option value="">Select Industry...</option>
-                                        {industries.map((ind) => (
-                                            <option key={ind.id} value={ind.code}>{ind.name}</option>
-                                        ))}
-                                    </select>
-                                </>
-                            )}
-
-                            <Input
-                                placeholder="Email"
-                                type="email"
-                                value={form.data.email}
-                                onChange={(e) => form.setData('email', e.target.value)}
-                            />
-                            <Input
-                                placeholder="Phone"
-                                value={form.data.phone}
-                                onChange={(e) => form.setData('phone', e.target.value)}
-                            />
-                            <div>
-                                <Button type="submit" size="sm" disabled={form.processing}>
-                                    Create Client
-                                </Button>
+            <DataTable
+                title="Client Registry"
+                data={clients.data}
+                rowKey={(c) => c.id}
+                searchPlaceholder="Search client code or name..."
+                searchValue={(c) => `${c.client_code} ${c.display_name} ${c.client_type} ${c.status}`}
+                filters={[
+                    {
+                        key: 'client_type',
+                        label: 'Types',
+                        options: [
+                            { value: 'individual', label: 'Individual' },
+                            { value: 'corporate', label: 'Corporate' },
+                        ],
+                        match: (c, val) => c.client_type === val,
+                    } satisfies DataTableFilterDef<ClientRow>,
+                    {
+                        key: 'status',
+                        label: 'Statuses',
+                        options: Array.from(new Set(clients.data.map((c) => c.status).filter(Boolean))).map((s) => ({
+                            value: s,
+                            label: s,
+                        })),
+                        match: (c, val) => c.status === val,
+                    } satisfies DataTableFilterDef<ClientRow>,
+                ]}
+                columns={[
+                    {
+                        key: 'client_code',
+                        header: 'Client Code',
+                        sortable: true,
+                        sortValue: (c) => c.client_code,
+                        render: (c) => (
+                            <Link href={`/lending/clients/${c.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">
+                                {c.client_code}
+                            </Link>
+                        ),
+                    },
+                    {
+                        key: 'display_name',
+                        header: 'Name',
+                        sortable: true,
+                        sortValue: (c) => c.display_name,
+                        render: (c) => <span className="font-medium">{c.display_name}</span>,
+                    },
+                    {
+                        key: 'identifier',
+                        header: 'Masked ID / Reg #',
+                        render: (c) => (
+                            <span className="font-mono text-xs text-muted-foreground">
+                                {c.client_type === 'individual'
+                                    ? (c.individual_borrower?.id_number_masked ?? 'Not provided')
+                                    : (c.corporate_client?.registration_number_masked ?? 'Not provided')}
+                            </span>
+                        ),
+                    },
+                    {
+                        key: 'client_type',
+                        header: 'Type',
+                        sortable: true,
+                        sortValue: (c) => c.client_type,
+                        render: (c) => <Badge variant="outline" className="capitalize">{c.client_type}</Badge>,
+                    },
+                    {
+                        key: 'status',
+                        header: 'Status',
+                        sortable: true,
+                        sortValue: (c) => c.status,
+                        render: (c) => (
+                            <div className="flex items-center gap-1.5">
+                                <Badge variant="secondary" className="capitalize">{c.status}</Badge>
+                                {c.duplicate_review_status === 'pending_review' && (
+                                    <Badge variant="destructive">Duplicate</Badge>
+                                )}
                             </div>
-                        </form>
-                    </CardContent>
-                </Card>
-            )}
-
-            <Card>
-                <CardContent className="pt-6">
-                    {clients.data.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No clients found.</p>
-                    ) : (
-                        <div className="divide-y divide-border">
-                            {clients.data.map((c) => (
-                                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                                    <div>
-                                        <Link href={`/lending/clients/${c.id}`} className="font-semibold text-primary hover:underline">
-                                            {c.client_code}
-                                        </Link>
-                                        <span className="ml-2 font-medium">{c.display_name}</span>
-                                        <div className="text-xs text-muted-foreground">
-                                            {c.client_type === 'individual'
-                                                ? `ID: ${c.individual_borrower?.id_number_masked ?? 'Not provided'}`
-                                                : `Reg: ${c.corporate_client?.registration_number_masked ?? 'Not provided'}`}
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        {c.duplicate_review_status === 'pending_review' && (
-                                            <Badge variant="destructive">Duplicate Review Pending</Badge>
-                                        )}
-                                        <Badge variant="outline">{c.client_type}</Badge>
-                                        <Badge variant="secondary">{c.status}</Badge>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                        ),
+                    },
+                    {
+                        key: 'actions',
+                        header: 'Actions',
+                        align: 'right',
+                        render: (c) => (
+                            <Button asChild size="sm" variant="ghost">
+                                <Link href={`/lending/clients/${c.id}`}>View</Link>
+                            </Button>
+                        ),
+                    },
+                ] satisfies DataTableColumn<ClientRow>[]}
+                pagination={clients}
+                emptyMessage="No clients found."
+                printable
+            />
         </PageContainer>
     );
 }

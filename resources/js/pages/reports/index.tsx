@@ -1,13 +1,14 @@
 import { Head, router } from '@inertiajs/react';
 import { BarChart3, Download } from 'lucide-react';
 import { useState } from 'react';
-import { EnterpriseViewShell } from '@/components/enterprise/enterprise-view-shell';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatPhp } from '@/lib/format';
 
 interface AppRow extends Record<string, unknown> {
     id: number;
@@ -96,22 +97,86 @@ export default function ReportsIndex({
                     </div>
                 </form>
 
-                <EnterpriseViewShell
+                <DataTable
                     title="Loan Pipeline"
-                    records={applications}
-                    statusKey="status"
-                    dateKey="created_at"
-                    searchKeys={['reference_number', 'client_name', 'department_name', 'status']}
-                    exportFilename="finex-pipeline-view.csv"
-                    columns={[
-                        { key: 'reference_number', label: 'Application #' },
-                        { key: 'client_name', label: 'Client' },
-                        { key: 'department_name', label: 'Department' },
-                        { key: 'current_phase_code', label: 'Phase' },
-                        { key: 'status', label: 'Status', render: (r) => <Badge variant="outline">{String(r.status)}</Badge> },
-                        { key: 'requested_amount', label: 'Requested Amount', numeric: true },
-                        { key: 'created_at', label: 'Created', numeric: true },
+                    data={applications}
+                    rowKey={(r) => r.id}
+                    searchPlaceholder="Search application #, client, department..."
+                    searchValue={(r) => `${r.reference_number} ${r.client_name} ${r.department_name} ${r.status} ${r.current_phase_code}`}
+                    filters={[
+                        {
+                            key: 'status',
+                            label: 'Statuses',
+                            options: Array.from(new Set(applications.map((a) => a.status).filter(Boolean))).map((s) => ({
+                                value: s,
+                                label: s.replace(/_/g, ' '),
+                            })),
+                            match: (r, val) => r.status === val,
+                        } satisfies DataTableFilterDef<AppRow>,
+                        {
+                            key: 'phase',
+                            label: 'Phases',
+                            options: Array.from(new Set(applications.map((a) => a.current_phase_code).filter(Boolean))).map((p) => ({
+                                value: p,
+                                label: `Phase ${p}`,
+                            })),
+                            match: (r, val) => r.current_phase_code === val,
+                        } satisfies DataTableFilterDef<AppRow>,
                     ]}
+                    columns={[
+                        {
+                            key: 'reference_number',
+                            header: 'Application #',
+                            sortable: true,
+                            sortValue: (r) => r.reference_number,
+                            render: (r) => <span className="font-mono text-xs font-medium">{r.reference_number}</span>,
+                        },
+                        {
+                            key: 'client_name',
+                            header: 'Client',
+                            sortable: true,
+                            sortValue: (r) => r.client_name,
+                            render: (r) => <span className="font-medium">{r.client_name}</span>,
+                        },
+                        {
+                            key: 'department_name',
+                            header: 'Department',
+                            sortable: true,
+                            sortValue: (r) => r.department_name,
+                            render: (r) => r.department_name,
+                        },
+                        {
+                            key: 'current_phase_code',
+                            header: 'Phase',
+                            sortable: true,
+                            sortValue: (r) => r.current_phase_code,
+                            render: (r) => <Badge variant="secondary">{r.current_phase_code}</Badge>,
+                        },
+                        {
+                            key: 'status',
+                            header: 'Status',
+                            sortable: true,
+                            sortValue: (r) => r.status,
+                            render: (r) => <Badge variant="outline" className="capitalize">{r.status.replace(/_/g, ' ')}</Badge>,
+                        },
+                        {
+                            key: 'requested_amount',
+                            header: 'Requested Amount',
+                            align: 'right',
+                            sortable: true,
+                            sortValue: (r) => Number(r.requested_amount),
+                            render: (r) => <span className="tabular-nums">{formatPhp(r.requested_amount)}</span>,
+                        },
+                        {
+                            key: 'created_at',
+                            header: 'Created',
+                            align: 'right',
+                            sortable: true,
+                            sortValue: (r) => r.created_at,
+                            render: (r) => <span className="text-xs text-muted-foreground tabular-nums">{r.created_at}</span>,
+                        },
+                    ] satisfies DataTableColumn<AppRow>[]}
+                    printable
                 />
             </PageContainer>
     );

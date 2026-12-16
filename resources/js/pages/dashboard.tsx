@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { EmptyState, MetricCard, PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
-import { formatDateTimeManila } from '@/lib/format';
+import { formatDateTimeManila, formatPhp } from '@/lib/format';
 
 interface DashboardProps {
     metrics: {
@@ -19,7 +19,14 @@ interface DashboardProps {
         unread_notifications: number;
         queue_connection: string;
         failed_jobs_count: number;
+        leads_total?: number;
+        applications_total?: number;
+        pipeline_volume?: string;
+        active_loans?: number;
+        documents_total?: number;
     };
+    leadsByStage?: Record<string, number>;
+    opportunitiesByStage?: Record<string, number>;
     recentAudits: Array<{
         id: number;
         event_uuid: string;
@@ -40,8 +47,16 @@ interface DashboardProps {
     }>;
 }
 
-export default function Dashboard({ metrics, recentAudits, recentSecurityEvents }: DashboardProps) {
+export default function Dashboard({
+    metrics,
+    leadsByStage = {},
+    opportunitiesByStage = {},
+    recentAudits,
+    recentSecurityEvents,
+}: DashboardProps) {
     const { can } = usePermissions();
+    const totalPipelineCount = Object.values(leadsByStage).reduce((acc, n) => acc + Number(n || 0), 0);
+    const totalOppCount = Object.values(opportunitiesByStage).reduce((acc, n) => acc + Number(n || 0), 0);
 
     return (
         <>
@@ -51,6 +66,33 @@ export default function Dashboard({ metrics, recentAudits, recentSecurityEvents 
                     title="Dashboard"
                     description="FINEX enterprise administration, workflow governance, and security overview."
                 />
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <MetricCard
+                        label="Active Leads"
+                        value={metrics.leads_total ?? 0}
+                        subtitle={`${totalPipelineCount} total in CRM`}
+                        href="/crm/leads"
+                    />
+                    <MetricCard
+                        label="Active Opportunities"
+                        value={metrics.applications_total ?? 0}
+                        subtitle={`${totalOppCount} total applications`}
+                        href="/opportunities"
+                    />
+                    <MetricCard
+                        label="Pipeline Volume"
+                        value={formatPhp(metrics.pipeline_volume ?? 0)}
+                        subtitle={`${metrics.active_loans ?? 0} active loan accounts`}
+                        href="/reports"
+                    />
+                    <MetricCard
+                        label="Documents Stored"
+                        value={metrics.documents_total ?? 0}
+                        subtitle="Private S3 / MinIO repository"
+                        href="/workflows/documents"
+                    />
+                </div>
 
                 <div className="grid gap-6 lg:grid-cols-12">
                     <div className="flex flex-col gap-6 lg:col-span-8">
