@@ -56,7 +56,7 @@ class RoleNotificationFeedService
         // 2. Leads (new / updated leads visible to role)
         if ($user->can('leads.view')) {
             $leadsQuery = Lead::query()
-                ->with(['assignedCro:id,name', 'stage:id,name'])
+                ->with(['assignedCro:id,name'])
                 ->latest('updated_at')
                 ->limit(10);
 
@@ -66,7 +66,7 @@ class RoleNotificationFeedService
 
             foreach ($leadsQuery->get() as $lead) {
                 $ts = $lead->updated_at ?? $lead->created_at ?? now();
-                $stageLabel = $lead->stage?->name ?? ucfirst((string) $lead->status);
+                $stageLabel = Str::headline((string) ($lead->status ?: 'new'));
                 $items[] = [
                     'id' => 'lead-'.$lead->id,
                     'notification_id' => null,
@@ -127,7 +127,7 @@ class RoleNotificationFeedService
         // 4. Credit Investigations
         if ($user->can('credit-investigations.view')) {
             $invQuery = CreditInvestigation::query()
-                ->with(['application:id,application_no', 'investigator:id,name'])
+                ->with(['loanApplication:id,application_no', 'investigator:id,name'])
                 ->latest('updated_at')
                 ->limit(8);
 
@@ -137,7 +137,7 @@ class RoleNotificationFeedService
 
             foreach ($invQuery->get() as $inv) {
                 $ts = $inv->updated_at ?? $inv->created_at ?? now();
-                $appNo = $inv->application?->application_no ?? "App #{$inv->loan_application_id}";
+                $appNo = $inv->loanApplication?->application_no ?? "App #{$inv->loan_application_id}";
                 $appt = $inv->scheduled_date ? substr((string) $inv->scheduled_date, 0, 10).' '.($inv->start_time ?? '') : 'Unscheduled';
                 $items[] = [
                     'id' => 'inv-'.$inv->id,
