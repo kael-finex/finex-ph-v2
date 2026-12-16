@@ -107,7 +107,7 @@ class FileExplorerController extends Controller
             $request->user(),
         );
 
-        DB::afterCommit(fn () => event(new WorkflowSynchronized('document', $document->id, 'renamed', $request->user()->id)));
+        DB::afterCommit(fn () => event(new WorkflowSynchronized($document->uuid, $document->workflowInstance?->department_id, $request->user()->id, 'document.updated', $document->status, now()->toIso8601String())));
 
         return back()->with('status', 'Document display name updated.');
     }
@@ -130,7 +130,7 @@ class FileExplorerController extends Controller
         ]);
 
         $auditLogger->log('document.archived', Document::class, $document->id, null, ['reference_no' => $document->reference_no], $request->user());
-        DB::afterCommit(fn () => event(new WorkflowSynchronized('document', $document->id, 'archived', $request->user()->id)));
+        DB::afterCommit(fn () => event(new WorkflowSynchronized($document->uuid, $document->workflowInstance?->department_id, $request->user()->id, 'document.updated', $document->status, now()->toIso8601String())));
 
         return back()->with('status', 'Document moved to archive.');
     }
@@ -153,7 +153,7 @@ class FileExplorerController extends Controller
         ]);
 
         $auditLogger->log('document.restored', Document::class, $document->id, null, ['reference_no' => $document->reference_no], $request->user());
-        DB::afterCommit(fn () => event(new WorkflowSynchronized('document', $document->id, 'restored', $request->user()->id)));
+        DB::afterCommit(fn () => event(new WorkflowSynchronized($document->uuid, $document->workflowInstance?->department_id, $request->user()->id, 'document.updated', $document->status, now()->toIso8601String())));
 
         return back()->with('status', 'Document restored from archive.');
     }
@@ -209,7 +209,7 @@ class FileExplorerController extends Controller
                 title: trim($validated['title']),
                 actor: $request->user(),
             );
-            DB::afterCommit(fn () => event(new WorkflowSynchronized('document', $document->id, 'uploaded', $request->user()->id)));
+            DB::afterCommit(fn () => event(new WorkflowSynchronized($document->uuid, $document->workflowInstance?->department_id, $request->user()->id, 'document.updated', $document->status, now()->toIso8601String())));
         } catch (Throwable $e) {
             return back()->withErrors(['file' => $e->getMessage()]);
         }

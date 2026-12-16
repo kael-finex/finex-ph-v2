@@ -1,260 +1,467 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import {
+    Building2,
+    ExternalLink,
+    LayoutGrid,
+    List,
+    Mail,
+    Maximize2,
+    Minimize2,
+    Phone,
+    Plus,
+    Search,
+    User,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Contact360Workspace } from '@/components/clients/Contact360Workspace';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { DataTable, type DataTableColumn, type DataTableFilterDef, type LaravelPaginationMeta } from '@/components/ui/data-table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
-import { usePermissions } from '@/hooks/use-permissions';
+import { Label } from '@/components/ui/label';
+import { formatDateTimeManila, formatStatusLabel } from '@/lib/format';
 
-type ClientRow = {
-    id: number;
-    client_code: string;
-    client_type: string;
-    display_name: string;
-    status: string;
-    duplicate_review_status: string;
-    assigned_cro?: { name: string } | null;
-    individual_borrower?: { id_number_masked: string | null } | null;
-    corporate_client?: { registration_number_masked: string | null; industry_code: string | null } | null;
-};
+const VIEW_STORAGE_KEY = 'finex.contacts.view';
 
-interface ClientsIndexProps {
+export default function ContactsDirectoryPage({
+    clients,
+    cros = [],
+    filters,
+    canCreate = false,
+}: {
     clients: {
-        data: ClientRow[];
-    } & LaravelPaginationMeta;
-    industries: Array<{ id: number; code: string; name: string }>;
-    filters: { search: string; type: string };
-}
-
-export default function ClientsIndex({ clients, industries }: ClientsIndexProps) {
-    const { can } = usePermissions();
+        data: Array<any>;
+        current_page: number;
+        last_page: number;
+        total: number;
+        links: Array<{ url: string | null; label: string; active: boolean }>;
+    };
+    cros: Array<{ id: number; name: string }>;
+    filters: Record<string, any>;
+    canCreate?: boolean;
+}) {
+    const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+        if (typeof window === 'undefined') return 'grid';
+        return window.localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'grid';
+    });
+    const [search, setSearch] = useState(filters.search ?? '');
     const [createOpen, setCreateOpen] = useState(false);
-    const form = useForm({
-        client_type: 'individual',
-        email: '',
-        phone: '',
+
+    // Contact 360° Modal state
+    const [modalOpen, setModalOpen] = useState(false);
+    const [modalFullscreen, setModalFullscreen] = useState(false);
+    const [modalLoading, setModalLoading] = useState(false);
+    const [modalData, setModalData] = useState<any | null>(null);
+
+    const createForm = useForm({
+        client_type: 'corporate',
+        registered_name: '',
         first_name: '',
         last_name: '',
-        id_type: 'National ID',
-        id_number: '',
-        registered_name: '',
-        trade_name: '',
-        registration_number: '',
-        industry_code: '',
+        email: '',
+        phone: '',
+        business_address: '',
     });
 
-    const handleCreate = (e: React.FormEvent) => {
-        e.preventDefault();
-        form.post('/lending/clients', {
-            onSuccess: () => {
-                form.reset();
-                setCreateOpen(false);
-            },
-        });
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem(VIEW_STORAGE_KEY, viewMode);
+        }
+    }, [viewMode]);
+
+    const applyFilters = (overrides: Record<string, any>) => {
+        const merged = { ...filters, ...overrides };
+        const clean: Record<string, any> = {};
+        for (const [k, v] of Object.entries(merged)) {
+            if (v !== '' && v !== null && v !== undefined) clean[k] = v;
+        }
+        router.get('/lending/clients', clean, { preserveState: true, preserveScroll: true });
+    };
+
+    const openContact360Modal = async (clientId: number) => {
+        setModalOpen(true);
+        setModalLoading(true);
+        try {
+            const res = await fetch(`/lending/clients/${clientId}/workspace`, {
+                headers: { Accept: 'application/json' },
+            });
+            if (res.ok) {
+                setModalData(await res.json());
+            }
+        } finally {
+            setModalLoading(false);
+        }
     };
 
     return (
-        <PageContainer width="standard" className="space-y-6 p-6">
-            <Head title="Clients & Borrowers" />
+        <PageContainer width="full" className="space-y-4 p-4 sm:p-6">
+            <Head title="Contacts | FINEX.PH" />
 
-            <PageHeader
-                title="Clients & Borrowers"
-                description="Centralized individual and corporate borrower registry with masked identifiers and duplicate review."
-                actions={
-                    can('clients.create') ? (
-                        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-                            <DialogTrigger asChild>
-                                <Button size="sm" className="gap-1.5">
-                                    <Plus className="h-4 w-4" /> Register Client
-                                </Button>
-                            </DialogTrigger>
-                            <DialogContent className="sm:max-w-lg">
-                                <DialogHeader>
-                                    <DialogTitle>Register New Client</DialogTitle>
-                                </DialogHeader>
-                                <form onSubmit={handleCreate} className="grid gap-3 pt-2 sm:grid-cols-2">
-                                    <div className="sm:col-span-2">
-                                        <select
-                                            value={form.data.client_type}
-                                            onChange={(e) => form.setData('client_type', e.target.value)}
-                                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-                                        >
-                                            <option value="individual">Individual Borrower</option>
-                                            <option value="corporate">Corporate Client</option>
-                                        </select>
+            {/* Header & Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+                <div>
+                    <h1 className="text-lg font-bold tracking-tight sm:text-xl">Contacts</h1>
+                    <p className="text-xs text-muted-foreground">
+                        Canonical borrower &amp; corporate contacts directory ({clients.total} contacts)
+                    </p>
+                </div>
+
+                <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+                    <div className="relative min-w-[180px] flex-1 sm:w-64">
+                        <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && applyFilters({ search, page: 1 })}
+                            placeholder="Search name or code..."
+                            className="h-9 pl-8 text-xs"
+                        />
+                    </div>
+
+                    <select
+                        aria-label="Filter by contact type"
+                        value={filters.type ?? ''}
+                        onChange={(e) => applyFilters({ type: e.target.value, page: 1 })}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs"
+                    >
+                        <option value="">All Types</option>
+                        <option value="corporate">Corporate</option>
+                        <option value="individual">Individual</option>
+                    </select>
+
+                    <select
+                        aria-label="Filter by assigned CRO"
+                        value={filters.cro_id ?? ''}
+                        onChange={(e) => applyFilters({ cro_id: e.target.value, page: 1 })}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs"
+                    >
+                        <option value="">All CROs</option>
+                        {cros.map((c) => (
+                            <option key={c.id} value={String(c.id)}>
+                                {c.name}
+                            </option>
+                        ))}
+                    </select>
+
+                    <select
+                        aria-label="Filter by status"
+                        value={filters.status ?? ''}
+                        onChange={(e) => applyFilters({ status: e.target.value, page: 1 })}
+                        className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs"
+                    >
+                        <option value="">All Statuses</option>
+                        <option value="flagged">Duplicate Flagged</option>
+                    </select>
+
+                    <div className="flex items-center rounded-lg border border-border p-0.5">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                            className="h-7 px-2"
+                            aria-label="Grid view"
+                            onClick={() => setViewMode('grid')}
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                            className="h-7 px-2"
+                            aria-label="List view"
+                            onClick={() => setViewMode('list')}
+                        >
+                            <List className="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
+
+                    {canCreate && (
+                        <Button type="button" size="sm" onClick={() => setCreateOpen(true)} className="h-9 gap-1.5">
+                            <Plus className="h-3.5 w-3.5" />
+                            New Contact
+                        </Button>
+                    )}
+                </div>
+            </div>
+
+            {/* Contacts Grid or List */}
+            {clients.data.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-xs text-muted-foreground">
+                    No contacts found matching the selected filters.
+                </div>
+            ) : viewMode === 'grid' ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {clients.data.map((c) => {
+                        const phone = c.individual_borrower?.phone ?? c.corporate_client?.phone ?? null;
+                        const email = c.individual_borrower?.email ?? c.corporate_client?.email ?? null;
+                        return (
+                            <div
+                                key={c.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => openContact360Modal(c.id)}
+                                onKeyDown={(e) => e.key === 'Enter' && openContact360Modal(c.id)}
+                                className="flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-4 transition hover:border-primary/60"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="flex min-w-0 items-center gap-2.5">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-subtle text-primary">
+                                                {c.client_type === 'corporate' ? <Building2 className="h-4 w-4" /> : <User className="h-4 w-4" />}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-semibold text-foreground">{c.display_name}</p>
+                                                <p className="font-mono text-[11px] text-muted-foreground">{c.client_code}</p>
+                                            </div>
+                                        </div>
+                                        <Badge variant="outline" className="shrink-0 text-[10px]">
+                                            {formatStatusLabel(c.client_type)}
+                                        </Badge>
                                     </div>
 
-                                    {form.data.client_type === 'individual' ? (
-                                        <>
-                                            <Input
-                                                placeholder="First name *"
-                                                value={form.data.first_name}
-                                                onChange={(e) => form.setData('first_name', e.target.value)}
-                                                required
-                                            />
-                                            <Input
-                                                placeholder="Last name *"
-                                                value={form.data.last_name}
-                                                onChange={(e) => form.setData('last_name', e.target.value)}
-                                                required
-                                            />
-                                            <Input
-                                                placeholder="ID number (stored masked)"
-                                                value={form.data.id_number}
-                                                onChange={(e) => form.setData('id_number', e.target.value)}
-                                                className="sm:col-span-2"
-                                            />
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Input
-                                                placeholder="Registered business name *"
-                                                value={form.data.registered_name}
-                                                onChange={(e) => form.setData('registered_name', e.target.value)}
-                                                required
-                                                className="sm:col-span-2"
-                                            />
-                                            <Input
-                                                placeholder="Trade name"
-                                                value={form.data.trade_name}
-                                                onChange={(e) => form.setData('trade_name', e.target.value)}
-                                            />
-                                            <Input
-                                                placeholder="Registration number (stored masked)"
-                                                value={form.data.registration_number}
-                                                onChange={(e) => form.setData('registration_number', e.target.value)}
-                                            />
-                                            <select
-                                                value={form.data.industry_code}
-                                                onChange={(e) => form.setData('industry_code', e.target.value)}
-                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm sm:col-span-2"
-                                            >
-                                                <option value="">Select Industry...</option>
-                                                {industries.map((ind) => (
-                                                    <option key={ind.id} value={ind.code}>{ind.name}</option>
-                                                ))}
-                                            </select>
-                                        </>
+                                    <div className="space-y-1 text-xs text-muted-foreground">
+                                        {phone && (
+                                            <p className="flex items-center gap-1.5 truncate">
+                                                <Phone className="h-3 w-3 shrink-0" />
+                                                {phone}
+                                            </p>
+                                        )}
+                                        {email && (
+                                            <p className="flex items-center gap-1.5 truncate">
+                                                <Mail className="h-3 w-3 shrink-0" />
+                                                {email}
+                                            </p>
+                                        )}
+                                        <p className="truncate">CRO: {c.assigned_cro?.name ?? 'Unassigned'}</p>
+                                    </div>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[11px]">
+                                    <div className="flex items-center gap-2 text-muted-foreground">
+                                        <span>{c.active_leads_count ?? 0} Leads</span>
+                                        <span>•</span>
+                                        <span>{c.active_opportunities_count ?? 0} Deals</span>
+                                        <span>•</span>
+                                        <span>{c.active_loans_count ?? 0} Loans</span>
+                                    </div>
+                                    {(c.unread_conversations_count ?? 0) > 0 && (
+                                        <Badge className="text-[10px]">{c.unread_conversations_count} unread</Badge>
                                     )}
-
-                                    <Input
-                                        placeholder="Email"
-                                        type="email"
-                                        value={form.data.email}
-                                        onChange={(e) => form.setData('email', e.target.value)}
-                                    />
-                                    <Input
-                                        placeholder="Phone"
-                                        value={form.data.phone}
-                                        onChange={(e) => form.setData('phone', e.target.value)}
-                                    />
-                                    <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
-                                        <Button type="button" variant="outline" size="sm" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                                        <Button type="submit" size="sm" disabled={form.processing}>Create Client</Button>
-                                    </div>
-                                </form>
-                            </DialogContent>
-                        </Dialog>
-                    ) : undefined
-                }
-            />
-
-            <DataTable
-                title="Client Registry"
-                data={clients.data}
-                rowKey={(c) => c.id}
-                searchPlaceholder="Search client code or name..."
-                searchValue={(c) => `${c.client_code} ${c.display_name} ${c.client_type} ${c.status}`}
-                filters={[
-                    {
-                        key: 'client_type',
-                        label: 'Types',
-                        options: [
-                            { value: 'individual', label: 'Individual' },
-                            { value: 'corporate', label: 'Corporate' },
-                        ],
-                        match: (c, val) => c.client_type === val,
-                    } satisfies DataTableFilterDef<ClientRow>,
-                    {
-                        key: 'status',
-                        label: 'Statuses',
-                        options: Array.from(new Set(clients.data.map((c) => c.status).filter(Boolean))).map((s) => ({
-                            value: s,
-                            label: s,
-                        })),
-                        match: (c, val) => c.status === val,
-                    } satisfies DataTableFilterDef<ClientRow>,
-                ]}
-                columns={[
-                    {
-                        key: 'client_code',
-                        header: 'Client Code',
-                        sortable: true,
-                        sortValue: (c) => c.client_code,
-                        render: (c) => (
-                            <Link href={`/lending/clients/${c.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">
-                                {c.client_code}
-                            </Link>
-                        ),
-                    },
-                    {
-                        key: 'display_name',
-                        header: 'Name',
-                        sortable: true,
-                        sortValue: (c) => c.display_name,
-                        render: (c) => <span className="font-medium">{c.display_name}</span>,
-                    },
-                    {
-                        key: 'identifier',
-                        header: 'Masked ID / Reg #',
-                        render: (c) => (
-                            <span className="font-mono text-xs text-muted-foreground">
-                                {c.client_type === 'individual'
-                                    ? (c.individual_borrower?.id_number_masked ?? 'Not provided')
-                                    : (c.corporate_client?.registration_number_masked ?? 'Not provided')}
-                            </span>
-                        ),
-                    },
-                    {
-                        key: 'client_type',
-                        header: 'Type',
-                        sortable: true,
-                        sortValue: (c) => c.client_type,
-                        render: (c) => <Badge variant="outline" className="capitalize">{c.client_type}</Badge>,
-                    },
-                    {
-                        key: 'status',
-                        header: 'Status',
-                        sortable: true,
-                        sortValue: (c) => c.status,
-                        render: (c) => (
-                            <div className="flex items-center gap-1.5">
-                                <Badge variant="secondary" className="capitalize">{c.status}</Badge>
-                                {c.duplicate_review_status === 'pending_review' && (
-                                    <Badge variant="destructive">Duplicate</Badge>
-                                )}
+                                </div>
                             </div>
-                        ),
-                    },
-                    {
-                        key: 'actions',
-                        header: 'Actions',
-                        align: 'right',
-                        render: (c) => (
-                            <Button asChild size="sm" variant="ghost">
-                                <Link href={`/lending/clients/${c.id}`}>View</Link>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div className="overflow-x-auto rounded-xl border border-border bg-card">
+                    <table className="w-full text-left text-xs">
+                        <thead className="border-b border-border bg-muted/60 text-[11px] font-semibold text-muted-foreground uppercase">
+                            <tr>
+                                <th className="px-3 py-2.5">Contact</th>
+                                <th className="px-3 py-2.5">Type</th>
+                                <th className="px-3 py-2.5">Phone / Email</th>
+                                <th className="px-3 py-2.5">Assigned CRO</th>
+                                <th className="px-3 py-2.5">Pipeline</th>
+                                <th className="px-3 py-2.5">Last Comm</th>
+                                <th className="px-3 py-2.5 text-right">Direct Link</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                            {clients.data.map((c) => {
+                                const phone = c.individual_borrower?.phone ?? c.corporate_client?.phone ?? '';
+                                const email = c.individual_borrower?.email ?? c.corporate_client?.email ?? '';
+                                return (
+                                    <tr key={c.id} onClick={() => openContact360Modal(c.id)} className="cursor-pointer hover:bg-muted/40">
+                                        <td className="px-3 py-2.5">
+                                            <p className="font-semibold text-foreground">{c.display_name}</p>
+                                            <p className="font-mono text-[10px] text-muted-foreground">{c.client_code}</p>
+                                        </td>
+                                        <td className="px-3 py-2.5">
+                                            <Badge variant="outline" className="text-[10px]">{formatStatusLabel(c.client_type)}</Badge>
+                                        </td>
+                                        <td className="px-3 py-2.5 text-muted-foreground">
+                                            {phone || email ? `${phone}${phone && email ? ' • ' : ''}${email}` : '—'}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-muted-foreground">{c.assigned_cro?.name ?? 'Unassigned'}</td>
+                                        <td className="px-3 py-2.5 text-muted-foreground">
+                                            {c.active_leads_count ?? 0}L / {c.active_opportunities_count ?? 0}O / {c.active_loans_count ?? 0}A
+                                        </td>
+                                        <td className="px-3 py-2.5 text-muted-foreground">
+                                            {c.last_communication_at ? formatDateTimeManila(c.last_communication_at) : '—'}
+                                        </td>
+                                        <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                                            <Link href={`/lending/clients/${c.id}`} className="inline-flex items-center gap-1 text-primary hover:underline">
+                                                Open <ExternalLink className="h-3 w-3" />
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {/* Pagination */}
+            {clients.last_page > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                        Page {clients.current_page} of {clients.last_page}
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                        {clients.links.map((link, idx) => (
+                            <Button
+                                key={idx}
+                                type="button"
+                                size="sm"
+                                variant={link.active ? 'default' : 'outline'}
+                                disabled={!link.url}
+                                className="h-7 px-2.5 text-xs"
+                                onClick={() => link.url && router.visit(link.url, { preserveScroll: true })}
+                            >
+                                {link.label.replace('&laquo;', '«').replace('&raquo;', '»')}
                             </Button>
-                        ),
-                    },
-                ] satisfies DataTableColumn<ClientRow>[]}
-                pagination={clients}
-                emptyMessage="No clients found."
-                printable
-            />
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Contact 360° Modal (95vw x 92dvh on desktop, fullscreen on mobile) */}
+            <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+                <DialogContent
+                    className={
+                        modalFullscreen
+                            ? 'h-dvh w-screen max-w-none sm:max-w-none rounded-none p-4 sm:p-6 overflow-y-auto'
+                            : 'h-[95dvh] w-[96vw] max-w-[95vw] sm:max-w-[95vw] sm:h-[92dvh] p-4 sm:p-6 overflow-y-auto'
+                    }
+                >
+                    <DialogHeader className="flex flex-row items-center justify-between gap-2 border-b border-border pb-3 pr-8">
+                        <div>
+                            <DialogTitle className="text-base">Contact 360° Workspace</DialogTitle>
+                            <DialogDescription className="text-xs">
+                                {modalData?.client?.client_code ?? 'Loading contact profile...'}
+                            </DialogDescription>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                            {modalData?.client?.id && (
+                                <Button asChild size="sm" variant="outline" className="h-7 gap-1 text-xs">
+                                    <Link href={`/lending/clients/${modalData.client.id}`}>
+                                        Full Page
+                                        <ExternalLink className="h-3 w-3" />
+                                    </Link>
+                                </Button>
+                            )}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 w-7 p-0"
+                                onClick={() => setModalFullscreen((v) => !v)}
+                                aria-label="Toggle fullscreen"
+                            >
+                                {modalFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                            </Button>
+                        </div>
+                    </DialogHeader>
+
+                    {modalLoading || !modalData?.client ? (
+                        <div className="flex h-64 items-center justify-center text-xs text-muted-foreground">
+                            Loading Contact 360° workspace...
+                        </div>
+                    ) : (
+                        <Contact360Workspace
+                            client={modalData.client}
+                            leads={modalData.leads}
+                            loanAccounts={modalData.loanAccounts}
+                            conversations={modalData.conversations}
+                            documents={modalData.documents}
+                            history={modalData.history}
+                            templates={modalData.templates}
+                            canCommunicate={modalData.canCommunicate}
+                            onMessageSent={() => openContact360Modal(modalData.client.id)}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
+
+            {/* Create Contact Modal */}
+            <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+                <DialogContent className="w-[95vw] max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>New Contact</DialogTitle>
+                        <DialogDescription>Create an individual or corporate borrower contact.</DialogDescription>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            createForm.post('/lending/clients', {
+                                onSuccess: () => {
+                                    setCreateOpen(false);
+                                    createForm.reset();
+                                },
+                            });
+                        }}
+                        className="space-y-3"
+                    >
+                        <div className="space-y-1">
+                            <Label>Contact Type</Label>
+                            <select
+                                value={createForm.data.client_type}
+                                onChange={(e) => createForm.setData('client_type', e.target.value)}
+                                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="corporate">Corporate</option>
+                                <option value="individual">Individual</option>
+                            </select>
+                        </div>
+                        {createForm.data.client_type === 'corporate' ? (
+                            <div className="space-y-1">
+                                <Label>Registered Business Name</Label>
+                                <Input
+                                    value={createForm.data.registered_name}
+                                    onChange={(e) => createForm.setData('registered_name', e.target.value)}
+                                    required
+                                />
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                    <Label>First Name</Label>
+                                    <Input
+                                        value={createForm.data.first_name}
+                                        onChange={(e) => createForm.setData('first_name', e.target.value)}
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label>Last Name</Label>
+                                    <Input
+                                        value={createForm.data.last_name}
+                                        onChange={(e) => createForm.setData('last_name', e.target.value)}
+                                        required
+                                    />
+                                </div>
+                            </div>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                                <Label>Phone</Label>
+                                <Input value={createForm.data.phone} onChange={(e) => createForm.setData('phone', e.target.value)} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Email</Label>
+                                <Input type="email" value={createForm.data.email} onChange={(e) => createForm.setData('email', e.target.value)} />
+                            </div>
+                        </div>
+                        <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                            <Button type="submit" disabled={createForm.processing}>Create Contact</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </PageContainer>
     );
 }

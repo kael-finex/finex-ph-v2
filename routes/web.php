@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AppSettingController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DepartmentContextController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\IntegrationsAdminController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\PositionController;
@@ -18,7 +19,9 @@ use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\AccountActivationController;
 use App\Http\Controllers\Auth\DevQuickLoginController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Api\MobileGatewayApiController;
 use App\Http\Controllers\Collections\CollectionController;
+use App\Http\Controllers\Communications\ConversationsController;
 use App\Http\Controllers\CRM\CrmLeadController;
 use App\Http\Controllers\Documents\FileExplorerController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
@@ -26,6 +29,7 @@ use App\Http\Controllers\Governance\OperationsController;
 use App\Http\Controllers\Lending\ChecklistCatalogController;
 use App\Http\Controllers\Lending\ClientController;
 use App\Http\Controllers\Lending\CreditAssessmentController;
+use App\Http\Controllers\Lending\LendingWorkspaceController;
 use App\Http\Controllers\Lending\LoanApplicationController;
 use App\Http\Controllers\Lending\LoanServicingController;
 use App\Http\Controllers\Lending\OpportunityController;
@@ -111,6 +115,14 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::put('settings', [AppSettingController::class, 'update'])
             ->middleware('password.confirm')
             ->name('settings.update');
+
+        Route::prefix('integrations')->name('integrations.')->group(function () {
+            Route::get('/', [IntegrationsAdminController::class, 'index'])->name('index');
+            Route::post('pairing-codes', [IntegrationsAdminController::class, 'generatePairingCode'])->name('pairing-codes.store');
+            Route::post('devices/{device}/toggle', [IntegrationsAdminController::class, 'toggleDevice'])->name('devices.toggle');
+            Route::post('devices/{device}/revoke', [IntegrationsAdminController::class, 'revokeDevice'])->name('devices.revoke');
+            Route::post('email', [IntegrationsAdminController::class, 'saveEmailConfig'])->name('email.save');
+        });
     });
 
     Route::prefix('workflows')->name('workflows.')->group(function () {
@@ -159,6 +171,12 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('preferences', [SavedViewController::class, 'savePreference'])->name('preferences.save');
         Route::post('saved-filters', [SavedViewController::class, 'storeFilter'])->name('saved-filters.store');
         Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
+    });
+
+    Route::prefix('conversations')->name('conversations.')->group(function () {
+        Route::get('/', [ConversationsController::class, 'index'])->name('index');
+        Route::post('send', [ConversationsController::class, 'send'])->name('send');
+        Route::post('{conversation}/status', [ConversationsController::class, 'updateStatus'])->name('status');
     });
 
     // Universal Company File Explorer (/files)
@@ -217,6 +235,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
         Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
         Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
+        Route::get('clients/{client}/workspace', [ClientController::class, 'workspace'])->name('clients.workspace');
         Route::post('clients/{client}/review-duplicate', [ClientController::class, 'reviewDuplicate'])->name('clients.review-duplicate');
 
         Route::get('applications', [LoanApplicationController::class, 'index'])->name('loan-applications.index');
@@ -248,6 +267,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('applications/{loanApplication}/calculations', [LoanServicingController::class, 'storeCalculation'])->name('loan-applications.calculations.store');
         Route::post('disbursements/{disbursementRequest}/approve', [LoanServicingController::class, 'approveDisbursement'])->name('disbursements.approve');
         Route::get('servicing', [LoanServicingController::class, 'index'])->name('servicing.index');
+        Route::get('contracts', [LendingWorkspaceController::class, 'contracts'])->name('lending.contracts');
+        Route::get('insurance', [LendingWorkspaceController::class, 'insurance'])->name('lending.insurance');
+        Route::get('disbursement', [LendingWorkspaceController::class, 'disbursement'])->name('lending.disbursement');
         Route::get('servicing/{loanAccount}', [LoanServicingController::class, 'show'])->name('servicing.show');
         Route::post('servicing/{loanAccount}/payments', [LoanServicingController::class, 'recordPayment'])->name('servicing.payments.store');
     });
@@ -350,3 +372,14 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
 });
 
 require __DIR__.'/settings.php';
+
+// Contact Hub Mobile Gateway API (Token-scoped, rate-limited, no session CSRF)
+Route::prefix('api/v1/mobile')
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->group(function () {
+        Route::post('pair', [MobileGatewayApiController::class, 'pair'])->middleware('throttle:10,1');
+        Route::post('heartbeat', [MobileGatewayApiController::class, 'heartbeat']);
+        Route::post('sms/inbound', [MobileGatewayApiController::class, 'inboundSms']);
+        Route::post('sms/status', [MobileGatewayApiController::class, 'smsStatus']);
+        Route::post('calls/sync', [MobileGatewayApiController::class, 'syncCall']);
+    });
