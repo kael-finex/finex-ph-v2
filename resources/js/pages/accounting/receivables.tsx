@@ -15,11 +15,13 @@ import { formatPhp } from '@/lib/format';
 export default function ReceivablesPage({
     customers,
     invoices,
+    bankAccounts,
     loanReceivables,
     incomeAccounts,
 }: {
     customers: Array<any>;
     invoices: Array<any>;
+    bankAccounts: Array<any>;
     loanReceivables: Array<any>;
     incomeAccounts: Array<any>;
 }) {
@@ -27,6 +29,7 @@ export default function ReceivablesPage({
     const [custOpen, setCustOpen] = useState(false);
     const [invOpen, setInvOpen] = useState(false);
     const [editingInvoice, setEditingInvoice] = useState<any | null>(null);
+    const [paymentOpen, setPaymentOpen] = useState(false);
 
     const custForm = useForm({ name: '', tin: '', email: '', phone: '', billing_address: '' });
     const invForm = useForm({
@@ -40,6 +43,7 @@ export default function ReceivablesPage({
         tax_rate: '0',
     });
     const editInvoiceForm = useForm({ invoice_date: '', due_date: '', description: '', quantity: '1', unit_price: '', tax_rate: '0' });
+    const paymentForm = useForm({ direction: 'inflow', payment_category: 'customer_receipt', counterparty_name: '', payment_date: new Date().toISOString().slice(0, 10), payment_method: 'bank_transfer', bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', amount: '', allocatable_type: 'customer_invoice', allocatable_id: invoices[0]?.id ? String(invoices[0].id) : '', idempotency_key: `ar-${Date.now()}`, notes: '' });
     const openInvoiceEditor = (invoice: any) => {
         setEditingInvoice(invoice);
         const line = invoice.lines?.[0];
@@ -104,6 +108,7 @@ export default function ReceivablesPage({
                                     </form>
                                 </DialogContent>
                             </Dialog>
+                            <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}><DialogTrigger asChild><Button variant="outline" size="sm">Record payment</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Allocate Customer Payment</DialogTitle></DialogHeader><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); paymentForm.post('/accounting/payments', { onSuccess: () => { paymentForm.reset('amount', 'notes'); setPaymentOpen(false); } }); }}><select value={paymentForm.data.allocatable_id} onChange={(e) => paymentForm.setData('allocatable_id', e.target.value)} className="h-9 w-full rounded border px-2 text-sm">{invoices.filter((i) => Number(i.balance_due) > 0).map((i) => <option key={i.id} value={i.id}>{i.invoice_number} — {formatPhp(i.balance_due)}</option>)}</select><Input type="date" value={paymentForm.data.payment_date} onChange={(e) => paymentForm.setData('payment_date', e.target.value)} required /><Input placeholder="Counterparty" value={paymentForm.data.counterparty_name} onChange={(e) => paymentForm.setData('counterparty_name', e.target.value)} required /><Input type="number" step="0.01" placeholder="Amount" value={paymentForm.data.amount} onChange={(e) => paymentForm.setData('amount', e.target.value)} required /><Button type="submit" disabled={paymentForm.processing}>Save allocation</Button></form></DialogContent></Dialog>
                         </div>
                     ) : undefined
                 }

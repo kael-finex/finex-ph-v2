@@ -504,6 +504,16 @@ class AccountingOperationsService
 
             // Optional allocation to CustomerInvoice or SupplierBill
             if (! empty($data['allocatable_type']) && ! empty($data['allocatable_id'])) {
+                if (! in_array($data['allocatable_type'], ['customer_invoice', 'supplier_bill'], true)) {
+                    throw new InvalidArgumentException('Unsupported payment allocation target.');
+                }
+                $target = $data['allocatable_type'] === 'customer_invoice'
+                    ? CustomerInvoice::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail()
+                    : SupplierBill::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                $targetBalance = Money::fromDecimal((string) $target->balance_due);
+                if ($amount->centavos() > $targetBalance->centavos()) {
+                    throw new InvalidArgumentException('Payment allocation cannot exceed the target balance.');
+                }
                 PaymentAllocation::query()->create([
                     'accounting_payment_id' => $payment->id,
                     'allocatable_type' => $data['allocatable_type'],
@@ -512,18 +522,18 @@ class AccountingOperationsService
                 ]);
 
                 if ($data['allocatable_type'] === 'customer_invoice') {
-                    $inv = CustomerInvoice::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                    $inv = $target;
                     $paid = Money::fromDecimal((string) $inv->paid_amount)->add($amount);
-                    $bal = Money::fromDecimal((string) $inv->total_amount)->subtract($paid);
+                    $bal = Money::fromDecimal((string) $inv->balance_due)->subtract($amount);
                     $inv->update([
                         'paid_amount' => $paid->toDecimal(),
                         'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',
                         'status' => $bal->centavos() <= 0 ? 'paid' : 'partially_paid',
                     ]);
                 } elseif ($data['allocatable_type'] === 'supplier_bill') {
-                    $bill = SupplierBill::query()->whereKey($data['allocatable_id'])->lockForUpdate()->firstOrFail();
+                    $bill = $target;
                     $paid = Money::fromDecimal((string) $bill->paid_amount)->add($amount);
-                    $bal = Money::fromDecimal((string) $bill->total_amount)->subtract($paid);
+                    $bal = Money::fromDecimal((string) $bill->balance_due)->subtract($amount);
                     $bill->update([
                         'paid_amount' => $paid->toDecimal(),
                         'balance_due' => max(0, $bal->centavos()) ? $bal->toDecimal() : '0.00',

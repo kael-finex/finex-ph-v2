@@ -286,6 +286,18 @@ class AccountingEnterpriseTest extends TestCase
         $this->assertSame('posted', $note->status);
         $this->assertSame('750.00', $invoice->fresh()->balance_due);
 
+        $bank = BankAccount::query()->create(['account_code' => 'BNK-LC1', 'bank_name' => 'Test Bank', 'account_name' => 'Receipts', 'account_number_masked' => '****9999', 'opening_balance' => '0.00', 'book_balance' => '0.00', 'available_balance' => '0.00']);
+        $paymentData = ['direction' => 'inflow', 'payment_category' => 'customer_receipt', 'counterparty_name' => 'Lifecycle Customer', 'payment_date' => '2026-05-16', 'payment_method' => 'bank_transfer', 'bank_account_id' => $bank->id, 'amount' => '300.00', 'allocatable_type' => 'customer_invoice', 'allocatable_id' => $invoice->id, 'idempotency_key' => 'lifecycle-payment-1'];
+        $firstPayment = $ops->recordPayment($paymentData, $approver);
+        $this->assertSame($firstPayment->id, $ops->recordPayment($paymentData, $approver)->id);
+        $this->assertSame('450.00', $invoice->fresh()->balance_due);
+        try {
+            $ops->recordPayment([...$paymentData, 'idempotency_key' => 'lifecycle-payment-2', 'amount' => '500.00'], $approver);
+            $this->fail('Expected over-allocation to be rejected.');
+        } catch (InvalidArgumentException) {
+            $this->assertTrue(true);
+        }
+
         $cancelled = $ops->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-02', 'due_date' => '2026-06-01'], [[
             'chart_of_account_id' => $income->id, 'description' => 'Cancelled invoice', 'quantity' => 1, 'unit_price' => '300.00',
         ]], $maker);
