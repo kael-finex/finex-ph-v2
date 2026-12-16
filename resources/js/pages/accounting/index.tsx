@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DataTable, type DataTableColumn, type DataTableFilterDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatStatusLabel } from '@/lib/format';
 
 interface Account {
     id: number;
@@ -210,7 +211,7 @@ export default function AccountingIndex({
                                 header: 'Status',
                                 sortable: true,
                                 sortValue: (a) => a.config_status,
-                                render: (a) => <Badge variant="secondary">{a.config_status}</Badge>,
+                                render: (a) => <Badge variant={a.config_status === 'approved' ? 'default' : 'secondary'}>{formatStatusLabel(a.config_status)}</Badge>,
                             },
                         ] satisfies DataTableColumn<Account>[]}
                         printable
@@ -224,7 +225,7 @@ export default function AccountingIndex({
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="font-semibold">{entry.entry_number}</span>
                                         <div className="flex items-center gap-2">
-                                            <Badge variant={entry.status === 'posted' ? 'default' : 'outline'}>{entry.status}</Badge>
+                                            <Badge variant={entry.status === 'posted' ? 'default' : 'outline'}>{formatStatusLabel(entry.status)}</Badge>
                                             {canPost && entry.status === 'draft' && (
                                                 <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/entries/${entry.id}/post`)}>Post</Button>
                                             )}

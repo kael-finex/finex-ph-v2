@@ -500,4 +500,20 @@ class AccountingWorkspaceController extends Controller
 
         return back()->with('status', "Journal entry {$journalEntry->entry_number} reversed.");
     }
+
+    public function approveTaxCode(Request $request, TaxCode $taxCode): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.tax.manage') || $request->user()?->can('accounting.configure'), 403);
+        $taxCode->update(['config_status' => 'approved']);
+
+        return back()->with('status', "Tax code {$taxCode->code} approved.");
+    }
+
+    public function approvePostingRule(Request $request, AccountingPostingRule $postingRule): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.configure'), 403);
+        $postingRule->update(['config_status' => 'approved', 'auto_post' => true]);
+
+        return back()->with('status', "Posting rule {$postingRule->event_code} approved and enabled.");
+    }
 }

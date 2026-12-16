@@ -290,6 +290,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
 
         // Tax, Periods, Lending GL & Financial Statements
         Route::get('tax-operations', [AccountingWorkspaceController::class, 'taxAndOperations'])->name('accounting.tax-operations');
+        Route::post('tax-codes/{taxCode}/approve', [AccountingWorkspaceController::class, 'approveTaxCode'])->name('accounting.tax-codes.approve');
+        Route::post('posting-rules/{postingRule}/approve', [AccountingWorkspaceController::class, 'approvePostingRule'])->name('accounting.posting-rules.approve');
         Route::post('periods/{period}/close', [AccountingWorkspaceController::class, 'closePeriod'])->name('accounting.periods.close');
         Route::post('periods/{period}/reopen', [AccountingWorkspaceController::class, 'reopenPeriod'])->name('accounting.periods.reopen');
         Route::get('reports', [AccountingDashboardController::class, 'statements'])->name('accounting.reports');

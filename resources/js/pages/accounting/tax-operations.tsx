@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { usePermissions } from '@/hooks/use-permissions';
-import { formatPhp } from '@/lib/format';
+import { formatPhp, formatStatusLabel } from '@/lib/format';
 
 export default function TaxAndOperationsPage({
     taxCodes,
@@ -40,7 +40,7 @@ export default function TaxAndOperationsPage({
                     { key: 'code', header: 'Period', render: (p: any) => <span className="font-mono text-xs">{p.code}</span> },
                     { key: 'name', header: 'Name', render: (p: any) => p.name },
                     { key: 'dates', header: 'Date Range', render: (p: any) => `${String(p.start_date).slice(0, 10)} → ${String(p.end_date).slice(0, 10)}` },
-                    { key: 'status', header: 'Status', render: (p: any) => <Badge variant={p.status === 'open' ? 'outline' : 'secondary'} className="capitalize">{p.status}</Badge> },
+                    { key: 'status', header: 'Status', render: (p: any) => <Badge variant={p.status === 'open' ? 'outline' : 'secondary'}>{formatStatusLabel(p.status)}</Badge> },
                     {
                         key: 'actions',
                         header: 'Actions',
@@ -69,7 +69,15 @@ export default function TaxAndOperationsPage({
                     { key: 'name', header: 'Tax Name', render: (t: any) => t.name },
                     { key: 'bir_form_code', header: 'BIR Form', render: (t: any) => t.bir_form_code ?? '—' },
                     { key: 'default_rate', header: 'Rate %', align: 'right', render: (t: any) => <span className="tabular-nums">{t.default_rate}%</span> },
-                    { key: 'config_status', header: 'Policy Status', render: (t: any) => <Badge variant="secondary">{t.config_status}</Badge> },
+                    { key: 'config_status', header: 'Policy Status', render: (t: any) => <Badge variant={t.config_status === 'approved' ? 'default' : 'secondary'}>{formatStatusLabel(t.config_status)}</Badge> },
+                    {
+                        key: 'actions',
+                        header: 'Actions',
+                        align: 'right',
+                        render: (t: any) => (t.config_status !== 'approved' && (can('accounting.tax.manage') || can('accounting.configure'))) ? (
+                            <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/tax-codes/${t.id}/approve`)}>Approve</Button>
+                        ) : null,
+                    },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />
@@ -83,7 +91,15 @@ export default function TaxAndOperationsPage({
                     { key: 'event_name', header: 'Name', render: (r: any) => r.event_name },
                     { key: 'debit', header: 'Debit Account', render: (r: any) => r.debit_account ? `${r.debit_account.account_code} ${r.debit_account.account_name}` : '—' },
                     { key: 'credit', header: 'Credit Account', render: (r: any) => r.credit_account ? `${r.credit_account.account_code} ${r.credit_account.account_name}` : '—' },
-                    { key: 'config_status', header: 'Status', render: (r: any) => <Badge variant="outline">{r.config_status}</Badge> },
+                    { key: 'config_status', header: 'Status', render: (r: any) => <Badge variant={r.config_status === 'approved' ? 'default' : 'outline'}>{formatStatusLabel(r.config_status)}</Badge> },
+                    {
+                        key: 'actions',
+                        header: 'Actions',
+                        align: 'right',
+                        render: (r: any) => (r.config_status !== 'approved' && can('accounting.configure')) ? (
+                            <Button size="sm" variant="outline" onClick={() => router.post(`/accounting/posting-rules/${r.id}/approve`)}>Approve</Button>
+                        ) : null,
+                    },
                 ] satisfies DataTableColumn<any>[]}
                 printable
             />
@@ -94,7 +110,7 @@ export default function TaxAndOperationsPage({
                 rowKey={(s: any) => s.id}
                 columns={[
                     { key: 'loan', header: 'Loan #', render: (s: any) => <span className="font-mono text-xs">{s.loan_account?.account_no ?? s.loan_account_id}</span> },
-                    { key: 'event_type', header: 'Event', render: (s: any) => s.event_type },
+                    { key: 'event_type', header: 'Event', render: (s: any) => formatStatusLabel(s.event_type) },
                     { key: 'transaction_date', header: 'Date', render: (s: any) => String(s.transaction_date).slice(0, 10) },
                     { key: 'principal_delta', header: 'Principal Δ', align: 'right', render: (s: any) => <span className="tabular-nums">{formatPhp(s.principal_delta)}</span> },
                     { key: 'interest_delta', header: 'Interest Δ', align: 'right', render: (s: any) => <span className="tabular-nums">{formatPhp(s.interest_delta)}</span> },

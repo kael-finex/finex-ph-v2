@@ -33,3 +33,14 @@ export function formatDateTimeManila(value: string | null | undefined): string {
         minute: '2-digit',
     }).format(d);
 }
+
+export function formatStatusLabel(value: string | null | undefined): string {
+    if (!value) {
+        return '—';
+    }
+
+    return value
+        .replace(/[_-]+/g, ' ')
+        .trim()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
