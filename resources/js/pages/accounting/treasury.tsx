@@ -28,6 +28,7 @@ export default function TreasuryPage({
     const [bankOpen, setBankOpen] = useState(false);
     const [payOpen, setPayOpen] = useState(false);
     const [reconOpen, setReconOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
 
     const bankForm = useForm({ bank_name: '', account_name: '', account_number: '', opening_balance: '0', gl_account_id: glCashAccounts[0]?.id ? String(glCashAccounts[0].id) : '' });
     const payForm = useForm({
@@ -42,6 +43,7 @@ export default function TreasuryPage({
         notes: '',
     });
     const reconForm = useForm({ bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', statement_date: new Date().toISOString().slice(0, 10), statement_ending_balance: '' });
+    const importForm = useForm<{ bank_account_id: string; statement_file: File | null }>({ bank_account_id: bankAccounts[0]?.id ? String(bankAccounts[0].id) : '', statement_file: null });
 
     return (
         <PageContainer width="full" className="space-y-6 p-6">
@@ -99,6 +101,7 @@ export default function TreasuryPage({
                             </Dialog>
                         )}
                         {can('accounting.transactions.create') && <Dialog open={reconOpen} onOpenChange={setReconOpen}><DialogTrigger asChild><Button variant="outline" size="sm">Reconcile bank</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Bank Reconciliation</DialogTitle></DialogHeader><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); reconForm.post('/accounting/reconciliations', { onSuccess: () => { reconForm.reset('statement_ending_balance'); setReconOpen(false); } }); }}><select value={reconForm.data.bank_account_id} onChange={(e) => reconForm.setData('bank_account_id', e.target.value)} className="h-9 w-full rounded-md border px-2 text-sm">{bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bank_name} — {b.account_number_masked}</option>)}</select><Input type="date" value={reconForm.data.statement_date} onChange={(e) => reconForm.setData('statement_date', e.target.value)} required /><Input type="number" step="0.01" placeholder="Statement ending balance" value={reconForm.data.statement_ending_balance} onChange={(e) => reconForm.setData('statement_ending_balance', e.target.value)} required /><Button type="submit" disabled={reconForm.processing}>Save reconciliation</Button></form></DialogContent></Dialog>}
+                        {can('accounting.transactions.create') && <Dialog open={importOpen} onOpenChange={setImportOpen}><DialogTrigger asChild><Button variant="outline" size="sm">Import statement</Button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Import Bank CSV</DialogTitle></DialogHeader><form className="space-y-3" onSubmit={(e) => { e.preventDefault(); importForm.post('/accounting/bank-statements/import', { forceFormData: true, onSuccess: () => { importForm.reset(); setImportOpen(false); } }); }}><select value={importForm.data.bank_account_id} onChange={(e) => importForm.setData('bank_account_id', e.target.value)} className="h-9 w-full rounded-md border px-2 text-sm">{bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.bank_name} — {b.account_number_masked}</option>)}</select><Input type="file" accept=".csv,.txt" onChange={(e) => importForm.setData('statement_file', e.target.files?.[0] ?? null)} required /><p className="text-xs text-muted-foreground">CSV columns: date, description, debit, credit; optional reference and balance.</p><Button type="submit" disabled={importForm.processing}>Import CSV</Button></form></DialogContent></Dialog>}
                     </div>
                 }
             />

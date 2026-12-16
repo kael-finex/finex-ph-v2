@@ -342,6 +342,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('payments', [AccountingWorkspaceController::class, 'storePayment'])->name('accounting.payments.store');
         Route::post('transfers', [AccountingWorkspaceController::class, 'storeInternalTransfer'])->name('accounting.transfers.store');
         Route::post('reconciliations', [AccountingWorkspaceController::class, 'createBankReconciliation'])->name('accounting.reconciliations.store');
+        Route::post('bank-statements/import', [AccountingWorkspaceController::class, 'importBankStatement'])->name('accounting.bank-statements.import');
+        Route::post('bank-statements/{line}/match', [AccountingWorkspaceController::class, 'matchBankStatementLine'])->name('accounting.bank-statements.match');
 
         // Expenses, Fixed Assets & Budgets
         Route::get('expenses-assets', [AccountingWorkspaceController::class, 'expensesAssetsBudgets'])->name('accounting.expenses-assets');

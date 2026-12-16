@@ -21,6 +21,9 @@ use App\Models\Accounting\AccountingSupplier;
 use App\Models\Accounting\AssetCategory;
 use App\Models\Accounting\BankAccount;
 use App\Models\Accounting\BankReconciliation;
+use App\Models\Accounting\BankReconciliationMatch;
+use App\Models\Accounting\BankStatementImport;
+use App\Models\Accounting\BankStatementLine;
 use App\Models\Accounting\BankTransaction;
 use App\Models\Accounting\Budget;
 use App\Models\Accounting\BudgetLine;
@@ -44,6 +47,7 @@ use App\Models\LoanAccount;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -366,6 +370,66 @@ class AccountingWorkspaceController extends Controller
         $this->auditLogger->log('accounting.bank.reconciliation.created', BankReconciliation::class, $reconciliation->id, null, ['status' => $reconciliation->status, 'difference' => $reconciliation->difference], $request->user());
 
         return back()->with('status', $difference->isZero() ? 'Bank reconciliation completed.' : 'Bank reconciliation saved with an exception for review.');
+    }
+
+    public function importBankStatement(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.create'), 403);
+        $validated = $request->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'statement_file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
+        /** @var UploadedFile $file */
+        $file = $validated['statement_file'];
+        $contents = file_get_contents($file->getRealPath());
+        $hash = hash('sha256', $contents);
+        if (BankStatementImport::query()->where('bank_account_id', $validated['bank_account_id'])->where('file_hash', $hash)->exists()) {
+            return back()->withErrors(['statement_file' => 'This statement file was already imported for the selected bank account.']);
+        }
+        $rows = array_map('str_getcsv', preg_split('/\r\n|\r|\n/', trim($contents)) ?: []);
+        $header = array_map(static fn ($value) => strtolower(trim((string) $value)), array_shift($rows) ?? []);
+        $required = ['date', 'description', 'debit', 'credit'];
+        if (array_diff($required, $header)) {
+            return back()->withErrors(['statement_file' => 'CSV must contain date, description, debit and credit columns.']);
+        }
+        $index = array_flip($header);
+        $validRows = array_values(array_filter($rows, static fn ($row) => count($row) >= count($header) && ! empty(trim((string) ($row[$index['date']] ?? '')))));
+        if ($validRows === []) {
+            return back()->withErrors(['statement_file' => 'The statement contains no transaction rows.']);
+        }
+        $import = DB::transaction(function () use ($validated, $file, $hash, $validRows, $index, $request): BankStatementImport {
+            $dates = array_map(static fn ($row) => (string) $row[$index['date']], $validRows);
+            $record = BankStatementImport::query()->create(['bank_account_id' => $validated['bank_account_id'], 'filename' => $file->getClientOriginalName(), 'file_hash' => $hash, 'statement_from' => min($dates), 'statement_to' => max($dates), 'line_count' => count($validRows), 'imported_by' => $request->user()->id]);
+            foreach ($validRows as $row) {
+                BankStatementLine::query()->create(['bank_statement_import_id' => $record->id, 'bank_account_id' => $validated['bank_account_id'], 'line_date' => $row[$index['date']], 'description' => $row[$index['description']], 'reference_no' => $index['reference'] ?? null ? ($row[$index['reference']] ?? null) : null, 'debit_amount' => $row[$index['debit']] ?: 0, 'credit_amount' => $row[$index['credit']] ?: 0, 'balance' => $index['balance'] ?? null ? ($row[$index['balance']] ?? null) : null, 'match_status' => 'unmatched']);
+            }
+
+            return $record;
+        });
+        $this->auditLogger->log('accounting.bank.statement.imported', BankStatementImport::class, $import->id, null, ['line_count' => $import->line_count, 'file_hash' => $hash], $request->user());
+
+        return back()->with('status', "Imported {$import->line_count} bank statement lines.");
+    }
+
+    public function matchBankStatementLine(Request $request, BankStatementLine $line): RedirectResponse
+    {
+        abort_unless($request->user()?->can('accounting.transactions.approve'), 403);
+        $validated = $request->validate(['bank_transaction_id' => ['required', 'integer', 'exists:bank_transactions,id']]);
+        $transaction = BankTransaction::query()->findOrFail($validated['bank_transaction_id']);
+        abort_unless((int) $transaction->bank_account_id === (int) $line->bank_account_id, 422);
+        $lineAmount = Money::fromDecimal((string) $line->credit_amount)->add(Money::fromDecimal((string) $line->debit_amount));
+        if ($lineAmount->centavos() !== Money::fromDecimal((string) $transaction->amount)->centavos()) {
+            return back()->withErrors(['line' => 'Statement line and book transaction amounts do not match.']);
+        }
+        $reconciliationId = BankReconciliation::query()->where('bank_account_id', $line->bank_account_id)->latest('id')->value('id');
+        if (! $reconciliationId) {
+            return back()->withErrors(['line' => 'Create a reconciliation for this bank account before matching statement lines.']);
+        }
+        DB::transaction(function () use ($line, $transaction, $reconciliationId): void {
+            BankReconciliationMatch::query()->create(['bank_reconciliation_id' => $reconciliationId, 'bank_statement_line_id' => $line->id, 'bank_transaction_id' => $transaction->id, 'matched_amount' => $transaction->amount]);
+            $line->update(['match_status' => 'matched']);
+            $transaction->update(['is_reconciled' => true]);
+        });
+        $this->auditLogger->log('accounting.bank.statement.matched', BankStatementLine::class, $line->id, ['match_status' => $line->getOriginal('match_status')], ['match_status' => 'matched', 'bank_transaction_id' => $transaction->id], $request->user());
+
+        return back()->with('status', 'Bank statement line matched.');
     }
 
     public function storeBankAccount(Request $request): RedirectResponse
