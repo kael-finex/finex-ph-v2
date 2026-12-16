@@ -1,7 +1,7 @@
 # Full-System Functional Completion Checklist
 
 Branch: `feature/full-system-functional-completion`  
-Latest verified commit: `1fd82aa89ce484239bf59f2eac6f9b529c201e21`
+Latest verified commit: `712ad7b4399d1bf2b068064af9ebb6402b3cbc35`
 
 ## Completed
 
@@ -18,11 +18,14 @@ Latest verified commit: `1fd82aa89ce484239bf59f2eac6f9b529c201e21`
 - [x] Posted credit/debit notes with balance guards
 - [x] Invoice/bill draft editor frontend persistence
 - [x] Customer and supplier statement CSV exports
+- [x] Receivable/payable payment allocation forms with over-allocation guards
+- [x] Bank statement CSV import with duplicate hash protection
+- [x] Bank statement line amount/account matching endpoint
 
 ## In progress
 
-- [ ] Receivable/payable payment allocation UI and statement links in workspace
-- [ ] Treasury statement import, matching and reconciliation detail actions
+- [ ] Statement links in workspace
+- [ ] Treasury reconciliation detail UI and statement-line matching UI
 - [ ] Expense/asset/budget posting, revision and disposal workflows
 - [ ] Remaining accounting configuration and reporting actions
 - [ ] Guarded twelve-month demo generation and isolated reconciliation
