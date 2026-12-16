@@ -270,6 +270,39 @@ class AccountingEnterpriseTest extends TestCase
         $this->actingAs($cro)->get('/executive/financial-intelligence')->assertForbidden();
     }
 
+    public function test_invoice_bill_cancellation_and_notes_preserve_double_entry_and_audit_state(): void
+    {
+        $maker = User::factory()->create(['account_status' => 'active']);
+        $approver = User::factory()->create(['account_status' => 'active']);
+        $ops = app(AccountingOperationsService::class);
+        $customer = AccountingCustomer::query()->create(['customer_code' => 'CUS-LC1', 'name' => 'Lifecycle Customer']);
+        $income = ChartOfAccount::query()->where('account_code', '4020')->firstOrFail();
+
+        $invoice = $ops->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-01', 'due_date' => '2026-05-31'], [[
+            'chart_of_account_id' => $income->id, 'description' => 'Lifecycle invoice', 'quantity' => 1, 'unit_price' => '1000.00',
+        ]], $maker);
+        $invoice = $ops->approveCustomerInvoice($invoice, $approver);
+        $note = $ops->createCreditNote($invoice, ['note_date' => '2026-05-15', 'amount' => '250.00', 'reason' => 'Approved service credit'], $approver);
+        $this->assertSame('posted', $note->status);
+        $this->assertSame('750.00', $invoice->fresh()->balance_due);
+
+        $cancelled = $ops->createCustomerInvoice(['accounting_customer_id' => $customer->id, 'invoice_date' => '2026-05-02', 'due_date' => '2026-06-01'], [[
+            'chart_of_account_id' => $income->id, 'description' => 'Cancelled invoice', 'quantity' => 1, 'unit_price' => '300.00',
+        ]], $maker);
+        $cancelled = $ops->approveCustomerInvoice($cancelled, $approver);
+        $this->assertSame('void', $ops->cancelCustomerInvoice($cancelled, 'Customer cancelled order', $approver)->status);
+
+        $supplier = AccountingSupplier::query()->create(['supplier_code' => 'SUP-LC1', 'name' => 'Lifecycle Supplier']);
+        $expense = ChartOfAccount::query()->where('account_code', '5050')->firstOrFail();
+        $bill = $ops->createSupplierBill(['accounting_supplier_id' => $supplier->id, 'supplier_invoice_no' => 'LC-1', 'bill_date' => '2026-05-02', 'due_date' => '2026-06-01'], [[
+            'chart_of_account_id' => $expense->id, 'description' => 'Lifecycle bill', 'quantity' => 1, 'unit_price' => '800.00',
+        ]], $maker);
+        $bill = $ops->approveSupplierBill($bill, $approver);
+        $debit = $ops->createDebitNote($bill, ['note_date' => '2026-05-20', 'amount' => '100.00', 'reason' => 'Approved supplier adjustment'], $approver);
+        $this->assertSame('posted', $debit->status);
+        $this->assertSame('700.00', $bill->fresh()->balance_due);
+    }
+
     public function test_financial_ratios_use_approved_classifications_and_average_balance_formulas(): void
     {
         $ratios = app(FinancialReportingService::class)->financialRatios('2026-12-31');

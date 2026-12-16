@@ -1,7 +1,7 @@
 # Full-System Functional Completion Checklist
 
 Branch: `feature/full-system-functional-completion`  
-Latest verified commit: `4ae7b299762d341066e9c1c1943f6da4adfc8129`
+Latest verified commit: `8b3b78f463240b35462f8811500b1927862486ec`
 
 ## Completed
 
@@ -14,10 +14,13 @@ Latest verified commit: `4ae7b299762d341066e9c1c1943f6da4adfc8129`
 - [x] Draft invoice and supplier bill editing with populated frontend forms
 - [x] Bank reconciliation creation and difference calculation
 - [x] Expense approve/reject, asset retirement and budget approval actions
+- [x] Invoice/bill cancellation with journal reversal
+- [x] Posted credit/debit notes with balance guards
+- [x] Invoice/bill draft editor frontend persistence
 
 ## In progress
 
-- [ ] Receivable/payable cancellation, credit/debit notes, allocations and statements
+- [ ] Receivable/payable payment allocation UI and customer/supplier statements
 - [ ] Treasury statement import, matching and reconciliation detail actions
 - [ ] Expense/asset/budget posting, revision and disposal workflows
 - [ ] Remaining accounting configuration and reporting actions
