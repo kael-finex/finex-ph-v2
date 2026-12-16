@@ -45,3 +45,4 @@
 ## Official Role Architecture (`TARGET.docx` Baseline)
 - **Active Roles (9):** `Developer` (`Dev`), `Chief Executive Officer` (`CEO`), `Chief Operating Officer` (`COO`), `Sales Manager`, `Client Relations Officer` (`CRO`), `User` (restricted to assigned Leads), `Credit Assessment Department` (`CAD`), `Credit Investigator`, and `Human Resources` (`HR`). The previous 22-role structure is archived (`is_active = false`, `archived_at`) for historical audit integrity.
 - **Commercial Pipelines (2):** `Leads` (6 official visible stages: `New`, `Contacted`, `Qualified`, `Requirements Collected`, `Complete`, `Converted / Won` + `Lost` outcome) and `Opportunities` (8 stages).
+- **Simplified Navigation:** Sidebar consolidated into 4 permission- and role-aware groups (`Workspace`, `CRM`, `Lending`, `Management`) via `EnterpriseAuthorizationService` and `NavigationRail`.

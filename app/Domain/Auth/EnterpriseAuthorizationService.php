@@ -30,7 +30,7 @@ class EnterpriseAuthorizationService
         'Internal CAD Officer' => '/lending/applications',
         'External CAD Officer' => '/lending/applications',
         'Credit Analyst' => '/lending/applications',
-        'Finance Manager' => '/lending/servicing',
+        'Finance Manager' => '/dashboard',
         'Finance Approver' => '/lending/servicing',
         'Loan Documentation Officer' => '/lending/servicing',
         'Collection Officer' => '/collections',
@@ -39,8 +39,8 @@ class EnterpriseAuthorizationService
         'Legal Counsel' => '/legal',
         'HR Manager' => '/operations',
         'Marketing Associate' => '/crm/leads',
-        'IT Technician' => '/operations',
-        'Office Admin' => '/operations',
+        'IT Technician' => '/dashboard',
+        'Office Admin' => '/dashboard',
     ];
 
     /**
@@ -107,65 +107,39 @@ class EnterpriseAuthorizationService
     ];
 
     /**
-     * Single authoritative Enterprise Application Registry.
-     * Every route must correspond to an implemented route in routes/web.php.
+     * Single authoritative Simplified 9-Role Navigation Catalog.
+     * Every route maps to an implemented route in routes/web.php without duplicating records.
      *
      * @return array<int, array<string, mixed>>
      */
     public function applicationCatalog(): array
     {
         return [
-            // Dashboard & Executive
-            ['id' => 'dashboard', 'name' => 'My Workspace', 'description' => 'Role-aware operational home', 'icon' => 'LayoutGrid', 'route' => '/dashboard', 'group' => 'Dashboard', 'requiredPermission' => null, 'departmentScope' => null, 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 1],
-            ['id' => 'executive', 'name' => 'Executive Dashboard', 'description' => 'CEO portfolio, pipeline, SLA & governance', 'icon' => 'Landmark', 'route' => '/executive/dashboard', 'group' => 'Executive & Governance', 'requiredPermission' => 'executive.dashboard', 'departmentScope' => 'DEPT-EXEC', 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 2],
-            ['id' => 'org-chart', 'name' => 'Organization Chart', 'description' => '10-dept org chart, Board & CRECOM', 'icon' => 'Building2', 'route' => '/organization/chart', 'group' => 'Executive & Governance', 'requiredPermission' => 'departments.view', 'departmentScope' => null, 'availableViews' => ['dashboard', 'list'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 3],
-            ['id' => 'dept-workspace', 'name' => 'Department Workspace', 'description' => 'Departmental Kanban, tasks & handoffs', 'icon' => 'Briefcase', 'route' => '/departments/workspace', 'group' => 'Executive & Governance', 'requiredPermission' => null, 'departmentScope' => null, 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 4],
-            ['id' => 'reports', 'name' => 'Reports & Analytics', 'description' => 'Pipeline, servicing & exportable analytics', 'icon' => 'BarChart3', 'route' => '/reports', 'group' => 'Reports', 'requiredPermission' => 'reports.view', 'departmentScope' => null, 'availableViews' => ['list', 'kanban', 'graph', 'pivot', 'calendar'], 'defaultView' => 'list', 'available' => true, 'order' => 4],
+            // 1. Workspace
+            ['id' => 'dashboard', 'name' => 'Dashboard', 'description' => 'Role-aware operational home', 'icon' => 'LayoutGrid', 'route' => '/dashboard', 'group' => 'Workspace', 'requiredPermission' => null, 'roles' => null, 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 1],
+            ['id' => 'my-work', 'name' => 'My Tasks', 'description' => 'Assigned operational tasks & checklists', 'icon' => 'CheckSquare', 'route' => '/workflows/tasks', 'group' => 'Workspace', 'requiredPermission' => 'tasks.view', 'roles' => null, 'availableViews' => ['list', 'kanban'], 'defaultView' => 'list', 'available' => true, 'order' => 2],
+            ['id' => 'calendar', 'name' => 'Calendar', 'description' => 'Scheduled follow-ups & CI appointments', 'icon' => 'Calendar', 'route' => '/workflows/activities', 'group' => 'Workspace', 'requiredPermission' => 'activities.view', 'roles' => ['Developer', 'Sales Manager', 'Client Relations Officer', 'Credit Assessment Department', 'Credit Investigator'], 'availableViews' => ['calendar', 'activity'], 'defaultView' => 'calendar', 'available' => true, 'order' => 3],
 
-            // CRM & Sales
-            ['id' => 'crm-leads', 'name' => 'Leads', 'description' => 'Provisional 7-stage Leads Kanban & List', 'icon' => 'Briefcase', 'route' => '/crm/leads', 'group' => 'CRM & Sales', 'requiredPermission' => 'crm.view', 'departmentScope' => 'DEPT-SALES', 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 10],
-            ['id' => 'opportunities', 'name' => 'Opportunities', 'description' => 'Canonical 8-stage Lending Deals Kanban & List', 'icon' => 'GitBranch', 'route' => '/opportunities', 'group' => 'CRM & Sales', 'requiredPermission' => 'loan-applications.view', 'departmentScope' => null, 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 11],
-            ['id' => 'clients', 'name' => 'Clients & Borrowers', 'description' => 'Individual & corporate borrower profiles', 'icon' => 'Users', 'route' => '/lending/clients', 'group' => 'CRM & Sales', 'requiredPermission' => 'clients.view', 'departmentScope' => null, 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 12],
+            // 2. CRM
+            ['id' => 'crm-leads', 'name' => 'Leads', 'description' => 'Official 6-stage Leads Kanban & List', 'icon' => 'Briefcase', 'route' => '/crm/leads', 'group' => 'CRM', 'requiredPermission' => 'crm.view', 'roles' => ['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Sales Manager', 'Client Relations Officer', 'User'], 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 10],
+            ['id' => 'opportunities', 'name' => 'Opportunities', 'description' => 'Canonical 8-stage Lending Deals Kanban & List', 'icon' => 'GitBranch', 'route' => '/opportunities', 'group' => 'CRM', 'requiredPermission' => 'loan-applications.view', 'roles' => ['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Sales Manager', 'Client Relations Officer', 'Credit Assessment Department', 'Credit Investigator'], 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 11],
+            ['id' => 'contacts', 'name' => 'Contacts', 'description' => 'Individual & corporate borrower profiles', 'icon' => 'Users', 'route' => '/lending/clients', 'group' => 'CRM', 'requiredPermission' => 'clients.view', 'roles' => ['Developer', 'Sales Manager', 'Client Relations Officer', 'User'], 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 12],
 
-            // Credit Assessment
-            ['id' => 'credit-assessment', 'name' => 'Credit Assessment', 'description' => 'CAD dashboard & 34-step SLA overview', 'icon' => 'Landmark', 'route' => '/lending/dashboard', 'group' => 'Credit Assessment', 'requiredPermission' => 'dashboards.credit-assessment', 'departmentScope' => 'DEPT-CAD', 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 20],
-            ['id' => 'loan-applications', 'name' => 'Loan Applications', 'description' => 'BP-001 origination & Credit Kanban', 'icon' => 'FileText', 'route' => '/lending/applications', 'group' => 'Credit Assessment', 'requiredPermission' => 'loan-applications.view', 'departmentScope' => 'DEPT-CAD', 'availableViews' => ['kanban', 'list', 'form'], 'defaultView' => 'kanban', 'available' => true, 'order' => 21],
-            ['id' => 'checklists', 'name' => 'Industry Checklists', 'description' => '48-item E/C/V catalog & CAD review', 'icon' => 'FileCheck2', 'route' => '/lending/checklists', 'group' => 'Credit Assessment', 'requiredPermission' => 'loan-applications.view', 'departmentScope' => 'DEPT-CAD', 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 22],
+            // 3. Lending
+            ['id' => 'credit-assessment', 'name' => 'Credit Assessment', 'description' => 'CAD dashboard & assessment queue', 'icon' => 'Landmark', 'route' => '/lending/dashboard', 'group' => 'Lending', 'requiredPermission' => 'dashboards.credit-assessment', 'roles' => ['Developer', 'Credit Assessment Department'], 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 20],
+            ['id' => 'investigations', 'name' => 'Investigations', 'description' => 'Assigned CI scheduling & field verification', 'icon' => 'SearchCheck', 'route' => '/opportunities?stage=scheduled', 'group' => 'Lending', 'requiredPermission' => 'credit-investigations.view', 'roles' => ['Credit Investigator'], 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 21],
+            ['id' => 'approvals', 'name' => 'Approvals', 'description' => 'For Approval executive review queue', 'icon' => 'FileCheck2', 'route' => '/workflows/approvals', 'group' => 'Lending', 'requiredPermission' => 'approvals.view', 'roles' => ['Chief Executive Officer', 'Chief Operating Officer'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 22],
+            ['id' => 'documents', 'name' => 'Documents', 'description' => 'Borrower & loan document vault', 'icon' => 'FileText', 'route' => '/workflows/documents', 'group' => 'Lending', 'requiredPermission' => 'documents.view', 'roles' => ['Developer', 'Credit Assessment Department', 'Credit Investigator'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 23],
+            ['id' => 'contracts', 'name' => 'Contracts', 'description' => 'Processing Contract stage records', 'icon' => 'FileText', 'route' => '/opportunities?stage=contracted', 'group' => 'Lending', 'requiredPermission' => 'loan-documentation.view', 'roles' => ['Credit Assessment Department'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 24],
+            ['id' => 'insurance', 'name' => 'Insurance', 'description' => 'Processing Insurance stage records', 'icon' => 'ShieldCheck', 'route' => '/opportunities?stage=awaiting_insurance', 'group' => 'Lending', 'requiredPermission' => 'insurance.view', 'roles' => ['Developer', 'Credit Assessment Department', 'Human Resources'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 25],
+            ['id' => 'disbursement', 'name' => 'Disbursement', 'description' => 'Disbursement & Accounting handoff prep', 'icon' => 'Landmark', 'route' => '/opportunities?stage=for_disbursement', 'group' => 'Lending', 'requiredPermission' => 'disbursements.view', 'roles' => ['Credit Assessment Department'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 26],
 
-            // Loan Management & Finance
-            ['id' => 'loan-servicing', 'name' => 'Loan Servicing & Disbursement', 'description' => 'LCPS computation, maker-checker release & receipts', 'icon' => 'Landmark', 'route' => '/lending/servicing', 'group' => 'Loan Management', 'requiredPermission' => 'servicing.view', 'departmentScope' => 'DEPT-FIN', 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 30],
-
-            // Collections
-            ['id' => 'collections', 'name' => 'Collections & PDCs', 'description' => 'BP-002..004, AR projections & E1–E9 extensions', 'icon' => 'Gavel', 'route' => '/collections', 'group' => 'Collections', 'requiredPermission' => 'collections.view', 'departmentScope' => 'DEPT-COL', 'availableViews' => ['list', 'kanban'], 'defaultView' => 'list', 'available' => true, 'order' => 40],
-
-            // Accounting, Legal, Compliance & Ops
-            ['id' => 'accounting', 'name' => 'Accounting & GL', 'description' => 'Double-entry journals & COA governance', 'icon' => 'BookOpen', 'route' => '/accounting', 'group' => 'Accounting', 'requiredPermission' => 'accounting.view', 'departmentScope' => 'DEPT-ACC', 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 50],
-            ['id' => 'legal', 'name' => 'Legal & Formal Demand', 'description' => 'Legal endorsements, BP 22 & legal holds', 'icon' => 'Scale', 'route' => '/legal', 'group' => 'Legal & Compliance', 'requiredPermission' => 'legal.view', 'departmentScope' => 'DEPT-LEG', 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 51],
-            ['id' => 'compliance-ops', 'name' => 'Compliance & Data Privacy', 'description' => 'AMLA/CIC/DST reports & DPO requests', 'icon' => 'ShieldCheck', 'route' => '/compliance', 'group' => 'Legal & Compliance', 'requiredPermission' => 'compliance-screenings.view', 'departmentScope' => 'DEPT-COMP', 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 52],
-            ['id' => 'operations', 'name' => 'Enterprise Operations', 'description' => 'HR, Marketing, IT tickets & comms logs', 'icon' => 'Briefcase', 'route' => '/operations', 'group' => 'Enterprise Operations', 'requiredPermission' => 'hr.view', 'departmentScope' => null, 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 55],
-
-            // Workflow & Collaboration
-            ['id' => 'workflows', 'name' => 'Workflow Instances', 'description' => 'Live workflow Kanban boards & stages', 'icon' => 'Workflow', 'route' => '/workflows/instances', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'workflow-instances.view', 'departmentScope' => null, 'availableViews' => ['kanban', 'list'], 'defaultView' => 'kanban', 'available' => true, 'order' => 60],
-            ['id' => 'workflow-definitions', 'name' => 'Workflow Definitions', 'description' => 'Configure stages, steps & transition gates', 'icon' => 'GitBranch', 'route' => '/workflows/definitions', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'workflows.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 61],
-            ['id' => 'my-work', 'name' => 'My Work & Tasks', 'description' => 'Assigned operational tasks & checklists', 'icon' => 'CheckSquare', 'route' => '/workflows/tasks', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'tasks.view', 'departmentScope' => null, 'availableViews' => ['list', 'kanban'], 'defaultView' => 'list', 'available' => true, 'order' => 62],
-            ['id' => 'approvals', 'name' => 'Approval Inbox', 'description' => 'Pending governance & workflow approvals', 'icon' => 'FileCheck2', 'route' => '/workflows/approvals', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'approvals.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 63],
-            ['id' => 'documents', 'name' => 'Document Vault', 'description' => 'Encrypted borrower & loan documents', 'icon' => 'FileText', 'route' => '/workflows/documents', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'documents.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 64],
-            ['id' => 'activities', 'name' => 'Activity Calendar', 'description' => 'Scheduled activities & follow-ups', 'icon' => 'Calendar', 'route' => '/workflows/activities', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'activities.view', 'departmentScope' => null, 'availableViews' => ['calendar', 'activity'], 'defaultView' => 'calendar', 'available' => true, 'order' => 65],
-            ['id' => 'sla', 'name' => 'SLA & TAT Monitor', 'description' => 'Breach tracking & turnaround policies', 'icon' => 'Clock', 'route' => '/workflows/sla', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'sla.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 66],
-            ['id' => 'saved-views', 'name' => 'Saved Views', 'description' => 'Personal saved filters & view layouts', 'icon' => 'Bookmark', 'route' => '/workflows/saved-views', 'group' => 'Workflow & Collaboration', 'requiredPermission' => 'saved-views.manage', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 67],
-            ['id' => 'notifications', 'name' => 'Notifications', 'description' => 'Alerts & real-time updates', 'icon' => 'Bell', 'route' => '/notifications', 'group' => 'Workflow & Collaboration', 'requiredPermission' => null, 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 68],
-
-            // System Administration
-            ['id' => 'admin-dashboard', 'name' => 'Admin Dashboard', 'description' => 'System health, users, queues & security overview', 'icon' => 'ShieldCheck', 'route' => '/admin', 'group' => 'Administration', 'requiredPermission' => 'admin.dashboard', 'departmentScope' => 'DEPT-IT', 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 70],
-            ['id' => 'users', 'name' => 'User Management', 'description' => 'Staff accounts, lifecycle & activations', 'icon' => 'Users', 'route' => '/admin/users', 'group' => 'Administration', 'requiredPermission' => 'users.view', 'departmentScope' => null, 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 71],
-            ['id' => 'roles', 'name' => 'Roles', 'description' => 'RBAC role definitions & assignments', 'icon' => 'ShieldCheck', 'route' => '/admin/roles', 'group' => 'Administration', 'requiredPermission' => 'roles.view', 'departmentScope' => null, 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 72],
-            ['id' => 'permissions', 'name' => 'Permissions', 'description' => 'Granular capability catalog', 'icon' => 'KeyRound', 'route' => '/admin/permissions', 'group' => 'Administration', 'requiredPermission' => 'permissions.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 73],
-            ['id' => 'departments', 'name' => 'Departments', 'description' => 'Official departments & org units', 'icon' => 'Building2', 'route' => '/admin/departments', 'group' => 'Administration', 'requiredPermission' => 'departments.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 74],
-            ['id' => 'positions', 'name' => 'Positions', 'description' => 'Official job titles & roles', 'icon' => 'Briefcase', 'route' => '/admin/positions', 'group' => 'Administration', 'requiredPermission' => 'positions.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 75],
-            ['id' => 'audit-logs', 'name' => 'Audit Logs', 'description' => 'Immutable financial & security trail', 'icon' => 'Activity', 'route' => '/admin/audit-logs', 'group' => 'Administration', 'requiredPermission' => 'audit-logs.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 76],
-            ['id' => 'security-events', 'name' => 'Security Events', 'description' => 'Auth, MFA & anomaly monitoring', 'icon' => 'ShieldAlert', 'route' => '/admin/security-events', 'group' => 'Administration', 'requiredPermission' => 'security-events.view', 'departmentScope' => null, 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 77],
-            ['id' => 'access-diagnostics', 'name' => 'Access Diagnostics', 'description' => 'Read-only effective permission inspector', 'icon' => 'SearchCheck', 'route' => '/admin/access-diagnostics', 'group' => 'Administration', 'requiredPermission' => 'roles.view', 'departmentScope' => null, 'availableViews' => ['dashboard'], 'defaultView' => 'dashboard', 'available' => true, 'order' => 78],
-            ['id' => 'settings', 'name' => 'System Settings', 'description' => 'Application & integration settings', 'icon' => 'Settings2', 'route' => '/admin/settings', 'group' => 'Administration', 'requiredPermission' => 'settings.view', 'departmentScope' => null, 'availableViews' => ['form'], 'defaultView' => 'form', 'available' => true, 'order' => 79],
+            // 4. Management (Reports + Dev Technical Admin)
+            ['id' => 'reports', 'name' => 'Reports', 'description' => 'Pipeline & operational analytics', 'icon' => 'BarChart3', 'route' => '/reports', 'group' => 'Management', 'requiredPermission' => 'reports.view', 'roles' => ['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Sales Manager'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 30],
+            ['id' => 'users', 'name' => 'Users & Roles', 'description' => 'Staff accounts, roles & permissions', 'icon' => 'Users', 'route' => '/admin/users', 'group' => 'Management', 'requiredPermission' => 'users.view', 'roles' => ['Developer', 'System Administrator'], 'availableViews' => ['list', 'form'], 'defaultView' => 'list', 'available' => true, 'order' => 31],
+            ['id' => 'industry-rules', 'name' => 'Industry Rules', 'description' => '75 industry document templates & versions', 'icon' => 'FileCheck2', 'route' => '/settings/lending/industries', 'group' => 'Management', 'requiredPermission' => 'industries.manage', 'roles' => ['Developer', 'System Administrator', 'Chief Executive Officer'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 32],
+            ['id' => 'audit-logs', 'name' => 'Audit Logs', 'description' => 'Immutable security & workflow audit trail', 'icon' => 'Activity', 'route' => '/admin/audit-logs', 'group' => 'Management', 'requiredPermission' => 'audit-logs.view', 'roles' => ['Developer', 'System Administrator'], 'availableViews' => ['list'], 'defaultView' => 'list', 'available' => true, 'order' => 33],
+            ['id' => 'settings', 'name' => 'System Settings', 'description' => 'Application & integration settings', 'icon' => 'Settings2', 'route' => '/admin/settings', 'group' => 'Management', 'requiredPermission' => 'settings.view', 'roles' => ['Developer', 'System Administrator'], 'availableViews' => ['form'], 'defaultView' => 'form', 'available' => true, 'order' => 34],
         ];
     }
 
@@ -202,8 +176,41 @@ class EnterpriseAuthorizationService
      */
     public function resolveAvailableApplications(User $user): array
     {
+        $isDev = $user->hasRole('Developer');
+        $defaultDash = $this->resolveDefaultDashboard($user);
+
         return collect($this->applicationCatalog())
-            ->filter(fn (array $app) => $app['available'] && ($app['requiredPermission'] === null || $user->can($app['requiredPermission'])))
+            ->filter(function (array $app) use ($user, $isDev) {
+                if (! $app['available']) {
+                    return false;
+                }
+
+                // Developer retains technical inspection visibility for Dev-scoped items
+                if ($isDev) {
+                    $allowedRoles = $app['roles'] ?? null;
+
+                    return ! is_array($allowedRoles) || in_array('Developer', $allowedRoles, true);
+                }
+
+                $permOk = $app['requiredPermission'] === null || $user->can($app['requiredPermission']);
+                if (! $permOk) {
+                    return false;
+                }
+
+                $allowedRoles = $app['roles'] ?? null;
+                if (is_array($allowedRoles) && ! $user->hasAnyRole($allowedRoles)) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->map(function (array $app) use ($defaultDash) {
+                if ($app['id'] === 'dashboard') {
+                    $app['route'] = $defaultDash;
+                }
+
+                return $app;
+            })
             ->sortBy('order')
             ->values()
             ->all();

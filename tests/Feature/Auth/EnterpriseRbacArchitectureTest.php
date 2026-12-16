@@ -38,7 +38,8 @@ class EnterpriseRbacArchitectureTest extends TestCase
             ->all();
 
         foreach ($service->applicationCatalog() as $app) {
-            $this->assertContains($app['route'], $registeredUris, "Route {$app['route']} for app {$app['id']} does not exist.");
+            $basePath = strtok($app['route'], '?') ?: $app['route'];
+            $this->assertContains($basePath, $registeredUris, "Route {$app['route']} for app {$app['id']} does not exist.");
         }
     }
 
@@ -51,14 +52,9 @@ class EnterpriseRbacArchitectureTest extends TestCase
 
         $this->assertSame('/admin', $service->resolveDefaultDashboard($sysAdmin));
         $adminApps = collect($service->resolveAvailableApplications($sysAdmin))->pluck('id')->all();
-        $this->assertContains('admin-dashboard', $adminApps);
+        $this->assertContains('dashboard', $adminApps);
         $this->assertContains('users', $adminApps);
-        $this->assertContains('roles', $adminApps);
-        $this->assertContains('permissions', $adminApps);
-        $this->assertContains('departments', $adminApps);
         $this->assertContains('audit-logs', $adminApps);
-        $this->assertContains('security-events', $adminApps);
-        $this->assertContains('access-diagnostics', $adminApps);
         $this->assertContains('settings', $adminApps);
 
         foreach (EnterpriseAuthorizationService::RESTRICTED_FINANCIAL_APPROVAL_PERMISSIONS as $perm) {

@@ -42,6 +42,7 @@ class OpportunityController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $outcome = trim((string) $request->query('outcome', 'active'));
+        $stageFilter = trim((string) $request->query('stage', ''));
 
         $query = LoanApplication::query()
             ->with([
@@ -52,7 +53,8 @@ class OpportunityController extends Controller
                 'assignedDepartment:id,code,name',
                 'industry:id,code,name',
             ])
-            ->withCount(['documents']);
+            ->withCount(['documents'])
+            ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
 
         if ($outcome === 'disbursed') {
             $query->whereNotNull('disbursed_outcome');

@@ -4,7 +4,6 @@ import {
     ChevronDown,
     ChevronRight,
     FileUp,
-    GitBranch,
     LogOut,
     Menu,
     PanelLeftClose,
@@ -16,7 +15,6 @@ import {
     UserPlus,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { AppLauncher } from '@/components/app-launcher';
 import AppLogo from '@/components/app-logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -64,9 +62,8 @@ function QuickCreateMenu({ expanded }: { expanded: boolean }) {
     const { can } = usePermissions();
 
     const actions = [
+        { label: 'New Lead', href: '/crm/leads', icon: Plus, allowed: can('crm.create') },
         { label: 'New Client', href: '/lending/clients', icon: UserPlus, allowed: can('clients.create') },
-        { label: 'New Loan Application', href: '/lending/applications', icon: GitBranch, allowed: can('loan-applications.create') },
-        { label: 'New Workflow Instance', href: '/workflows/instances', icon: GitBranch, allowed: can('workflow-instances.create') },
         { label: 'New Task', href: '/workflows/tasks', icon: CheckSquare, allowed: can('tasks.create') },
         { label: 'Upload Document', href: '/workflows/documents', icon: FileUp, allowed: can('documents.upload') },
         { label: 'Provision User', href: '/admin/users/create', icon: UserPlus, allowed: can('users.create') },
@@ -147,8 +144,12 @@ export function NavigationRail() {
         return Array.from(map.entries());
     }, [filteredApps]);
 
-    const isActive = (route: string) =>
-        url === route || (route !== '/dashboard' && route !== '/admin' && url.startsWith(route));
+    const isActive = (route: string) => {
+        if (route.includes('?')) {
+            return url === route;
+        }
+        return url === route || (route !== '/dashboard' && route !== '/admin' && url.split('?')[0].startsWith(route));
+    };
 
     const toggleGroup = (group: string) => {
         setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }));
@@ -269,8 +270,6 @@ export function NavigationRail() {
             </div>
 
             <div className={`mt-2 flex shrink-0 flex-col gap-1.5 border-t border-sidebar-border pt-2 ${expanded ? 'w-full' : 'items-center'}`}>
-                <AppLauncher expanded={expanded} />
-
                 {expanded ? (
                     <Link
                         href="/settings/profile"
