@@ -1,7 +1,8 @@
-import { Link, router, usePage } from '@inertiajs/react';
-import { Bell, Building2, Moon, Sun } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import { Building2, Moon, Sun } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { MobileNavigationDrawer } from '@/components/navigation-rail';
+import { NotificationBellDropdown } from '@/components/notifications/NotificationBellDropdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAppearance } from '@/hooks/use-appearance';
@@ -75,18 +76,7 @@ export function AppSidebarHeader({
                     {resolvedAppearance === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
                 </Button>
 
-                <Link
-                    href="/notifications"
-                    aria-label="Notifications"
-                    className="relative inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                >
-                    <Bell className="size-4" />
-                    {unreadCount > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground tabular-nums">
-                            {unreadCount}
-                        </span>
-                    )}
-                </Link>
+                <NotificationBellDropdown initialUnreadCount={unreadCount} />
             </div>
         </header>
     );

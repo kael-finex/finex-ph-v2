@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Notifications\RoleNotificationFeedService;
 use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -10,32 +12,42 @@ use Inertia\Response;
 
 class NotificationController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, RoleNotificationFeedService $feedService): Response
     {
         $user = $request->user();
-
-        $notifications = $user->notifications()
-            ->latest()
-            ->paginate(20)
-            ->withQueryString();
+        $feed = $feedService->getFeed($user, 50);
 
         return Inertia::render('admin/notifications/index', [
-            'notifications' => $notifications,
-            'unreadCount' => $user->unreadNotifications()->count(),
+            'notifications' => $user->notifications()->latest()->paginate(20)->withQueryString(),
+            'feed' => $feed['items'],
+            'unreadCount' => $feed['unread_count'],
         ]);
     }
 
-    public function markAsRead(Request $request, string $id): RedirectResponse
+    public function feed(Request $request, RoleNotificationFeedService $feedService): JsonResponse
+    {
+        return response()->json($feedService->getFeed($request->user(), 35));
+    }
+
+    public function markAsRead(Request $request, string $id): RedirectResponse|JsonResponse
     {
         $notification = $request->user()->notifications()->where('id', $id)->firstOrFail();
         $notification->markAsRead();
 
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true]);
+        }
+
         return back();
     }
 
-    public function markAllAsRead(Request $request): RedirectResponse
+    public function markAllAsRead(Request $request, RoleNotificationFeedService $feedService): RedirectResponse|JsonResponse
     {
-        $request->user()->unreadNotifications->markAsRead();
+        $feedService->markAllSeen($request->user());
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'unread_count' => 0]);
+        }
 
         return back()->with('status', 'All notifications marked as read.');
     }

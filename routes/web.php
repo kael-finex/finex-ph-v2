@@ -72,6 +72,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::post('context/department', DepartmentContextController::class)->name('context.department');
 
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
     Route::post('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
     Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 

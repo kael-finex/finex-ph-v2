@@ -67,7 +67,9 @@ class HandleInertiaRequests extends Middleware
                 ])->values()->all(),
             ],
             'notifications' => [
-                'unread_count' => $user ? $user->unreadNotifications()->count() : 0,
+                'unread_count' => $user
+                    ? app(\App\Domain\Notifications\RoleNotificationFeedService::class)->getUnreadCount($user)
+                    : 0,
             ],
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
