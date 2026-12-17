@@ -12,6 +12,8 @@ Accounting remediation, reconciliation, HRIS, Payroll and Executive Intelligence
 - New stage configuration fields include description, classification, protected status, archival timestamp, required remarks and turnaround target.
 - Authorized users now have Add Stage, Edit Pipeline stage controls and a persisted add/edit modal directly on the Leads Kanban page.
 - Organizational Kanban configuration is now centrally restricted to the canonical `Developer` role; frontend visibility and every configuration mutation enforce the same rule. Normal record movement permissions remain separate.
+- Populated custom stages now support a Developer-only transactional migrate-and-archive endpoint with destination validation, row locking, version increments and affected-record audit count.
+- Added Developer-only Administration → CRM → Pipelines overview with protected-stage and record-count visibility.
 
 ## Evidence
 
@@ -24,6 +26,7 @@ Accounting remediation, reconciliation, HRIS, Payroll and Executive Intelligence
 - Two-browser Reverb synchronization and concurrent stage-configuration updates.
 - Administration UI for stage configuration; current endpoints are implemented server-side but the full dedicated workspace is not yet complete.
 - Column reorder, populated-stage migration preview and restore controls still require dedicated UI work.
+- Column reorder, transition/requirements/automation editors, and a browser-exercised migration preview remain incomplete.
 
 No browser, WebSocket or stakeholder-UAT result is claimed by this report.
 

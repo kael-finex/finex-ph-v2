@@ -9,6 +9,8 @@ Last committed baseline at this update: `d645390fea66af644ea8875f0aad971577b34ca
 - [x] Lost transitions require a reason and retain the lead record/history
 - [x] Authorized custom lead stages can be created, configured, archived and restored through audited endpoints
 - [x] Protected official stages are marked immutable and populated custom stages cannot be archived destructively
+- [x] Developer-only populated-stage migration and transactional archival endpoint
+- [x] Developer-only Administration → CRM → Pipelines overview
 
 - [x] FS-001 approved ratio formulas and explanations
 - [x] FS-002 analytics period/as-of propagation
