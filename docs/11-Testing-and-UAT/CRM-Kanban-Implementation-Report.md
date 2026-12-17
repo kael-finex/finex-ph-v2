@@ -11,6 +11,7 @@ Accounting remediation, reconciliation, HRIS, Payroll and Executive Intelligence
 - Populated custom stages cannot be archived, preventing destructive orphaning of leads.
 - New stage configuration fields include description, classification, protected status, archival timestamp, required remarks and turnaround target.
 - Authorized users now have Add Stage, Edit Pipeline stage controls and a persisted add/edit modal directly on the Leads Kanban page.
+- Organizational Kanban configuration is now centrally restricted to the canonical `Developer` role; frontend visibility and every configuration mutation enforce the same rule. Normal record movement permissions remain separate.
 
 ## Evidence
 
@@ -25,3 +26,5 @@ Accounting remediation, reconciliation, HRIS, Payroll and Executive Intelligence
 - Column reorder, populated-stage migration preview and restore controls still require dedicated UI work.
 
 No browser, WebSocket or stakeholder-UAT result is claimed by this report.
+
+Developer-only amendment: CEO, COO, Sales Manager and all other non-Developer roles cannot create, edit, archive or restore stages even if an individually assigned pipeline permission exists. Protected official stages remain immutable for Developers as well.
