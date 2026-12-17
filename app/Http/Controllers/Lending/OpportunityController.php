@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Lending;
 
 use App\Domain\Lending\DocumentProgressService;
+use App\Domain\Pipeline\PipelineStageAdministrationService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\ApplicationChecklistItem;
@@ -114,8 +115,24 @@ class OpportunityController extends Controller
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'opportunities')
             ->where('is_active', true)
+            ->whereNull('archived_at')
             ->orderBy('sort_order')
             ->get();
+
+        $canConfigureStages = $request->user()?->hasRole('Developer') ?? false;
+        $allStages = $canConfigureStages
+            ? PipelineStage::query()
+                ->where('pipeline_key', 'opportunities')
+                ->orderBy('sort_order')
+                ->get()
+                ->map(function (PipelineStage $stage): array {
+                    return array_merge($stage->toArray(), [
+                        'records_count' => app(PipelineStageAdministrationService::class)
+                            ->recordCountForStage($stage),
+                    ]);
+                })
+                ->values()
+            : [];
 
         $pref = UserViewPreference::query()
             ->where('user_id', $request->user()->id)
@@ -125,6 +142,8 @@ class OpportunityController extends Controller
         return Inertia::render('opportunities/index', [
             'opportunities' => $opportunities,
             'stages' => $stages,
+            'allStages' => $allStages,
+            'canConfigureStages' => $canConfigureStages,
             'filters' => ['search' => $search, 'outcome' => $outcome],
             'preferredView' => $pref?->default_view ?? 'kanban',
         ]);
@@ -305,6 +324,7 @@ class OpportunityController extends Controller
             'stage' => ['required', 'string', 'max:40'],
             'version_lock' => ['nullable', 'integer'],
             'lost_reason' => ['nullable', 'string', 'max:1000'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
@@ -314,6 +334,7 @@ class OpportunityController extends Controller
                 $request->user(),
                 $validated['version_lock'] ?? null,
                 $validated['lost_reason'] ?? null,
+                $validated['remarks'] ?? null,
             );
         } catch (LogicException $e) {
             return back()->with('error', $e->getMessage());

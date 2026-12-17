@@ -7,6 +7,7 @@ use App\Domain\Clients\ClientService;
 use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Lending\DocumentProgressService;
 use App\Domain\Lending\IndustryChecklistService;
+use App\Domain\Pipeline\PipelineStageAdministrationService;
 use App\Domain\Pipeline\PipelineTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -21,8 +22,6 @@ use App\Models\UserViewPreference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use LogicException;
@@ -274,6 +273,7 @@ class CrmLeadController extends Controller
             'stage' => ['required', 'string', 'max:40'],
             'version_lock' => ['nullable', 'integer'],
             'lost_reason' => ['nullable', 'string', 'max:1000'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
@@ -283,6 +283,7 @@ class CrmLeadController extends Controller
                 $request->user(),
                 $validated['version_lock'] ?? null,
                 $validated['lost_reason'] ?? null,
+                $validated['remarks'] ?? null,
             );
         } catch (LogicException $e) {
             return back()->with('error', $e->getMessage());
@@ -370,7 +371,7 @@ class CrmLeadController extends Controller
         ];
     }
 
-    public function configureStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    public function configureStage(Request $request, PipelineStage $pipelineStage, PipelineStageAdministrationService $service): RedirectResponse
     {
         $this->assertPipelineConfigurator($request);
 
@@ -378,25 +379,31 @@ class CrmLeadController extends Controller
             'label' => ['required', 'string', 'max:80'],
             'color' => ['required', 'string', 'max:32'],
             'sort_order' => ['required', 'integer', 'min:1'],
-            'is_active' => ['boolean'],
+            'is_active' => ['prohibited'],
+            'archived_at' => ['prohibited'],
+            'stage_key' => ['prohibited'],
+            'pipeline_key' => ['prohibited'],
             'description' => ['nullable', 'string', 'max:2000'],
             'required_remarks' => ['boolean'],
             'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
             'allowed_transitions' => ['nullable', 'array'],
             'allowed_transitions.*' => ['string', 'max:40'],
+            'stage_requirements' => ['nullable', 'array'],
+            'stage_requirements.*' => ['string', 'max:40'],
+            'stage_permissions' => ['nullable', 'array'],
+            'stage_permissions.*' => ['string', 'max:80'],
+            'stage_automation' => ['nullable', 'array'],
+            'card_fields' => ['nullable', 'array'],
+            'card_fields.*' => ['string', 'max:40'],
+            'expected_version_lock' => ['nullable', 'integer'],
         ]);
 
-        if ($pipelineStage->is_protected && isset($validated['label']) && $validated['label'] !== $pipelineStage->label) {
-            abort(422, 'Protected stages retain their official label.');
-        }
+        $updated = $service->updateStage($pipelineStage, $validated, $request->user());
 
-        $pipelineStage->update($validated);
-        $auditLogger->log('pipeline_stage.updated', PipelineStage::class, $pipelineStage->id, null, $validated, $request->user());
-
-        return back()->with('status', "Stage {$pipelineStage->label} updated.");
+        return back()->with('status', "Stage {$updated->label} updated.");
     }
 
-    public function storeStage(Request $request, AuditLogger $auditLogger): RedirectResponse
+    public function storeStage(Request $request, PipelineStageAdministrationService $service): RedirectResponse
     {
         $this->assertPipelineConfigurator($request);
         $validated = $request->validate([
@@ -409,77 +416,90 @@ class CrmLeadController extends Controller
             'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
             'allowed_transitions' => ['nullable', 'array'],
             'allowed_transitions.*' => ['string', 'max:40'],
+            'stage_requirements' => ['nullable', 'array'],
+            'stage_requirements.*' => ['string', 'max:40'],
+            'stage_permissions' => ['nullable', 'array'],
+            'stage_permissions.*' => ['string', 'max:80'],
+            'stage_automation' => ['nullable', 'array'],
+            'card_fields' => ['nullable', 'array'],
+            'card_fields.*' => ['string', 'max:40'],
         ]);
-        $pipelineKey = $validated['pipeline_key'] ?? 'leads_provisional';
-        $stageKey = Str::slug($validated['label'], '_');
-        if (PipelineStage::query()->where('pipeline_key', $pipelineKey)->where('stage_key', $stageKey)->exists()) {
-            return back()->withErrors(['label' => 'A stage with this semantic key already exists.']);
-        }
-        $stage = PipelineStage::query()->create([
-            'pipeline_key' => $pipelineKey, 'stage_key' => $stageKey, 'label' => $validated['label'],
-            'color' => $validated['color'], 'sort_order' => $validated['sort_order'] ?? ((int) PipelineStage::query()->where('pipeline_key', $pipelineKey)->max('sort_order') + 1),
-            'is_active' => true, 'is_provisional' => true, 'classification' => 'custom', 'is_protected' => false,
-            'description' => $validated['description'] ?? null, 'required_remarks' => $validated['required_remarks'] ?? false,
-            'turnaround_hours' => $validated['turnaround_hours'] ?? null,
-            'allowed_transitions' => $validated['allowed_transitions'] ?? [],
-        ]);
-        $auditLogger->log('pipeline_stage.created', PipelineStage::class, $stage->id, null, $stage->only(['pipeline_key', 'stage_key', 'label']), $request->user());
+
+        $stage = $service->createStage($validated, $request->user());
 
         return back()->with('status', "Stage {$stage->label} created.");
     }
 
-    public function archiveStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    public function reorderStages(Request $request, PipelineStageAdministrationService $service): RedirectResponse
     {
         $this->assertPipelineConfigurator($request);
-        if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
-            abort(422, 'Protected lifecycle stages cannot be archived.');
-        }
-        $affected = Lead::query()->where('stage', $pipelineStage->stage_key)->count();
-        if ($affected > 0) {
-            abort(422, "Stage contains {$affected} lead(s); choose a destination and use the migration workflow.");
-        }
-        $pipelineStage->update(['is_active' => false, 'archived_at' => now()]);
-        $auditLogger->log('pipeline_stage.archived', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
+        $validated = $request->validate([
+            'pipeline_key' => ['required', 'in:leads_provisional,opportunities'],
+            'ordered_ids' => ['required', 'array', 'min:1'],
+            'ordered_ids.*' => ['integer'],
+            'expected_config_version' => ['nullable', 'integer'],
+        ]);
 
-        return back()->with('status', "Stage {$pipelineStage->label} archived.");
+        $service->reorderStages(
+            $validated['pipeline_key'],
+            $validated['ordered_ids'],
+            $request->user(),
+            $validated['expected_config_version'] ?? null,
+        );
+
+        return back()->with('status', 'Pipeline column order updated.');
     }
 
-    public function migrateAndArchiveStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    public function previewStageMigration(Request $request, PipelineStage $pipelineStage, PipelineStageAdministrationService $service): JsonResponse
     {
         $this->assertPipelineConfigurator($request);
-        if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
-            abort(422, 'Protected lifecycle stages cannot be archived.');
-        }
-        $validated = $request->validate(['destination_stage' => ['required', 'string', 'max:40'], 'confirm' => ['accepted']]);
-        if ($validated['destination_stage'] === $pipelineStage->stage_key) {
-            abort(422, 'Destination stage must differ from the archived stage.');
-        }
+        $validated = $request->validate([
+            'destination_stage' => ['required', 'string', 'max:40'],
+        ]);
 
-        return DB::transaction(function () use ($request, $pipelineStage, $validated, $auditLogger) {
-            $destination = PipelineStage::query()->where('pipeline_key', $pipelineStage->pipeline_key)->where('stage_key', $validated['destination_stage'])->where('is_active', true)->firstOrFail();
-            $leads = Lead::query()->where('stage', $pipelineStage->stage_key)->lockForUpdate()->get();
-            foreach ($leads as $lead) {
-                if (is_array($pipelineStage->allowed_transitions) && $pipelineStage->allowed_transitions !== [] && ! in_array($destination->stage_key, $pipelineStage->allowed_transitions, true)) {
-                    abort(422, "Lead {$lead->lead_code} cannot transition to the selected destination.");
-                }
-            }
-            foreach ($leads as $lead) {
-                $lead->update(['stage' => $destination->stage_key, 'stage_entered_at' => now(), 'version_lock' => (int) $lead->version_lock + 1]);
-            }
-            $pipelineStage->update(['is_active' => false, 'archived_at' => now()]);
-            $auditLogger->log('pipeline_stage.migrated_and_archived', PipelineStage::class, $pipelineStage->id, null, ['destination_stage' => $destination->stage_key, 'affected_records' => $leads->count()], $request->user());
+        $destination = PipelineStage::query()
+            ->where('pipeline_key', $pipelineStage->pipeline_key)
+            ->where('stage_key', $validated['destination_stage'])
+            ->firstOrFail();
 
-            return back()->with('status', "Migrated {$leads->count()} lead(s) and archived {$pipelineStage->label}.");
-        });
+        return response()->json($service->previewMigration($pipelineStage, $destination));
     }
 
-    public function restoreStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    public function archiveStage(Request $request, PipelineStage $pipelineStage, PipelineStageAdministrationService $service): RedirectResponse
     {
         $this->assertPipelineConfigurator($request);
-        $pipelineStage->update(['is_active' => true, 'archived_at' => null]);
-        $auditLogger->log('pipeline_stage.restored', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
+        $archived = $service->archiveStage($pipelineStage, $request->user());
 
-        return back()->with('status', "Stage {$pipelineStage->label} restored.");
+        return back()->with('status', "Stage {$archived->label} archived.");
+    }
+
+    public function migrateAndArchiveStage(Request $request, PipelineStage $pipelineStage, PipelineStageAdministrationService $service): RedirectResponse
+    {
+        $this->assertPipelineConfigurator($request);
+        $validated = $request->validate([
+            'destination_stage' => ['required', 'string', 'max:40'],
+            'confirm' => ['accepted'],
+            'preview_token' => ['nullable', 'string', 'max:128'],
+        ]);
+
+        $result = $service->migrateAndArchiveStage(
+            $pipelineStage,
+            $validated['destination_stage'],
+            $validated['preview_token'] ?? null,
+            $request->user(),
+        );
+
+        $unit = $pipelineStage->pipeline_key === 'opportunities' ? 'opportunity(s)' : 'lead(s)';
+
+        return back()->with('status', "Migrated {$result['migrated_count']} {$unit} and archived {$result['stage']->label}.");
+    }
+
+    public function restoreStage(Request $request, PipelineStage $pipelineStage, PipelineStageAdministrationService $service): RedirectResponse
+    {
+        $this->assertPipelineConfigurator($request);
+        $restored = $service->restoreStage($pipelineStage, $request->user());
+
+        return back()->with('status', "Stage {$restored->label} restored.");
     }
 
     private function assertPipelineConfigurator(Request $request): void
