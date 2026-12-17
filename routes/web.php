@@ -266,6 +266,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('investigations/{investigation}/reschedule', [CreditAssessmentController::class, 'rescheduleInvestigation'])->name('investigations.reschedule');
         Route::post('investigations/{investigation}/cancel', [CreditAssessmentController::class, 'cancelInvestigation'])->name('investigations.cancel');
         Route::post('investigations/{investigation}/complete', [CreditAssessmentController::class, 'completeInvestigation'])->name('investigations.complete');
+        Route::post('investigations/{investigation}/verify', [CreditAssessmentController::class, 'verifyInvestigation'])->name('investigations.verify');
         Route::post('applications/{loanApplication}/financial-assessments', [CreditAssessmentController::class, 'storeFinancialAssessment'])->name('loan-applications.financial-assessments.store');
         Route::post('applications/{loanApplication}/compliance-screenings', [CreditAssessmentController::class, 'storeComplianceScreening'])->name('loan-applications.compliance-screenings.store');
         Route::post('applications/{loanApplication}/committee-decisions', [CreditAssessmentController::class, 'recordCommitteeDecision'])->name('loan-applications.committee-decisions.store');

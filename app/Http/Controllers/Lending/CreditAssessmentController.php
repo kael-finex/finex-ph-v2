@@ -156,6 +156,7 @@ class CreditAssessmentController extends Controller
         $validated = $request->validate([
             'screening_type' => ['required', 'in:kyc,aml,pep,sanctions,adverse_media,court_filing'],
             'status' => ['required', 'in:pending,clear,potential_match,escalated,certified'],
+            'aml_status' => ['nullable', 'in:pending,cleared,on_hold'],
             'findings' => ['nullable', 'string', 'max:2000'],
             'escalation_notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -171,7 +172,11 @@ class CreditAssessmentController extends Controller
 
     public function recordCommitteeDecision(Request $request, LoanApplication $loanApplication, CreditAssessmentDomainService $service): RedirectResponse
     {
-        abort_unless($request->user()?->can('credit-committee.decide'), 403);
+        abort_unless(
+            $request->user()?->can('credit-committee.decide')
+                && $request->user()->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer']),
+            403,
+        );
 
         $validated = $request->validate([
             'meeting_date' => ['nullable', 'date'],
@@ -349,7 +354,14 @@ class CreditAssessmentController extends Controller
             'findings' => ['nullable', 'string', 'max:3000'],
             'bplo_barangay_verified' => ['nullable', 'boolean'],
             'file' => ['nullable', 'file', 'max:10240'],
+            'report_file' => ['required_without:file', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],
+            'photos' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],
+            'barangay_verification' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],
+            'business_permit_office_verification' => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],
+            'verification_notes' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        $validated['report_file'] = $request->file('report_file') ?? $request->file('file');
 
         try {
             $service->completeInvestigation($investigation, $validated, $request->file('file'), $request->user());
@@ -358,5 +370,26 @@ class CreditAssessmentController extends Controller
         }
 
         return back()->with('status', 'Investigation marked completed.');
+    }
+
+    public function verifyInvestigation(
+        Request $request,
+        CreditInvestigation $investigation,
+        InvestigationSchedulingService $service,
+    ): RedirectResponse {
+        abort_unless($request->user()?->hasRole('Credit Assessment Department'), 403);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:verified,rejected'],
+            'verification_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $service->verifyInvestigation($investigation, $validated['status'], $validated['verification_notes'] ?? null, $request->user());
+        } catch (Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Site visit report verification saved.');
     }
 }

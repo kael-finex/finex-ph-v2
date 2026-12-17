@@ -219,42 +219,59 @@ class InvestigationSchedulingService
                 throw new LogicException('Only active scheduled appointments can be marked completed.');
             }
 
-            $documentId = $lockedAppt->document_id;
+            $reportFile = $data['report_file'] ?? $file;
+            $photosFile = $data['photos'] ?? null;
+            $barangayFile = $data['barangay_verification'] ?? null;
+            $permitFile = $data['business_permit_office_verification'] ?? null;
+            if (! $reportFile || ! $photosFile || ! $barangayFile || ! $permitFile || trim((string) ($data['findings'] ?? '')) === '') {
+                throw new LogicException('A business/home visit requires findings, report, photographs, barangay verification and Business Permit Office verification evidence.');
+            }
 
-            if ($file) {
-                $opportunity = $appointment->loanApplication;
-                $docType = DocumentType::query()->where('code', 'DOC-0006')->first()
-                    ?? DocumentType::query()->firstOrCreate(
-                        ['code' => 'DOC-0006'],
-                        [
-                            'name' => 'File Checklist',
-                            'category' => 'checklist',
-                            'allowed_mimes' => 'application/pdf,image/jpeg,image/png,text/plain',
-                            'max_size_kb' => 10240,
-                            'is_active' => true,
-                        ],
-                    );
+            $opportunity = $appointment->loanApplication;
+            $docType = DocumentType::query()->where('code', 'DOC-0006')->first()
+                ?? DocumentType::query()->firstOrCreate(
+                    ['code' => 'DOC-0006'],
+                    [
+                        'name' => 'File Checklist',
+                        'category' => 'checklist',
+                        'allowed_mimes' => 'application/pdf,image/jpeg,image/png,text/plain',
+                        'max_size_kb' => 10240,
+                        'is_active' => true,
+                    ],
+                );
 
-                $doc = $this->privateDocumentService->upload(
-                    file: $file,
+            $uploadEvidence = function (UploadedFile $evidence, string $label) use ($docType, $opportunity, $appointment, $actor) {
+                return $this->privateDocumentService->upload(
+                    file: $evidence,
                     docType: $docType,
                     subjectType: 'loan_application',
                     subjectId: $opportunity->id,
                     instance: null,
-                    title: "CI Report ({$appointment->visit_type}) - {$opportunity->application_no}",
+                    title: "CI {$label} ({$appointment->visit_type}) - {$opportunity->application_no}",
                     actor: $actor,
                     recordUuid: $opportunity->uuid,
-                    requirementUuid: 'ci-report-'.$appointment->id,
+                    requirementUuid: 'ci-'.$label.'-'.$appointment->id,
                 );
-                $documentId = $doc->id;
-            }
+            };
+
+            $reportDocument = $uploadEvidence($reportFile, 'Report');
+            $photosDocument = $uploadEvidence($photosFile, 'Photographs');
+            $barangayDocument = $uploadEvidence($barangayFile, 'Barangay Verification');
+            $permitDocument = $uploadEvidence($permitFile, 'BPLO Verification');
 
             $appointment->update([
                 'appointment_status' => 'completed',
                 'status' => 'completed',
                 'findings' => $data['findings'] ?? $appointment->findings,
                 'bplo_barangay_verified' => (bool) ($data['bplo_barangay_verified'] ?? $appointment->bplo_barangay_verified),
-                'document_id' => $documentId,
+                'document_id' => $reportDocument->id,
+                'photos_document_id' => $photosDocument->id,
+                'barangay_verification_document_id' => $barangayDocument->id,
+                'business_permit_office_verification_document_id' => $permitDocument->id,
+                'submitted_by' => $actor->id,
+                'submitted_at' => now(),
+                'verification_status' => 'pending',
+                'verification_notes' => $data['verification_notes'] ?? null,
                 'reviewed_by' => $actor->id,
                 'reviewed_at' => now(),
             ]);
@@ -264,11 +281,51 @@ class InvestigationSchedulingService
                 CreditInvestigation::class,
                 $appointment->id,
                 null,
-                ['document_id' => $documentId],
+                ['document_id' => $reportDocument->id, 'photos_document_id' => $photosDocument->id, 'verification_status' => 'pending'],
                 $actor,
             );
 
             return $appointment->fresh(['investigator', 'loanApplication']);
+        });
+    }
+
+    public function verifyInvestigation(CreditInvestigation $appointment, string $status, ?string $notes, User $actor): CreditInvestigation
+    {
+        $this->assertCanSchedule($actor);
+        if (! $actor->hasRole('Credit Assessment Department')) {
+            throw new LogicException('Only the Credit Assessment Department may verify a site visit report.');
+        }
+        if ($actor->hasRole('Credit Investigator') && (int) $appointment->assigned_investigator_id === (int) $actor->id) {
+            throw new LogicException('The assigned investigator cannot verify their own site visit report.');
+        }
+        if (! in_array($status, ['verified', 'rejected'], true)) {
+            throw new LogicException('Site visit verification status is invalid.');
+        }
+        if ($status === 'rejected' && mb_strlen(trim((string) $notes)) < 10) {
+            throw new LogicException('A rejection reason of at least 10 characters is required.');
+        }
+
+        return DB::transaction(function () use ($appointment, $status, $notes, $actor): CreditInvestigation {
+            $locked = CreditInvestigation::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->appointment_status !== 'completed' || ! $locked->document_id || ! $locked->photos_document_id || ! $locked->barangay_verification_document_id || ! $locked->business_permit_office_verification_document_id) {
+                throw new LogicException('All site visit evidence must be submitted before verification.');
+            }
+            $locked->update([
+                'verification_status' => $status,
+                'verification_notes' => $notes ? trim($notes) : null,
+                'verified_by' => $actor->id,
+                'verified_at' => now(),
+            ]);
+            $this->auditLogger->log(
+                'investigation.verified',
+                CreditInvestigation::class,
+                $locked->id,
+                ['verification_status' => $locked->getOriginal('verification_status')],
+                ['verification_status' => $status, 'notes' => $notes],
+                $actor,
+            );
+
+            return $locked->fresh(['investigator', 'submitter', 'verifier']);
         });
     }
 

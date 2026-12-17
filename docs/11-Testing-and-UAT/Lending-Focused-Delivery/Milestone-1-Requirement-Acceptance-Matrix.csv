@@ -1,0 +1,12 @@
+requirement,status,evidence,limitation
+CEO/COO executive override,IMPLEMENTED,Milestone1ControlsTest and CreditWorkflowOverrideService,Full browser action not executed
+Credit checklist review,IMPLEMENTED,LoanApplicationController and review tests,Service-backed document scan not run
+Credit return tracking,IMPLEMENTED,LoanApplicationService and CreditAssessmentTest,Full browser action not executed
+Investigation date and evidence controls,IMPLEMENTED,InvestigationSchedulingService and focused tests,MinIO/malware services not attached
+AML states,IMPLEMENTED,ComplianceScreening migration and domain mapping,Production AML policy approval pending
+CEO/COO committee decision,IMPLEMENTED,CreditAssessmentTest and domain authorization,Full multi-role browser run pending
+Official loan computation,VERIFIED,OfficialLoanComputationRegressionTest and generated schedule,Policy exceptions require Accounting approval
+Isolated QA seed and login,VERIFIED,SeedIsolatedLendingQaCommand and browser smoke report,Not production infrastructure
+Symfony dependency security,VERIFIED,Symfony-Security-Remediation-Report.md,No remaining Composer advisories reported
+Redis/Reverb/MinIO integration,NOT TESTED,Isolated-QA-Environment-Report.md,Requires service-backed isolated stack
+Contract/insurance/release/collections,DEFERRED,Deferred-Feature-Register.md,Outside Milestone 1 checkpoint

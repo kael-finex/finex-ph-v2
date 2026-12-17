@@ -10,7 +10,7 @@ class ComplianceScreening extends Model
     protected $fillable = [
         'loan_application_id', 'subject_client_id', 'screening_type',
         'status', 'findings', 'escalation_notes', 'screened_by',
-        'screened_at', 'certified_by', 'certified_at',
+        'screened_at', 'certified_by', 'certified_at', 'aml_status',
     ];
 
     protected function casts(): array

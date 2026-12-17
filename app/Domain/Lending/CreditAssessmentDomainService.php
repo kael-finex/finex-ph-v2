@@ -99,11 +99,20 @@ class CreditAssessmentDomainService
     {
         return DB::transaction(function () use ($app, $data, $actor): ComplianceScreening {
             $status = $data['status'] ?? 'pending';
+            $amlStatus = null;
+            if (($data['screening_type'] ?? null) === 'aml') {
+                $amlStatus = $data['aml_status'] ?? match ($status) {
+                    'clear', 'certified' => 'cleared',
+                    'potential_match', 'escalated' => 'on_hold',
+                    default => 'pending',
+                };
+            }
             $record = ComplianceScreening::query()->create([
                 'loan_application_id' => $app->id,
                 'subject_client_id' => $data['subject_client_id'] ?? $app->primary_client_id,
                 'screening_type' => $data['screening_type'],
                 'status' => $status,
+                'aml_status' => $amlStatus,
                 'findings' => $data['findings'] ?? null,
                 'escalation_notes' => $data['escalation_notes'] ?? null,
                 'screened_by' => $actor->id,
@@ -120,13 +129,27 @@ class CreditAssessmentDomainService
 
     public function recordCommitteeDecision(LoanApplication $app, array $data, User $actor): CreditCommitteeReview
     {
+        if (! $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer'])) {
+            throw new InvalidArgumentException('Only the Chief Executive Officer or Chief Operating Officer may decide the lending approval gate.');
+        }
         if ($app->assigned_cro_id === $actor->id || $app->created_by === $actor->id) {
             throw new InvalidArgumentException('Segregation of duties: application creator or assigned CRO cannot decide committee review.');
         }
+        if ($data['decision'] === 'conditionally_approved' && trim((string) ($data['conditions'] ?? '')) === '') {
+            throw new InvalidArgumentException('Conditional approval requires explicit conditions before it can be recorded.');
+        }
+        if ($data['decision'] === 'returned' && mb_strlen(trim((string) ($data['decision_notes'] ?? ''))) < 10) {
+            throw new InvalidArgumentException('Returning an application requires actionable notes of at least 10 characters.');
+        }
 
         return DB::transaction(function () use ($app, $data, $actor): CreditCommitteeReview {
+            $lockedApp = LoanApplication::query()->whereKey($app->id)->lockForUpdate()->firstOrFail();
+            if ($lockedApp->committeeReviews()->whereIn('decision', ['approved', 'conditionally_approved', 'returned', 'rejected'])->exists()) {
+                throw new InvalidArgumentException('This application already has a final committee decision.');
+            }
+
             $review = CreditCommitteeReview::query()->create([
-                'loan_application_id' => $app->id,
+                'loan_application_id' => $lockedApp->id,
                 'meeting_date' => $data['meeting_date'] ?? now()->toDateString(),
                 'cutoff_met' => (bool) ($data['cutoff_met'] ?? false),
                 'readiness_status' => $data['readiness_status'] ?? 'ready',
@@ -138,9 +161,9 @@ class CreditAssessmentDomainService
             ]);
 
             if (in_array($data['decision'], ['approved', 'conditionally_approved', 'deferred', 'rejected', 'returned'], true)) {
-                $app->update([
+                $lockedApp->update([
                     'status' => $data['decision'],
-                    'version_lock' => $app->version_lock + 1,
+                    'version_lock' => $lockedApp->version_lock + 1,
                 ]);
             }
 

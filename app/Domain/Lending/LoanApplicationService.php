@@ -14,6 +14,7 @@ use App\Models\LoanDocumentation;
 use App\Models\User;
 use App\Models\WorkflowDefinition;
 use App\Models\WorkflowTransition;
+use App\Notifications\SystemSecurityNotification;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -269,14 +270,35 @@ class LoanApplicationService
         $phaseCode = $updatedInstance->currentPhase?->code ?? $app->current_phase_code;
         $stepCode = $updatedInstance->currentStep?->step_code ?? $app->current_step_code;
 
+        $returnDepartmentId = $transition->transition_type === 'return'
+            ? Department::query()->where('code', 'DEPT-CR')->value('id')
+            : $app->assigned_department_id;
+
         $app->update([
             'current_phase_code' => $phaseCode,
             'current_step_code' => $stepCode,
             'status' => $transition->transition_type === 'return'
                 ? 'returned'
                 : ($phaseCode === 'PHASE-G' && $updatedInstance->currentStep?->is_terminal ? 'closed' : 'in_assessment'),
+            'return_count' => $transition->transition_type === 'return' ? $app->return_count + 1 : $app->return_count,
+            'last_return_reason' => $transition->transition_type === 'return' ? $reason : $app->last_return_reason,
+            'assigned_department_id' => $returnDepartmentId,
             'version_lock' => $updatedInstance->version_lock,
         ]);
+
+        if ($transition->transition_type === 'return' && $app->workflowInstance && $returnDepartmentId !== null) {
+            $app->workflowInstance->update([
+                'assigned_department_id' => $returnDepartmentId,
+                'assigned_user_id' => $app->assigned_cro_id,
+            ]);
+        }
+        if ($transition->transition_type === 'return' && $app->assignedCro) {
+            $app->assignedCro->notify(new SystemSecurityNotification(
+                title: "Application {$app->application_no} returned for correction",
+                category: 'lending',
+                severity: 'warning',
+            ));
+        }
 
         return $app->fresh(['primaryClient', 'workflowInstance.currentPhase', 'workflowInstance.currentStep']);
     }

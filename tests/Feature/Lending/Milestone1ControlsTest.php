@@ -7,6 +7,7 @@ use App\Domain\Lending\IndustryChecklistService;
 use App\Domain\Lending\InvestigationSchedulingService;
 use App\Models\ApplicationChecklistItem;
 use App\Models\Client;
+use App\Models\CreditInvestigation;
 use App\Models\CreditWorkflowOverride;
 use App\Models\Department;
 use App\Models\DepartmentMembership;
@@ -190,6 +191,31 @@ class Milestone1ControlsTest extends TestCase
             'investigation_type' => 'external',
             'location' => 'Synthetic test location',
         ], $cad);
+    }
+
+    public function test_site_visit_verification_is_restricted_to_cad(): void
+    {
+        [$cro, $cad, $ceo, $application] = $this->applicationFixture();
+        $investigator = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
+        $investigator->assignRole(Role::findOrCreate('Credit Investigator', 'web'));
+        $appointment = CreditInvestigation::query()->create([
+            'loan_application_id' => $application->id,
+            'investigation_type' => 'external',
+            'subject_client_id' => $application->primary_client_id,
+            'assigned_investigator_id' => $investigator->id,
+            'visit_type' => 'business',
+            'location_summary' => 'Synthetic QA location',
+            'scheduled_date' => now()->addDay()->toDateString(),
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+            'location' => 'Synthetic QA location',
+            'appointment_status' => 'scheduled',
+            'status' => 'scheduled',
+        ]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Credit Assessment Department');
+        app(InvestigationSchedulingService::class)->verifyInvestigation($appointment, 'verified', null, $investigator);
     }
 
     /** @return array{0: User, 1: User, 2: User, 3: LoanApplication} */

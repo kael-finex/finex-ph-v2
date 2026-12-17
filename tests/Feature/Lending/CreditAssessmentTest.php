@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Lending;
 
+use App\Domain\Lending\CreditAssessmentDomainService;
 use App\Models\Client;
 use App\Models\Department;
 use App\Models\DepartmentMembership;
@@ -10,11 +11,13 @@ use App\Models\User;
 use App\Models\WorkflowDefinition;
 use Database\Seeders\CreditAssessmentWorkflowSeeder;
 use Database\Seeders\DepartmentSeeder;
+use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\WorkflowTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use InvalidArgumentException;
 use Tests\TestCase;
 
 class CreditAssessmentTest extends TestCase
@@ -30,6 +33,7 @@ class CreditAssessmentTest extends TestCase
             RolePermissionSeeder::class,
             Phase4PermissionSeeder::class,
             Phase5PermissionSeeder::class,
+            EnterpriseOrgAndRbacSeeder::class,
             WorkflowTemplateSeeder::class,
             CreditAssessmentWorkflowSeeder::class,
         ]);
@@ -111,7 +115,7 @@ class CreditAssessmentTest extends TestCase
         $cad = $this->makeUser('Internal CAD Officer', 'DEPT-CAD');
         $analyst = $this->makeUser('Credit Analyst', 'DEPT-CAD');
         $compliance = $this->makeUser('Compliance Officer', 'DEPT-COMP');
-        $committee = $this->makeUser('Credit Committee Approver', 'DEPT-EXEC');
+        $committee = $this->makeUser('Chief Executive Officer', 'DEPT-EXEC');
         $sysAdmin = $this->makeUser('System Administrator', 'DEPT-IT');
 
         $this->actingAs($cro)->post('/lending/clients', [
@@ -177,11 +181,37 @@ class CreditAssessmentTest extends TestCase
             'decision' => 'approved',
         ])->assertForbidden();
 
-        // Credit Committee Approver decides
+        // The canonical executive approver decides; archived committee roles cannot approve.
         $this->actingAs($committee)->post("/lending/applications/{$app->id}/committee-decisions", [
             'decision' => 'approved',
             'decision_notes' => 'Approved subject to standard documentation.',
         ])->assertRedirect();
         $this->assertSame('approved', $app->fresh()->status);
+    }
+
+    public function test_archived_committee_role_cannot_decide_the_lending_approval_gate(): void
+    {
+        $archivedRoleUser = $this->makeUser('Credit Committee Approver', 'DEPT-EXEC');
+        $client = Client::query()->create([
+            'client_type' => 'corporate',
+            'registered_name' => 'Approval Boundary Corp.',
+            'display_name' => 'Approval Boundary Corp.',
+            'created_by' => $archivedRoleUser->id,
+        ]);
+        $app = LoanApplication::query()->create([
+            'primary_client_id' => $client->id,
+            'loan_product_name' => 'Working Capital',
+            'requested_amount' => '100000.00',
+            'requested_term_months' => 6,
+            'loan_purpose' => 'Synthetic test only',
+            'created_by' => $archivedRoleUser->id,
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        app(CreditAssessmentDomainService::class)->recordCommitteeDecision(
+            $app,
+            ['decision' => 'approved'],
+            $archivedRoleUser,
+        );
     }
 }

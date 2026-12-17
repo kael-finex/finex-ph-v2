@@ -13,7 +13,7 @@ class LoanCalculation extends Model
         'first_payment_date', 'processing_fee_rate', 'insurance_dst_allowance_rate',
         'dst_per_200', 'processing_fee', 'dst_amount', 'insurance_fee',
         'total_deductions', 'net_proceeds', 'total_interest', 'total_payable',
-        'regular_installment', 'schedule_snapshot', 'config_status', 'created_by',
+        'regular_installment', 'schedule_snapshot', 'config_status', 'calculation_policy_version', 'created_by',
     ];
 
     protected function casts(): array

@@ -21,7 +21,7 @@ class LoanApplication extends Model
         'requested_term_months', 'loan_purpose', 'assigned_cro_id', 'assigned_cad_id',
         'assigned_department_id', 'workflow_instance_id', 'current_phase_code',
         'current_step_code', 'status', 'opportunity_stage', 'disbursed_outcome',
-        'priority', 'next_action', 'next_activity_at', 'lost_reason',
+        'priority', 'next_action', 'next_activity_at', 'lost_reason', 'return_count', 'last_return_reason',
         'submitted_at', 'endorsed_at', 'due_at', 'version_lock', 'created_by',
     ];
 
@@ -33,6 +33,7 @@ class LoanApplication extends Model
             'endorsed_at' => 'datetime',
             'due_at' => 'datetime',
             'next_activity_at' => 'datetime',
+            'return_count' => 'integer',
         ];
     }
 
@@ -183,5 +184,10 @@ class LoanApplication extends Model
     public function creditWorkflowOverrides(): HasMany
     {
         return $this->hasMany(CreditWorkflowOverride::class);
+    }
+
+    public function calculations(): HasMany
+    {
+        return $this->hasMany(LoanCalculation::class)->latest('version_no');
     }
 }

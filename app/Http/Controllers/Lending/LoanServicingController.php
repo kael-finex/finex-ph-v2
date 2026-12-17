@@ -81,6 +81,7 @@ class LoanServicingController extends Controller
             'regular_installment' => $res['regular_installment'],
             'schedule_snapshot' => $res['schedule'],
             'config_status' => 'reconciliation_fixture',
+            'calculation_policy_version' => $res['policy_version'],
             'created_by' => $request->user()->id,
         ]);
 
