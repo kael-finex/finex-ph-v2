@@ -96,7 +96,7 @@ class CrmLeadController extends Controller
                 ->get()
                 ->map(function (PipelineStage $stage): array {
                     return array_merge($stage->toArray(), [
-                        'records_count' => app(\App\Domain\Pipeline\PipelineStageAdministrationService::class)
+                        'records_count' => app(PipelineStageAdministrationService::class)
                             ->recordCountForStage($stage),
                     ]);
                 })

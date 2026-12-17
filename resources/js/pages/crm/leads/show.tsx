@@ -258,6 +258,7 @@ export default function CrmLeadShow({
                                             value={form.data.phone}
                                             onChange={(e) => form.setData('phone', e.target.value)}
                                         />
+                                        {form.errors.phone && <p className="text-xs text-destructive">{form.errors.phone}</p>}
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="lead-email">Email Address</Label>
@@ -267,6 +268,7 @@ export default function CrmLeadShow({
                                             value={form.data.email}
                                             onChange={(e) => form.setData('email', e.target.value)}
                                         />
+                                        {form.errors.email && <p className="text-xs text-destructive">{form.errors.email}</p>}
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="lead-cro">Assigned CRO</Label>
@@ -358,10 +360,14 @@ export default function CrmLeadShow({
                                             id="lead-amount"
                                             type="number"
                                             min="0"
+                                            max="9999999999.99"
                                             step="0.01"
                                             value={form.data.estimated_amount}
                                             onChange={(e) => form.setData('estimated_amount', e.target.value)}
                                         />
+                                        {form.errors.estimated_amount && (
+                                            <p className="text-xs text-destructive">{form.errors.estimated_amount}</p>
+                                        )}
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label htmlFor="lead-priority">Priority</Label>
@@ -417,9 +423,14 @@ export default function CrmLeadShow({
                                         <Input
                                             id="lead-next-followup"
                                             type="datetime-local"
+                                            min={new Date().toISOString().slice(0, 16)}
+                                            max="2099-12-31T23:59"
                                             value={form.data.next_follow_up_at}
                                             onChange={(e) => form.setData('next_follow_up_at', e.target.value)}
                                         />
+                                        {form.errors.next_follow_up_at && (
+                                            <p className="text-xs text-destructive">{form.errors.next_follow_up_at}</p>
+                                        )}
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label>Current Pipeline Stage</Label>
@@ -530,9 +541,14 @@ export default function CrmLeadShow({
                                         <Input
                                             id="followup-dt"
                                             type="datetime-local"
+                                            min={new Date().toISOString().slice(0, 16)}
+                                            max="2099-12-31T23:59"
                                             value={form.data.next_follow_up_at}
                                             onChange={(e) => form.setData('next_follow_up_at', e.target.value)}
                                         />
+                                        {form.errors.next_follow_up_at && (
+                                            <p className="text-xs text-destructive">{form.errors.next_follow_up_at}</p>
+                                        )}
                                     </div>
                                     <div className="space-y-1.5">
                                         <Label>Current Follow-Up</Label>

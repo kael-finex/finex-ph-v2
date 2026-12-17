@@ -1,10 +1,11 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowRightCircle, Plus, Search, Settings2, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowRightCircle, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { IndustryChecklistPreview, type IndustryChecklistPreviewData } from '@/components/lending/IndustryChecklistPreview';
 import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
+import { StageConfigurationModal, type PipelineStageConfig } from '@/components/pipeline/StageConfigurationModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -15,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { formatPhp } from '@/lib/format';
 
-interface StageDef {
+interface StageDef extends PipelineStageConfig {
     id: number;
     stage_key: string;
     label: string;
@@ -70,6 +71,7 @@ interface LeadRow {
 export default function CrmLeadsIndex({
     leads,
     stages,
+    allStages = [],
     industries,
     users = [],
     filters,
@@ -78,6 +80,7 @@ export default function CrmLeadsIndex({
 }: {
     leads: { data: LeadRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
+    allStages?: PipelineStageConfig[];
     industries: { id: number; code: string; name: string }[];
     users?: { id: number; name: string }[];
     filters: { search: string; stage: string; outcome?: string; industry_id?: string; assigned_cro_id?: string };
@@ -95,17 +98,11 @@ export default function CrmLeadsIndex({
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
     const [preview, setPreview] = useState<IndustryChecklistPreviewData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
-    const [stageDialog, setStageDialog] = useState<{ mode: 'add' | 'edit'; stage?: StageDef } | null>(null);
-    const stageForm = useForm({ label: '', color: '#0D9F80', description: '', sort_order: '', required_remarks: false, turnaround_hours: '' });
-
-    const openStageEditor = (stage?: StageDef) => {
-        stageForm.setData({
-            label: stage?.label ?? '', color: stage?.color ?? '#0D9F80', description: stage?.description ?? '',
-            sort_order: stage?.sort_order ? String(stage.sort_order) : '', required_remarks: Boolean(stage?.required_remarks),
-            turnaround_hours: stage?.turnaround_hours ? String(stage.turnaround_hours) : '',
-        });
-        setStageDialog({ mode: stage ? 'edit' : 'add', stage });
-    };
+    const [stageModal, setStageModal] = useState<{ open: boolean; stage: PipelineStageConfig | null; mode: 'create' | 'edit' | 'archive' }>({
+        open: false,
+        stage: null,
+        mode: 'create',
+    });
 
     const form = useForm({
         first_name: '',
@@ -157,8 +154,11 @@ export default function CrmLeadsIndex({
 
     const columns: KanbanColumnDef[] = stages.map((s) => ({
         id: s.stage_key,
+        stageId: s.id,
         title: s.label,
         color: s.color,
+        is_protected: s.is_protected,
+        card_fields: s.card_fields,
     }));
 
     const cards: KanbanCardItem[] = leads.data.map((l) => {
@@ -388,34 +388,16 @@ export default function CrmLeadsIndex({
                     <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
 
                     {canConfigureStages && (
-                        <>
-                            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => openStageEditor()} data-testid="add-stage-btn">
-                                <Plus className="h-3.5 w-3.5" /> Add Stage
-                            </Button>
-                            <Dialog open={!!stageDialog} onOpenChange={(open) => !open && setStageDialog(null)}>
-                                <DialogContent className="max-w-lg">
-                                    <DialogHeader>
-                                        <DialogTitle>{stageDialog?.mode === 'edit' ? 'Edit Pipeline Stage' : 'Add Custom Stage'}</DialogTitle>
-                                        <DialogDescription>Pipeline configuration is organization-wide and audited.</DialogDescription>
-                                    </DialogHeader>
-                                    <form className="space-y-3" onSubmit={(event) => {
-                                        event.preventDefault();
-                                        const target = stageDialog?.mode === 'edit' ? `/crm/pipeline-stages/${stageDialog.stage?.id}` : '/crm/pipeline-stages';
-                                        const options = { onSuccess: () => setStageDialog(null) };
-                                        if (stageDialog?.mode === 'edit') stageForm.patch(target, options); else stageForm.post(target, options);
-                                    }}>
-                                        <div><Label>Stage name</Label><Input value={stageForm.data.label} onChange={(e) => stageForm.setData('label', e.target.value)} required disabled={Boolean(stageDialog?.stage?.is_protected)} /></div>
-                                        <div><Label>Description</Label><Input value={stageForm.data.description} onChange={(e) => stageForm.setData('description', e.target.value)} /></div>
-                                        <div className="grid grid-cols-2 gap-3"><div><Label>Color</Label><Input type="color" value={stageForm.data.color} onChange={(e) => stageForm.setData('color', e.target.value)} /></div><div><Label>Order</Label><Input type="number" min="1" value={stageForm.data.sort_order} onChange={(e) => stageForm.setData('sort_order', e.target.value)} /></div></div>
-                                        <div className="grid grid-cols-2 gap-3"><div><Label>Turnaround (hours)</Label><Input type="number" min="1" value={stageForm.data.turnaround_hours} onChange={(e) => stageForm.setData('turnaround_hours', e.target.value)} /></div><label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" checked={stageForm.data.required_remarks} onChange={(e) => stageForm.setData('required_remarks', e.target.checked)} /> Require remarks</label></div>
-                                        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setStageDialog(null)}>Cancel</Button><Button type="submit" disabled={stageForm.processing}>{stageForm.processing ? 'Saving…' : 'Save stage'}</Button></div>
-                                    </form>
-                                </DialogContent>
-                            </Dialog>
-                            <div className="flex max-w-[18rem] flex-wrap gap-1" aria-label="Pipeline stage settings">
-                                {stages.filter((s) => !s.is_protected).map((stage) => <Button key={stage.id} size="sm" variant="ghost" className="h-8 px-2" title={`Edit ${stage.label}`} onClick={() => openStageEditor(stage)}><Settings2 className="h-3.5 w-3.5" /></Button>)}
-                            </div>
-                        </>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5"
+                            onClick={() => setStageModal({ open: true, stage: null, mode: 'create' })}
+                            data-testid="add-stage-btn"
+                        >
+                            <Plus className="h-3.5 w-3.5" /> Add Stage
+                        </Button>
                     )}
 
                     <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) setCreateStep(1); }}>
@@ -493,16 +475,28 @@ export default function CrmLeadsIndex({
                                             />
                                         </div>
                                         <div className="sm:col-span-2">
-                                            <Label>Registered Business Name *</Label>
+                                            <Label htmlFor="lead-company-input">Registered Business Name *</Label>
                                             <Input
+                                                id="lead-company-input"
                                                 data-testid="lead-company-input"
                                                 value={form.data.company_or_name}
                                                 onChange={(e) => form.setData('company_or_name', e.target.value)}
                                                 required
                                             />
+                                            {form.errors.company_or_name && (
+                                                <p className="mt-1 text-xs text-destructive">{form.errors.company_or_name}</p>
+                                            )}
                                         </div>
-                                        <div><Label>Email Address</Label><Input type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} /></div>
-                                        <div><Label>Contact Number</Label><Input value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} /></div>
+                                        <div>
+                                            <Label htmlFor="lead-email-input">Email Address</Label>
+                                            <Input id="lead-email-input" type="email" value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
+                                            {form.errors.email && <p className="mt-1 text-xs text-destructive">{form.errors.email}</p>}
+                                        </div>
+                                        <div>
+                                            <Label htmlFor="lead-phone-input">Contact Number</Label>
+                                            <Input id="lead-phone-input" value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} />
+                                            {form.errors.phone && <p className="mt-1 text-xs text-destructive">{form.errors.phone}</p>}
+                                        </div>
                                         <div>
                                             <Label>Lead Source</Label>
                                             <select value={form.data.lead_source} onChange={(e) => form.setData('lead_source', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
@@ -546,8 +540,19 @@ export default function CrmLeadsIndex({
                                             </select>
                                         </div>
                                         <div>
-                                            <Label>Requested Loan Amount (PHP)</Label>
-                                            <Input type="number" step="0.01" value={form.data.estimated_amount} onChange={(e) => form.setData('estimated_amount', e.target.value)} />
+                                            <Label htmlFor="lead-estimated-amount-input">Requested Loan Amount (PHP)</Label>
+                                            <Input
+                                                id="lead-estimated-amount-input"
+                                                type="number"
+                                                min="0"
+                                                max="9999999999.99"
+                                                step="0.01"
+                                                value={form.data.estimated_amount}
+                                                onChange={(e) => form.setData('estimated_amount', e.target.value)}
+                                            />
+                                            {form.errors.estimated_amount && (
+                                                <p className="mt-1 text-xs text-destructive">{form.errors.estimated_amount}</p>
+                                            )}
                                         </div>
                                         <div className="sm:col-span-2">
                                             <Label>Business Address</Label>
@@ -594,7 +599,32 @@ export default function CrmLeadsIndex({
             </div>
 
             {view === 'kanban' ? (
-                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
+                <KanbanBoard
+                    columns={columns}
+                    cards={cards}
+                    onCardMove={handleMoveCard}
+                    canDrop={canDrop}
+                    canConfigureStages={canConfigureStages}
+                    onColumnReorder={(orderedKeys) => {
+                        const orderedIds = orderedKeys
+                            .map((key) => stages.find((s) => s.stage_key === key)?.id)
+                            .filter((id): id is number => typeof id === 'number');
+                        if (orderedIds.length === stages.length) {
+                            router.post('/crm/pipeline-stages/reorder', {
+                                pipeline_key: 'leads_provisional',
+                                ordered_ids: orderedIds,
+                            }, { preserveScroll: true });
+                        }
+                    }}
+                    onEditStage={(col) => {
+                        const found = allStages.find((s) => s.stage_key === col.id) ?? stages.find((s) => s.stage_key === col.id) ?? null;
+                        if (found) setStageModal({ open: true, stage: found, mode: 'edit' });
+                    }}
+                    onArchiveStage={(col) => {
+                        const found = allStages.find((s) => s.stage_key === col.id) ?? stages.find((s) => s.stage_key === col.id) ?? null;
+                        if (found) setStageModal({ open: true, stage: found, mode: 'archive' });
+                    }}
+                />
             ) : (
                 <DataTable
                     title="Leads Pipeline"
@@ -732,6 +762,14 @@ export default function CrmLeadsIndex({
                     </div>
                 </DialogContent>
             </Dialog>
+            <StageConfigurationModal
+                open={stageModal.open}
+                onOpenChange={(open) => setStageModal((prev) => ({ ...prev, open }))}
+                pipelineKey="leads_provisional"
+                stage={stageModal.stage}
+                allStages={allStages.length > 0 ? allStages : stages}
+                initialMode={stageModal.mode}
+            />
         </PageContainer>
     );
 }

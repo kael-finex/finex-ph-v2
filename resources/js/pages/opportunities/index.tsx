@@ -1,8 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, Search, X } from 'lucide-react';
+import { AlertCircle, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { PageContainer } from '@/components/page-container';
+import { StageConfigurationModal, type PipelineStageConfig } from '@/components/pipeline/StageConfigurationModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { formatPhp } from '@/lib/format';
 
-interface StageDef {
+interface StageDef extends PipelineStageConfig {
     id: number;
     stage_key: string;
     label: string;
@@ -69,17 +70,26 @@ interface OpportunityRow {
 export default function OpportunitiesIndex({
     opportunities,
     stages,
+    allStages = [],
+    canConfigureStages = false,
     filters,
     preferredView,
 }: {
     opportunities: { data: OpportunityRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
+    allStages?: PipelineStageConfig[];
+    canConfigureStages?: boolean;
     filters: { search: string; outcome: string };
     preferredView: string;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
     const [lostModal, setLostModal] = useState<{ opp: OpportunityRow; reason: string } | null>(null);
+    const [stageModal, setStageModal] = useState<{ open: boolean; stage: PipelineStageConfig | null; mode: 'create' | 'edit' | 'archive' }>({
+        open: false,
+        stage: null,
+        mode: 'create',
+    });
 
     const switchView = (next: ViewType) => {
         setView(next);
@@ -88,8 +98,11 @@ export default function OpportunitiesIndex({
 
     const columns: KanbanColumnDef[] = stages.map((s) => ({
         id: s.stage_key,
+        stageId: s.id,
         title: s.label,
         color: s.color,
+        is_protected: s.is_protected,
+        card_fields: s.card_fields,
     }));
 
     const cards: KanbanCardItem[] = opportunities.data.map((o) => {
@@ -279,11 +292,48 @@ export default function OpportunitiesIndex({
                     </form>
 
                     <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
+                    {canConfigureStages && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 gap-1.5 text-xs"
+                            data-testid="opportunities-add-stage-btn"
+                            onClick={() => setStageModal({ open: true, stage: null, mode: 'create' })}
+                        >
+                            <Plus className="h-3.5 w-3.5" /> Add Stage
+                        </Button>
+                    )}
                 </div>
             </div>
 
             {view === 'kanban' ? (
-                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
+                <KanbanBoard
+                    columns={columns}
+                    cards={cards}
+                    onCardMove={handleMoveCard}
+                    canDrop={canDrop}
+                    canConfigureStages={canConfigureStages}
+                    onColumnReorder={(orderedKeys) => {
+                        const orderedIds = orderedKeys
+                            .map((key) => stages.find((s) => s.stage_key === key)?.id)
+                            .filter((id): id is number => typeof id === 'number');
+                        if (orderedIds.length === stages.length) {
+                            router.post('/crm/pipeline-stages/reorder', {
+                                pipeline_key: 'opportunities',
+                                ordered_ids: orderedIds,
+                            }, { preserveScroll: true });
+                        }
+                    }}
+                    onEditStage={(col) => {
+                        const found = allStages.find((s) => s.stage_key === col.id) ?? stages.find((s) => s.stage_key === col.id) ?? null;
+                        if (found) setStageModal({ open: true, stage: found, mode: 'edit' });
+                    }}
+                    onArchiveStage={(col) => {
+                        const found = allStages.find((s) => s.stage_key === col.id) ?? stages.find((s) => s.stage_key === col.id) ?? null;
+                        if (found) setStageModal({ open: true, stage: found, mode: 'archive' });
+                    }}
+                />
             ) : (
                 <DataTable
                     title="Opportunities"
@@ -380,6 +430,14 @@ export default function OpportunitiesIndex({
                     </div>
                 </DialogContent>
             </Dialog>
+            <StageConfigurationModal
+                open={stageModal.open}
+                onOpenChange={(open) => setStageModal((prev) => ({ ...prev, open }))}
+                pipelineKey="opportunities"
+                stage={stageModal.stage}
+                allStages={allStages.length > 0 ? allStages : stages}
+                initialMode={stageModal.mode}
+            />
         </PageContainer>
     );
 }
