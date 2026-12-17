@@ -104,3 +104,4 @@ $RECYCLE.BIN/
 
 # Local PHP command output artifact
 /scan_status
+/finex_crm_remediation_qa
