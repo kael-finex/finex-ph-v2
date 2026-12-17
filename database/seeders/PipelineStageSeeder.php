@@ -35,6 +35,9 @@ class PipelineStageSeeder extends Seeder
                     'is_active' => true,
                     'is_provisional' => $isProvisional,
                     'allowed_transitions' => $transitions,
+                    'classification' => 'official',
+                    'is_protected' => true,
+                    'archived_at' => null,
                 ],
             );
         }
@@ -61,6 +64,9 @@ class PipelineStageSeeder extends Seeder
                     'is_active' => true,
                     'is_provisional' => false,
                     'allowed_transitions' => $transitions,
+                    'classification' => 'official',
+                    'is_protected' => true,
+                    'archived_at' => null,
                 ],
             );
         }

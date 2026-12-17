@@ -1,0 +1,25 @@
+# CRM Kanban Implementation Report
+
+Accounting remediation, reconciliation, HRIS, Payroll and Executive Intelligence expansion were paused for this work package. Existing accounting findings and matrices were preserved.
+
+## Implemented
+
+- The existing `lost` lead stage is returned as a visible Kanban column; no duplicate status was introduced.
+- Lead transitions continue to use `PipelineTransitionService`, including version locking, authorization and mandatory loss reasons.
+- Custom lead stages can be created, edited, archived and restored through audited, permission-gated endpoints.
+- Protected official stages are flagged in the database and cannot have their semantic labels changed or be archived.
+- Populated custom stages cannot be archived, preventing destructive orphaning of leads.
+- New stage configuration fields include description, classification, protected status, archival timestamp, required remarks and turnaround target.
+
+## Evidence
+
+`LeadTransitionRegressionTest::test_lost_stage_is_visible_and_requires_reason_and_custom_stage_is_audited` passes with 17 assertions. It verifies Lost visibility, mandatory reason enforcement, custom stage creation, archival and audit logging.
+
+## Remaining verification
+
+- Playwright browser verification at all requested viewport sizes.
+- Actual pointer drag/drop with overlay and optimistic rollback.
+- Two-browser Reverb synchronization and concurrent stage-configuration updates.
+- Administration UI for stage configuration; current endpoints are implemented server-side but the full dedicated workspace is not yet complete.
+
+No browser, WebSocket or stakeholder-UAT result is claimed by this report.

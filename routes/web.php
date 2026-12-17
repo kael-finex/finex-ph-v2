@@ -226,6 +226,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('leads/{lead}/checklist-items/{checklistItem}/download', [CrmLeadController::class, 'downloadChecklistDocument'])->name('crm.leads.checklist-items.download');
         Route::get('leads/{lead}/checklist-items/{checklistItem}/preview', [CrmLeadController::class, 'previewChecklistDocument'])->name('crm.leads.checklist-items.preview');
         Route::patch('pipeline-stages/{pipelineStage}', [CrmLeadController::class, 'configureStage'])->name('crm.pipeline-stages.update');
+        Route::post('pipeline-stages', [CrmLeadController::class, 'storeStage'])->name('crm.pipeline-stages.store');
+        Route::post('pipeline-stages/{pipelineStage}/archive', [CrmLeadController::class, 'archiveStage'])->name('crm.pipeline-stages.archive');
+        Route::post('pipeline-stages/{pipelineStage}/restore', [CrmLeadController::class, 'restoreStage'])->name('crm.pipeline-stages.restore');
     });
 
     Route::get('api/industries/{industry}/checklist-preview', [CrmLeadController::class, 'previewIndustryChecklist'])

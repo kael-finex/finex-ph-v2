@@ -5,6 +5,11 @@ Last committed baseline at this update: `d645390fea66af644ea8875f0aad971577b34ca
 
 ## Completed
 
+- [x] CRM Kanban exposes the canonical Lost column without creating a duplicate lifecycle stage
+- [x] Lost transitions require a reason and retain the lead record/history
+- [x] Authorized custom lead stages can be created, configured, archived and restored through audited endpoints
+- [x] Protected official stages are marked immutable and populated custom stages cannot be archived destructively
+
 - [x] FS-001 approved ratio formulas and explanations
 - [x] FS-002 analytics period/as-of propagation
 - [x] Wayfinder generation in TypeScript check

@@ -21,6 +21,7 @@ use App\Models\UserViewPreference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use LogicException;
@@ -78,7 +79,7 @@ class CrmLeadController extends Controller
         $stages = PipelineStage::query()
             ->where('pipeline_key', 'leads_provisional')
             ->where('is_active', true)
-            ->where('stage_key', '!=', 'lost')
+            ->whereNull('archived_at')
             ->orderBy('sort_order')
             ->get();
 
@@ -341,12 +342,70 @@ class CrmLeadController extends Controller
             'color' => ['required', 'string', 'max:32'],
             'sort_order' => ['required', 'integer', 'min:1'],
             'is_active' => ['boolean'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'required_remarks' => ['boolean'],
+            'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
         ]);
+
+        if ($pipelineStage->is_protected && isset($validated['label']) && $validated['label'] !== $pipelineStage->label) {
+            abort(422, 'Protected stages retain their official label.');
+        }
 
         $pipelineStage->update($validated);
         $auditLogger->log('pipeline_stage.updated', PipelineStage::class, $pipelineStage->id, null, $validated, $request->user());
 
         return back()->with('status', "Stage {$pipelineStage->label} updated.");
+    }
+
+    public function storeStage(Request $request, AuditLogger $auditLogger): RedirectResponse
+    {
+        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'max:80'],
+            'color' => ['required', 'string', 'max:32'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'sort_order' => ['nullable', 'integer', 'min:1'],
+            'required_remarks' => ['boolean'],
+            'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
+        ]);
+        $stageKey = Str::slug($validated['label'], '_');
+        if (PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('stage_key', $stageKey)->exists()) {
+            return back()->withErrors(['label' => 'A stage with this semantic key already exists.']);
+        }
+        $stage = PipelineStage::query()->create([
+            'pipeline_key' => 'leads_provisional', 'stage_key' => $stageKey, 'label' => $validated['label'],
+            'color' => $validated['color'], 'sort_order' => $validated['sort_order'] ?? ((int) PipelineStage::query()->where('pipeline_key', 'leads_provisional')->max('sort_order') + 1),
+            'is_active' => true, 'is_provisional' => true, 'classification' => 'custom', 'is_protected' => false,
+            'description' => $validated['description'] ?? null, 'required_remarks' => $validated['required_remarks'] ?? false,
+            'turnaround_hours' => $validated['turnaround_hours'] ?? null,
+        ]);
+        $auditLogger->log('pipeline_stage.created', PipelineStage::class, $stage->id, null, $stage->only(['pipeline_key', 'stage_key', 'label']), $request->user());
+
+        return back()->with('status', "Stage {$stage->label} created.");
+    }
+
+    public function archiveStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    {
+        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
+            abort(422, 'Protected lifecycle stages cannot be archived.');
+        }
+        if (Lead::query()->where('stage', $pipelineStage->stage_key)->exists()) {
+            abort(422, 'Move all leads from this stage before archiving it.');
+        }
+        $pipelineStage->update(['is_active' => false, 'archived_at' => now()]);
+        $auditLogger->log('pipeline_stage.archived', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
+
+        return back()->with('status', "Stage {$pipelineStage->label} archived.");
+    }
+
+    public function restoreStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    {
+        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $pipelineStage->update(['is_active' => true, 'archived_at' => null]);
+        $auditLogger->log('pipeline_stage.restored', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
+
+        return back()->with('status', "Stage {$pipelineStage->label} restored.");
     }
 
     public function previewIndustryChecklist(Request $request, Industry $industry, IndustryChecklistService $service): JsonResponse

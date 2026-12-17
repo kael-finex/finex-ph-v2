@@ -6,6 +6,7 @@ use App\Domain\Pipeline\PipelineTransitionService;
 use App\Models\AuditLog;
 use App\Models\Lead;
 use App\Models\LeadChecklistItem;
+use App\Models\PipelineStage;
 use App\Models\User;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
 use Database\Seeders\OfficialRolesSeeder;
@@ -230,5 +231,39 @@ class LeadTransitionRegressionTest extends TestCase
         $this->assertSame('converted', $lead->fresh()->stage);
         $this->assertSame('new', $opp1->opportunity_stage); // For Schedule
         $this->assertGreaterThan(0, AuditLog::query()->where('resource_id', $lead->id)->count());
+    }
+
+    public function test_lost_stage_is_visible_and_requires_reason_and_custom_stage_is_audited(): void
+    {
+        $manager = User::factory()->create(['account_status' => 'active']);
+        $manager->assignRole('Sales Manager');
+        $manager->givePermissionTo('workflows.update');
+        $lead = Lead::query()->create([
+            'lead_code' => 'LD-LOST-1', 'company_or_name' => 'Lost Test Corp', 'lead_source' => 'referral',
+            'stage' => 'qualified', 'priority' => 'normal', 'assigned_cro_id' => $manager->id, 'created_by' => $manager->id,
+        ]);
+
+        $this->actingAs($manager)->get('/crm/leads')->assertInertia(fn ($page) => $page
+            ->where('stages', fn ($stages) => collect($stages)->contains(fn ($stage) => $stage['stage_key'] === 'lost')));
+
+        $this->actingAs($manager)->post("/crm/leads/{$lead->id}/stage", [
+            'stage' => 'lost', 'version_lock' => $lead->version_lock,
+        ])->assertSessionHas('error');
+        $this->assertSame('qualified', $lead->fresh()->stage);
+
+        $this->actingAs($manager)->post("/crm/leads/{$lead->id}/stage", [
+            'stage' => 'lost', 'lost_reason' => 'Budget withdrawn', 'version_lock' => $lead->version_lock,
+        ])->assertRedirect();
+        $this->assertSame('lost', $lead->fresh()->stage);
+
+        $this->actingAs($manager)->post('/crm/pipeline-stages', [
+            'label' => 'Legal Review', 'color' => '#334155', 'description' => 'Custom review stage',
+        ])->assertRedirect();
+        $stage = PipelineStage::query()->where('stage_key', 'legal_review')->firstOrFail();
+        $this->assertTrue($stage->is_provisional);
+
+        $this->actingAs($manager)->post("/crm/pipeline-stages/{$stage->id}/archive")->assertRedirect();
+        $this->assertNotNull($stage->fresh()->archived_at);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pipeline_stage.archived', 'resource_id' => $stage->id]);
     }
 }
