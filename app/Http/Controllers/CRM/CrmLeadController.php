@@ -21,6 +21,7 @@ use App\Models\UserViewPreference;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -390,13 +391,43 @@ class CrmLeadController extends Controller
         if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
             abort(422, 'Protected lifecycle stages cannot be archived.');
         }
-        if (Lead::query()->where('stage', $pipelineStage->stage_key)->exists()) {
-            abort(422, 'Move all leads from this stage before archiving it.');
+        $affected = Lead::query()->where('stage', $pipelineStage->stage_key)->count();
+        if ($affected > 0) {
+            abort(422, "Stage contains {$affected} lead(s); choose a destination and use the migration workflow.");
         }
         $pipelineStage->update(['is_active' => false, 'archived_at' => now()]);
         $auditLogger->log('pipeline_stage.archived', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
 
         return back()->with('status', "Stage {$pipelineStage->label} archived.");
+    }
+
+    public function migrateAndArchiveStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
+    {
+        $this->assertPipelineConfigurator($request);
+        if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
+            abort(422, 'Protected lifecycle stages cannot be archived.');
+        }
+        $validated = $request->validate(['destination_stage' => ['required', 'string', 'max:40'], 'confirm' => ['accepted']]);
+        if ($validated['destination_stage'] === $pipelineStage->stage_key) {
+            abort(422, 'Destination stage must differ from the archived stage.');
+        }
+
+        return DB::transaction(function () use ($request, $pipelineStage, $validated, $auditLogger) {
+            $destination = PipelineStage::query()->where('pipeline_key', $pipelineStage->pipeline_key)->where('stage_key', $validated['destination_stage'])->where('is_active', true)->firstOrFail();
+            $leads = Lead::query()->where('stage', $pipelineStage->stage_key)->lockForUpdate()->get();
+            foreach ($leads as $lead) {
+                if (is_array($pipelineStage->allowed_transitions) && $pipelineStage->allowed_transitions !== [] && ! in_array($destination->stage_key, $pipelineStage->allowed_transitions, true)) {
+                    abort(422, "Lead {$lead->lead_code} cannot transition to the selected destination.");
+                }
+            }
+            foreach ($leads as $lead) {
+                $lead->update(['stage' => $destination->stage_key, 'stage_entered_at' => now(), 'version_lock' => (int) $lead->version_lock + 1]);
+            }
+            $pipelineStage->update(['is_active' => false, 'archived_at' => now()]);
+            $auditLogger->log('pipeline_stage.migrated_and_archived', PipelineStage::class, $pipelineStage->id, null, ['destination_stage' => $destination->stage_key, 'affected_records' => $leads->count()], $request->user());
+
+            return back()->with('status', "Migrated {$leads->count()} lead(s) and archived {$pipelineStage->label}.");
+        });
     }
 
     public function restoreStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse

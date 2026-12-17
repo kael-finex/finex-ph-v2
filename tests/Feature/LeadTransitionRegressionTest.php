@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Domain\Pipeline\PipelineTransitionService;
+use App\Http\Middleware\EnsureMfaEnrolled;
 use App\Models\AuditLog;
 use App\Models\Lead;
 use App\Models\LeadChecklistItem;
@@ -255,13 +256,31 @@ class LeadTransitionRegressionTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('lost', $lead->fresh()->stage);
 
-        $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
+        $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now(), 'two_factor_confirmed_at' => now()]);
         $developer->assignRole('Developer');
+        $developer->forceFill(['two_factor_confirmed_at' => now()])->save();
         $this->assertTrue($developer->hasRole('Developer'));
         $this->actingAs($manager)->post('/crm/pipeline-stages', [
             'label' => 'Legal Review', 'color' => '#334155', 'description' => 'Custom review stage',
         ])->assertForbidden();
         $this->assertTrue($developer->hasRole('Developer'));
         $this->assertTrue(PipelineStage::query()->where('stage_key', 'lost')->firstOrFail()->is_protected);
+    }
+
+    public function test_only_developer_can_migrate_and_archive_populated_custom_stage_transactionally(): void
+    {
+        $this->withoutMiddleware(EnsureMfaEnrolled::class);
+        $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
+        $developer->assignRole('Developer');
+        $manager = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
+        $manager->assignRole('Sales Manager');
+        $custom = PipelineStage::query()->create(['pipeline_key' => 'leads_provisional', 'stage_key' => 'custom_review', 'label' => 'Custom Review', 'color' => '#111827', 'sort_order' => 8, 'is_active' => true, 'is_provisional' => true, 'classification' => 'custom', 'is_protected' => false, 'allowed_transitions' => ['qualified']]);
+        $lead = Lead::query()->create(['lead_code' => 'LD-MIGRATE-1', 'company_or_name' => 'Migration Corp', 'lead_source' => 'referral', 'stage' => 'custom_review', 'priority' => 'normal', 'assigned_cro_id' => $manager->id, 'created_by' => $manager->id]);
+
+        $this->actingAs($manager)->post("/crm/pipeline-stages/{$custom->id}/migrate-archive", ['destination_stage' => 'qualified', 'confirm' => '1'])->assertForbidden();
+        $this->actingAs($developer)->post("/crm/pipeline-stages/{$custom->id}/migrate-archive", ['destination_stage' => 'qualified', 'confirm' => '1'])->assertRedirect();
+        $this->assertSame('qualified', $lead->fresh()->stage);
+        $this->assertNotNull($custom->fresh()->archived_at);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'pipeline_stage.migrated_and_archived', 'resource_id' => $custom->id]);
     }
 }
