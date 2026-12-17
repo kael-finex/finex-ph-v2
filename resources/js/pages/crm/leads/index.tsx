@@ -96,6 +96,7 @@ export default function CrmLeadsIndex({
     const [createOpen, setCreateOpen] = useState(false);
     const [createStep, setCreateStep] = useState<1 | 2 | 3>(1);
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
+    const [deleteModal, setDeleteModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
     const [preview, setPreview] = useState<IndustryChecklistPreviewData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [stageModal, setStageModal] = useState<{ open: boolean; stage: PipelineStageConfig | null; mode: 'create' | 'edit' | 'archive' }>({
@@ -722,7 +723,7 @@ export default function CrmLeadsIndex({
                                         size="sm"
                                         variant="ghost"
                                         className="h-7 px-2 text-destructive"
-                                        onClick={() => router.delete(`/crm/leads/${lead.id}`)}
+                                        onClick={() => setDeleteModal({ lead, reason: '' })}
                                         aria-label={`Archive ${lead.lead_code}`}
                                     >
                                         <Trash2 className="h-3.5 w-3.5" />
@@ -762,6 +763,36 @@ export default function CrmLeadsIndex({
                     </div>
                 </DialogContent>
             </Dialog>
+            <Dialog open={!!deleteModal} onOpenChange={(o) => !o && setDeleteModal(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Archive Lead</DialogTitle>
+                        <DialogDescription>Provide an audit reason for archiving {deleteModal?.lead.lead_code}.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <Input
+                            value={deleteModal?.reason ?? ''}
+                            onChange={(e) => deleteModal && setDeleteModal({ ...deleteModal, reason: e.target.value })}
+                            placeholder="Reason for archiving lead..."
+                        />
+                        <Button
+                            variant="destructive"
+                            className="w-full"
+                            disabled={!deleteModal?.reason.trim()}
+                            onClick={() => {
+                                if (!deleteModal) return;
+                                router.delete(`/crm/leads/${deleteModal.lead.id}`, {
+                                    data: { deletion_reason: deleteModal.reason.trim() },
+                                    onSuccess: () => setDeleteModal(null),
+                                });
+                            }}
+                        >
+                            Confirm Archive
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
             <StageConfigurationModal
                 open={stageModal.open}
                 onOpenChange={(open) => setStageModal((prev) => ({ ...prev, open }))}

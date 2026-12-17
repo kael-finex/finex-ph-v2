@@ -70,10 +70,11 @@ const OPPORTUNITY_REQUIREMENTS = [
 ];
 
 interface MigrationPreviewState {
-    record_count: number;
+    affected_count: number;
+    eligible_count: number;
+    blocked_count: number;
     preview_token: string;
     blockers: string[];
-    eligible_destinations: Array<{ id: number; stage_key: string; label: string }>;
 }
 
 function getCookie(name: string): string {
@@ -156,8 +157,18 @@ export function StageConfigurationModal({
         }
     }, [open, stage, isCreate, initialMode]);
 
+    const eligibleDestinations = allStages.filter(
+        (s) => s.pipeline_key === pipelineKey && s.stage_key !== stage?.stage_key && !s.archived_at && s.is_active !== false,
+    );
+
     useEffect(() => {
         if (!open || mode !== 'archive' || !stage) return;
+        const targetKey = destinationStageKey || eligibleDestinations[0]?.stage_key || '';
+        if (!targetKey) return;
+        if (!destinationStageKey) {
+            setDestinationStageKey(targetKey);
+        }
+
         const loadPreview = async () => {
             setPreviewLoading(true);
             setPreviewError(null);
@@ -169,16 +180,13 @@ export function StageConfigurationModal({
                         Accept: 'application/json',
                         'X-XSRF-TOKEN': getCookie('XSRF-TOKEN'),
                     },
-                    body: JSON.stringify({}),
+                    body: JSON.stringify({ destination_stage: targetKey }),
                 });
                 const json = await res.json();
                 if (!res.ok) {
                     setPreviewError(json?.message || 'Unable to load migration preview.');
                 } else {
                     setPreview(json);
-                    if (Array.isArray(json.eligible_destinations) && json.eligible_destinations.length > 0) {
-                        setDestinationStageKey(json.eligible_destinations[0].stage_key);
-                    }
                 }
             } catch {
                 setPreviewError('Failed to connect to migration preview endpoint.');
@@ -187,7 +195,7 @@ export function StageConfigurationModal({
             }
         };
         void loadPreview();
-    }, [open, mode, stage]);
+    }, [open, mode, stage, destinationStageKey]);
 
     const toggleListItem = (list: string[], setList: (next: string[]) => void, value: string) => {
         setList(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
@@ -230,11 +238,12 @@ export function StageConfigurationModal({
             onSuccess: () => onOpenChange(false),
         };
 
-        if (preview && preview.record_count > 0) {
+        if (preview && preview.affected_count > 0) {
             router.post(
                 `/crm/pipeline-stages/${stage.id}/migrate-and-archive`,
                 {
-                    destination_stage_key: destinationStageKey,
+                    destination_stage: destinationStageKey,
+                    confirm: true,
                     preview_token: preview.preview_token,
                 },
                 options,
@@ -324,11 +333,11 @@ export function StageConfigurationModal({
                                 <div className="rounded-lg border bg-muted/30 p-3 text-sm">
                                     <p className="font-medium">
                                         Active records in <span className="font-semibold">{stage.label}</span>:{' '}
-                                        <span className="font-mono">{preview.record_count}</span>
+                                        <span className="font-mono">{preview.affected_count}</span>
                                     </p>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        {preview.record_count > 0
-                                            ? 'Populated stages must atomically migrate all active records to an eligible destination stage before archival.'
+                                        {preview.affected_count > 0
+                                            ? `Eligible to migrate: ${preview.eligible_count} · Blocked: ${preview.blocked_count}. Populated stages atomically migrate all eligible active records before archival.`
                                             : 'This stage has no active records and can be archived immediately.'}
                                     </p>
                                 </div>
@@ -346,7 +355,7 @@ export function StageConfigurationModal({
                                     </div>
                                 )}
 
-                                {preview.record_count > 0 && (
+                                {preview.affected_count > 0 && (
                                     <div>
                                         <label htmlFor="stage-migration-destination" className="mb-1.5 block text-sm font-medium">
                                             Destination Stage
@@ -357,7 +366,7 @@ export function StageConfigurationModal({
                                             onChange={(e) => setDestinationStageKey(e.target.value)}
                                             className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-ring"
                                         >
-                                            {preview.eligible_destinations.map((dest) => (
+                                            {eligibleDestinations.map((dest) => (
                                                 <option key={dest.stage_key} value={dest.stage_key}>
                                                     {dest.label} ({dest.stage_key})
                                                 </option>
@@ -380,11 +389,11 @@ export function StageConfigurationModal({
                                     previewLoading ||
                                     Boolean(previewError) ||
                                     Boolean(preview && preview.blockers.length > 0) ||
-                                    Boolean(preview && preview.record_count > 0 && !destinationStageKey)
+                                    Boolean(preview && preview.affected_count > 0 && !destinationStageKey)
                                 }
                                 onClick={handleArchiveOrMigrate}
                             >
-                                {submitting ? 'Processing...' : preview && preview.record_count > 0 ? 'Migrate Records & Archive' : 'Archive Stage'}
+                                {submitting ? 'Processing...' : preview && preview.affected_count > 0 ? 'Migrate Records & Archive' : 'Archive Stage'}
                             </Button>
                         </DialogFooter>
                     </div>

@@ -96,7 +96,7 @@ class PipelineStageAdministrationService
                 'pipeline_key' => $pipelineKey,
                 'stage_key' => $stageKey,
                 'label' => trim((string) $data['label']),
-                'color' => (string) $data['color'],
+                'color' => (string) ($data['color'] ?? '#0D9F80'),
                 'sort_order' => (int) ($data['sort_order'] ?? ($maxOrder + 1)),
                 'is_active' => true,
                 'is_provisional' => true,
