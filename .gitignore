@@ -65,6 +65,7 @@ bootstrap/cache/*
 !bootstrap/cache/.gitkeep
 dist/
 build/
+/test-results/
 
 # --- Database Dumps & Backups ---
 *.sql
