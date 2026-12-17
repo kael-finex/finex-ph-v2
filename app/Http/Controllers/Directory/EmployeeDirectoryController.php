@@ -116,10 +116,16 @@ class EmployeeDirectoryController extends Controller
 
     private function authorizeDirectoryRead(Request $request, User $user): void
     {
+        $viewer = $request->user();
+
         abort_unless(
-            $request->user()?->id === $user->id
-                || $request->user()?->can('users.view')
-                || $request->user()?->can('chatter.view'),
+            $viewer?->id === $user->id
+                || $viewer?->can('users.view')
+                || $viewer?->can('chatter.view')
+                || $viewer?->can('crm.view')
+                || $viewer?->can('loan-applications.view')
+                || $viewer?->can('tasks.view')
+                || $viewer?->can('activities.view'),
             403,
         );
     }

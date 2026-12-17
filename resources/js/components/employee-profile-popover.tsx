@@ -40,7 +40,29 @@ export function EmployeeProfilePopover({
     const [loading, setLoading] = useState(false);
     const [details, setDetails] = useState<EmployeeDetails | null>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
+    const rootRef = useRef<HTMLSpanElement>(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
     const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+
+        const closeOnOutsidePointer = (event: PointerEvent) => {
+            const target = event.target as Node | null;
+            if (target && (rootRef.current?.contains(target) || popoverRef.current?.contains(target))) return;
+            setOpen(false);
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+
+        document.addEventListener('pointerdown', closeOnOutsidePointer);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('pointerdown', closeOnOutsidePointer);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [open]);
 
     useEffect(() => {
         if (!open) return;
@@ -82,13 +104,14 @@ export function EmployeeProfilePopover({
     };
 
     return (
-        <span className={cn('relative inline-flex', className)}>
+        <span ref={rootRef} className={cn('relative inline-flex', className)}>
             <button
                 type="button"
                 ref={buttonRef}
                 className="inline-flex items-center gap-1.5 rounded-md text-left hover:bg-muted/70 focus:outline-none focus:ring-2 focus:ring-ring"
                 aria-expanded={open}
                 aria-label={`Open profile for ${employee.name}`}
+                onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => {
                     const next = !open;
                     setOpen(next);
@@ -103,7 +126,7 @@ export function EmployeeProfilePopover({
             </button>
 
             {open && popoverPosition && typeof document !== 'undefined' && createPortal(
-                <div className="fixed z-[100] w-64 rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl" style={{ top: popoverPosition.top, left: popoverPosition.left }}>
+                <div ref={popoverRef} className="fixed z-[100] w-64 rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl" style={{ top: popoverPosition.top, left: popoverPosition.left }}>
                     {loading && <p className="text-xs text-muted-foreground">Loading profile…</p>}
                     {!loading && details && (
                         <div className="space-y-2">
