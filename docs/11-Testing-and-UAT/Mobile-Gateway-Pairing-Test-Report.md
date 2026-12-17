@@ -18,7 +18,7 @@
 Command used:
 
 ```text
-APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= php artisan test tests/Feature/MobileGatewayCompatibilityTest.php
+$env:APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; php artisan test tests/Feature/MobileGatewayCompatibilityTest.php
 ```
 
 Result: **2 tests, 2 passed, 25 assertions** (isolated SQLite test database).
