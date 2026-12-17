@@ -13,6 +13,11 @@ status: complete
 
 ## Compatibility Findings & Risks
 
+### 0. Dependency security remediation (2026-12-17)
+- The previously reported high-severity Guzzle advisory `PKSA-m2sm-vwsc-j9wy` affected Guzzle `8.7.0` and was resolved with the compatible lock-file update to Guzzle `8.8.1` (and PSR-7 `3.7.0`).
+- The affected Symfony components were updated from `8.2.1` to `8.2.2` (`error-handler`, `http-foundation`, `http-kernel`, `mailer`, `mime`, `routing`, and `serializer`).
+- `composer audit --no-interaction` now reports no advisories. No audit suppression, TLS weakening, or unrelated major-version upgrade was used.
+
 ### 1. Laravel Horizon on Native Windows PHP (High Risk)
 - `php -m` confirms `ext-pcntl` and `ext-posix` are **not available** on native Windows PHP `8.5.13`.
 - **Impact:** Laravel Horizon requires `pcntl` and `posix` and **cannot run natively on Windows PHP**.
