@@ -5,10 +5,12 @@ namespace Tests\Feature\Collections;
 use App\Domain\Collections\CollectionService;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Domain\LoanServicing\LoanServicingService;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\Client;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
 use App\Models\User;
+use Database\Seeders\AccountingEnterpriseSeeder;
 use Database\Seeders\CreditAssessmentWorkflowSeeder;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
@@ -35,7 +37,9 @@ class CollectionsAndExtensionsTest extends TestCase
             EnterpriseOrgAndRbacSeeder::class,
             WorkflowTemplateSeeder::class,
             CreditAssessmentWorkflowSeeder::class,
+            AccountingEnterpriseSeeder::class,
         ]);
+        AccountingPostingRule::query()->whereIn('event_code', ['loan_disbursement', 'loan_principal_repayment', 'loan_interest_collection'])->update(['config_status' => 'approved', 'auto_post' => true]);
     }
 
     public function test_dual_signature_ar_projection_extension_lifecycle_and_bounced_cheque_escalation(): void

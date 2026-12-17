@@ -5,12 +5,14 @@ namespace Tests\Feature\E2E;
 use App\Domain\Collections\CollectionService;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Domain\LoanServicing\LoanServicingService;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\InsuranceRecord;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
 use App\Models\LoanDocumentation;
 use App\Models\User;
+use Database\Seeders\AccountingEnterpriseSeeder;
 use Database\Seeders\ChecklistCatalogSeeder;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
@@ -38,6 +40,8 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->seed(OfficialRolesSeeder::class);
         $this->seed(ChecklistCatalogSeeder::class);
         $this->seed(PipelineStageSeeder::class);
+        $this->seed(AccountingEnterpriseSeeder::class);
+        AccountingPostingRule::query()->whereIn('event_code', ['loan_disbursement', 'loan_principal_repayment', 'loan_interest_collection'])->update(['config_status' => 'approved', 'auto_post' => true]);
     }
 
     private function roleUser(string $role, array $extra = []): User

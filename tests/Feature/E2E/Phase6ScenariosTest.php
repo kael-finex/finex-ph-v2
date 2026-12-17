@@ -7,6 +7,7 @@ use App\Domain\Collections\CollectionService;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Domain\LoanServicing\LoanServicingService;
 use App\Events\WorkflowSynchronized;
+use App\Models\Accounting\AccountingPostingRule;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\Department;
@@ -15,6 +16,7 @@ use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
 use App\Models\PrivacyRequest;
 use App\Models\User;
+use Database\Seeders\AccountingEnterpriseSeeder;
 use Database\Seeders\ChecklistCatalogSeeder;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
@@ -40,6 +42,8 @@ class Phase6ScenariosTest extends TestCase
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
         $this->seed(ChecklistCatalogSeeder::class);
+        $this->seed(AccountingEnterpriseSeeder::class);
+        AccountingPostingRule::query()->whereIn('event_code', ['loan_disbursement', 'loan_principal_repayment', 'loan_interest_collection'])->update(['config_status' => 'approved', 'auto_post' => true]);
     }
 
     private function userWithRole(string $role, array $extraPerms = []): User
@@ -230,8 +234,8 @@ class Phase6ScenariosTest extends TestCase
         $this->actingAs($cro)->get('/executive/dashboard')->assertForbidden();
 
         // Scenario M (Accounting Journal Idempotency)
-        $acct1 = ChartOfAccount::query()->create(['account_code' => '1010', 'account_name' => 'Cash', 'account_type' => 'asset']);
-        $acct2 = ChartOfAccount::query()->create(['account_code' => '1200', 'account_name' => 'Loans', 'account_type' => 'asset']);
+        $acct1 = ChartOfAccount::query()->firstOrCreate(['account_code' => '1010'], ['account_name' => 'Cash', 'account_type' => 'asset']);
+        $acct2 = ChartOfAccount::query()->firstOrCreate(['account_code' => '1200'], ['account_name' => 'Loans', 'account_type' => 'asset']);
         $accSvc = app(AccountingGovernanceService::class);
         $je1 = $accSvc->createJournalEntry(['entry_date' => '2026-12-15', 'description' => 'Idempotent JE', 'idempotency_key' => 'JE-E2E-1'], [
             ['chart_of_account_id' => $acct1->id, 'debit_amount' => '1000.00', 'credit_amount' => '0.00'],
