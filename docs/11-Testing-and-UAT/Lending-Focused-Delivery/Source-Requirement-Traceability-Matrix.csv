@@ -1,0 +1,14 @@
+Requirement,Source section,FINEX implementation,Status,Acceptance evidence needed
+Lead to Credit Review,Guide Stage table,Lead conversion and Opportunity pipeline,Implemented but unverified,Role-authorized browser lifecycle
+Return incomplete deal,Guide Opportunity Review,returnToLeads service and route,Implemented but unverified,Reason/count/checklist/audit assertions
+Investigation schedule and visit,Guide Scheduled,Investigation scheduling services,Implemented but unverified,Assignment and concurrency test
+AML and compliance gate,Guide Gather Complete Documents,Compliance screening models/controllers,Partially implemented,Server-side For Approval block
+Credit memo,Guide Gather Complete Documents,Origination/credit memo services,Partially implemented,Amount/term/rate persistence
+CEO/COO approval,Guide For Approval,Approval and committee services,Partially implemented,SoD and override evidence
+Term sheet computation,Guide Processing Contract,LoanComputationService,Implemented but unverified,Exact Gelmar numeric example
+Signed contract gate,Guide Processing Contract,Contract/document workflow,Implemented but unverified,Signed evidence blocks transition
+Insurance gate,Guide Processing Insurance,Insurance workflow,Implemented but unverified,Policy upload blocks release
+Release to loan,Guide Disbursement,Disbursement and servicing services,Implemented but unverified,Idempotent release and loan creation
+PDC deposit date,Guide Collections rule,Cheque/collection services,Partially implemented,2/10/17/25 and holiday test
+Bounced cheque case,Guide Bounced,CollectionController and services,Partially implemented,Case creation and notification test
+Fully paid closure,Guide Fully Paid,Loan servicing/payment state,Missing or unverified,All payments paid and security-cheque return

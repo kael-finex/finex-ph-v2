@@ -6,16 +6,28 @@ status: active
 
 # Development Roadmap
 
-## Phase 0 — Environment & Documentation Foundation (Current)
-- Windows environment inspection and tooling verification
-- Graphify + Antigravity integration
-- Obsidian vault setup (`docs/`)
-- Git initialization (`main`) and `.gitignore`
-- Project rules (`AGENTS.md`) and initial documentation
+## Current delivery: Lending-focused workflow to December 30, 2026
 
-## Future Phases (Pending Approval)
-- **Phase 1+:** Application package installation (Sanctum, Spatie Permission, Horizon, Reverb), database schema design, authentication, RBAC, and lending modules.
-- *Rule:* Do not proceed to another development phase without explicit user approval.
+1. Lost-stage correction and controlled verification.
+2. CRM protection and development freeze.
+3. Downstream architecture inventory and source mapping.
+4. Credit Review and returned applications.
+5. Credit Investigation and scheduling.
+6. Credit Assessment, AML and compliance.
+7. CEO/COO approval and controlled overrides.
+8. Loan computation.
+9. Contracts, insurance, release approval and disbursement.
+10. Loan account creation and repayment schedules.
+11. PDC management and deposit-date handling.
+12. Collections dashboard, activities, clearance and bounced-cheque cases.
+13. Complete lending lifecycle verification and independent QA.
+14. Staff testing and sign-off target.
+
+## Deferred
+
+Dynamic Kanban expansion, Unified Conversations expansion, full Accounting ERP, corporate reconciliation unrelated to lending, HRIS and Payroll are deferred. See [[Deferred-Feature-Register]].
+
+Production financial policies remain subject to stakeholder approval.
 
 ## Related
 - [[Home]]
