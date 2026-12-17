@@ -13,12 +13,16 @@ class EmployeeProfile extends Model
         'display_title',
         'work_phone',
         'hired_at',
+        'avatar_path',
+        'avatar_mime',
+        'avatar_updated_at',
     ];
 
     protected function casts(): array
     {
         return [
             'hired_at' => 'date',
+            'avatar_updated_at' => 'datetime',
         ];
     }
 

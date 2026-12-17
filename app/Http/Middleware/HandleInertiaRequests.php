@@ -3,8 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Domain\Auth\EnterpriseAuthorizationService;
+use App\Domain\Notifications\RoleNotificationFeedService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use Spatie\Permission\Models\Permission;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -18,6 +20,7 @@ class HandleInertiaRequests extends Middleware
     public function share(Request $request): array
     {
         $user = $request->user();
+        $user?->loadMissing('employeeProfile');
         $memberships = $user
             ? $user->departmentMemberships()->where('is_active', true)->with(['department:id,code,name', 'position:id,title'])->get()
             : collect();
@@ -42,13 +45,16 @@ class HandleInertiaRequests extends Middleware
                     'must_change_password' => $user->must_change_password,
                     'mfa_enforced' => $user->mfa_enforced,
                     'has_mfa' => $user->hasEnrolledMfa(),
+                    'avatar' => $user->employeeProfile?->avatar_path ? route('directory.employees.avatar', $user) : null,
+                    'display_title' => $user->employeeProfile?->display_title,
+                    'employee_code' => $user->employeeProfile?->employee_code,
                 ] : null,
                 'roles' => $user ? $user->getRoleNames()->values()->all() : [],
                 'primary_role' => $user ? $authService->resolvePrimaryRole($user) : null,
                 'default_dashboard' => $user ? $authService->resolveDefaultDashboard($user) : '/login',
                 'permissions' => $user
                     ? ($user->hasRole('Developer')
-                        ? \Spatie\Permission\Models\Permission::query()->pluck('name')->values()->all()
+                        ? Permission::query()->pluck('name')->values()->all()
                         : $user->getAllPermissions()->pluck('name')->values()->all())
                     : [],
                 'applications' => $user ? $authService->resolveAvailableApplications($user) : [],
@@ -68,7 +74,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'notifications' => [
                 'unread_count' => $user
-                    ? app(\App\Domain\Notifications\RoleNotificationFeedService::class)->getUnreadCount($user)
+                    ? app(RoleNotificationFeedService::class)->getUnreadCount($user)
                     : 0,
             ],
             'flash' => [

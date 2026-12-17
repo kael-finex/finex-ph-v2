@@ -24,6 +24,7 @@ use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\Communications\ConversationsController;
 use App\Http\Controllers\CRM\CrmLeadController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Directory\EmployeeDirectoryController;
 use App\Http\Controllers\Documents\FileExplorerController;
 use App\Http\Controllers\Executive\ExecutiveDashboardController;
 use App\Http\Controllers\Governance\OperationsController;
@@ -147,12 +148,14 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
 
         Route::get('instances', [WorkflowInstanceController::class, 'index'])->name('instances.index');
         Route::post('instances', [WorkflowInstanceController::class, 'store'])->name('instances.store');
+        Route::get('instances/{instance}/details', [WorkflowInstanceController::class, 'details'])->name('instances.details');
         Route::get('instances/{instance}', [WorkflowInstanceController::class, 'show'])->name('instances.show');
         Route::post('instances/{instance}/transition', [WorkflowInstanceController::class, 'transition'])->name('instances.transition');
 
         Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');
         Route::post('instances/{instance}/tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::post('tasks/{task}/complete', [TaskController::class, 'complete'])->name('tasks.complete');
+        Route::post('tasks/{task}/delegate', [TaskController::class, 'delegate'])->name('tasks.delegate');
 
         Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
         Route::post('instances/{instance}/approvals', [ApprovalController::class, 'store'])->name('approvals.store');
@@ -183,10 +186,21 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::delete('saved-filters/{savedFilter}', [SavedViewController::class, 'destroyFilter'])->name('saved-filters.destroy');
     });
 
+    Route::prefix('directory/employees')->name('directory.employees.')->group(function () {
+        Route::get('{user}', [EmployeeDirectoryController::class, 'show'])->name('show');
+        Route::get('{user}/avatar', [EmployeeDirectoryController::class, 'avatar'])->name('avatar');
+    });
+
+    Route::post('settings/profile/avatar', [EmployeeDirectoryController::class, 'updateAvatar'])->name('profile.avatar.update');
+    Route::delete('settings/profile/avatar', [EmployeeDirectoryController::class, 'removeAvatar'])->name('profile.avatar.remove');
+
     Route::prefix('conversations')->name('conversations.')->group(function () {
         Route::get('/', fn () => redirect('/lending/clients'))->name('index');
         Route::post('send', [ConversationsController::class, 'send'])->name('send');
         Route::post('sync-email', [ConversationsController::class, 'syncEmail'])->name('sync-email');
+        Route::get('messages/{message}/attachments/{index}', [ConversationsController::class, 'viewAttachment'])
+            ->whereNumber('index')
+            ->name('attachments.view');
         Route::post('call', [ConversationsController::class, 'requestCall'])->name('call');
         Route::post('{conversation}/status', [ConversationsController::class, 'updateStatus'])->name('status');
     });
@@ -236,6 +250,10 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('/', [OpportunityController::class, 'index'])->name('index');
         Route::get('{loanApplication}', [OpportunityController::class, 'show'])->name('show');
         Route::post('{loanApplication}/transition', [OpportunityController::class, 'transition'])->name('transition');
+        Route::post('{loanApplication}/workflow-milestones', [OpportunityController::class, 'updateWorkflowMilestone'])->name('workflow-milestones');
+        Route::post('{loanApplication}/checklist-requirements', [OpportunityController::class, 'updateApprovalRequirements'])->name('checklist-requirements');
+        Route::post('{loanApplication}/checklist-items/{item}/review', [OpportunityController::class, 'reviewChecklistItem'])->name('checklist-items.review');
+        Route::post('{loanApplication}/return-to-leads', [OpportunityController::class, 'returnToLeads'])->name('return-to-leads');
     });
 
     // Phase 5: Credit Assessment & Loan Origination
@@ -247,6 +265,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('clients', [ClientController::class, 'index'])->name('clients.index');
         Route::post('clients', [ClientController::class, 'store'])->name('clients.store');
         Route::get('clients/{client}', [ClientController::class, 'show'])->name('clients.show');
+        Route::patch('clients/{client}', [ClientController::class, 'update'])->name('clients.update');
         Route::delete('clients/{client}', [ClientController::class, 'destroy'])->name('clients.destroy');
         Route::get('clients/{client}/workspace', [ClientController::class, 'workspace'])->name('clients.workspace');
         Route::post('clients/{client}/review-duplicate', [ClientController::class, 'reviewDuplicate'])->name('clients.review-duplicate');
@@ -278,7 +297,9 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('handoffs/{handoff}/acknowledge', [CreditAssessmentController::class, 'acknowledgeHandoff'])->name('handoffs.acknowledge');
 
         Route::post('applications/{loanApplication}/calculations', [LoanServicingController::class, 'storeCalculation'])->name('loan-applications.calculations.store');
+        Route::post('applications/{loanApplication}/disbursements/prepare', [LoanServicingController::class, 'prepareDisbursement'])->name('loan-applications.disbursements.prepare');
         Route::post('disbursements/{disbursementRequest}/approve', [LoanServicingController::class, 'approveDisbursement'])->name('disbursements.approve');
+        Route::post('disbursements/{disbursementRequest}/release', [LoanServicingController::class, 'releaseDisbursement'])->name('disbursements.release');
         Route::get('servicing', [LoanServicingController::class, 'index'])->name('servicing.index');
         Route::get('investigations', [LendingWorkspaceController::class, 'investigations'])->name('lending.investigations');
         Route::get('contracts', [LendingWorkspaceController::class, 'contracts'])->name('lending.contracts');

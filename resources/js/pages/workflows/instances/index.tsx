@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
+import { WorkflowInstanceRecordModal } from '@/components/workflows/WorkflowInstanceRecordModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,9 +13,11 @@ import { usePermissions } from '@/hooks/use-permissions';
 export default function WorkflowInstancesIndex({
     instances,
     definitions,
+    users,
     filters,
 }: {
     instances: { data: any[] };
+    users: Array<{ id: number; name: string }>;
     definitions: Array<{
         id: number;
         code: string;
@@ -33,6 +36,7 @@ export default function WorkflowInstancesIndex({
     const [view, setView] = useState<ViewType>('kanban');
     const [search, setSearch] = useState(filters.search);
     const [transitionError, setTransitionError] = useState<string | null>(null);
+    const [selectedCard, setSelectedCard] = useState<KanbanCardItem | null>(null);
 
     const createForm = useForm({
         workflow_definition_id: definitions[0]?.id ?? 0,
@@ -74,6 +78,7 @@ export default function WorkflowInstancesIndex({
         status: inst.status,
         version_lock: inst.version_lock,
         assigned_user: inst.assigned_user?.name ?? null,
+        assigned_employee: inst.assigned_employee ?? null,
         department: inst.assigned_department?.name ?? null,
         sla_status: inst.sla_instances?.[0]?.status ?? null,
         documents_count: inst.documents_count,
@@ -183,7 +188,7 @@ export default function WorkflowInstancesIndex({
                 )}
 
                 {view === 'kanban' ? (
-                    <KanbanBoard columns={columns} cards={cards} onCardMove={handleCardMove} />
+                    <KanbanBoard columns={columns} cards={cards} onCardMove={handleCardMove} onCardOpen={setSelectedCard} />
                 ) : (
                     <DataTable
                         title="Workflow Instances"
@@ -250,6 +255,12 @@ export default function WorkflowInstancesIndex({
                     />
                 )}
             </div>
+            <WorkflowInstanceRecordModal
+                instanceId={selectedCard?.id ?? null}
+                open={selectedCard !== null}
+                users={users}
+                onClose={() => setSelectedCard(null)}
+            />
         </>
     );
 }

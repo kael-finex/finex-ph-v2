@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { usePermissions } from '@/hooks/use-permissions';
+import { EmployeeProfilePopover } from '@/components/employee-profile-popover';
 
 export default function WorkflowInstanceShow({
     instance,
@@ -12,16 +13,18 @@ export default function WorkflowInstanceShow({
     activities,
     isFollowing,
     documentTypes,
+    users,
 }: {
     instance: any;
     comments: any[];
     activities: any[];
     isFollowing: boolean;
     documentTypes: Array<{ id: number; code: string; name: string }>;
+    users: Array<{ id: number; name: string }>;
 }) {
     const { can } = usePermissions();
-    const commentForm = useForm({ body: '' });
-    const taskForm = useForm({ title: '', priority: 'normal' });
+    const commentForm = useForm<{ body: string; parent_comment_id: number | null }>({ body: '', parent_comment_id: null });
+    const taskForm = useForm({ title: '', priority: 'normal', required_role: '', assigned_user_id: '' });
     const docForm = useForm<{ document_type_id: number; title: string; file: File | null }>({
         document_type_id: documentTypes[0]?.id ?? 0,
         title: '',
@@ -113,14 +116,32 @@ export default function WorkflowInstanceShow({
                             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="h-4 w-4" /> Tasks ({instance.tasks.length}) & Approvals ({instance.approval_requests.length})</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
                                 {can('tasks.create') && (
-                                    <form onSubmit={(e) => { e.preventDefault(); taskForm.post(`/workflows/instances/${instance.id}/tasks`, { onSuccess: () => taskForm.reset('title') }); }} className="flex gap-2">
+                                    <form onSubmit={(e) => { e.preventDefault(); taskForm.post(`/workflows/instances/${instance.id}/tasks`, { onSuccess: () => taskForm.reset('title', 'required_role', 'assigned_user_id') }); }} className="flex flex-wrap gap-2">
                                         <Input placeholder="New task title..." value={taskForm.data.title} onChange={(e) => taskForm.setData('title', e.target.value)} required />
+                                        <Input placeholder="Required role (optional)" value={taskForm.data.required_role} onChange={(e) => taskForm.setData('required_role', e.target.value)} className="w-48" />
+                                        <select className="h-9 rounded-md border bg-background px-2 text-xs" value={taskForm.data.assigned_user_id} onChange={(e) => taskForm.setData('assigned_user_id', e.target.value)}>
+                                            <option value="">Unassigned</option>
+                                            {users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
+                                        </select>
                                         <Button type="submit" size="sm">Add Task</Button>
                                     </form>
                                 )}
                                 {instance.tasks.map((t: any) => (
                                     <div key={t.id} className="flex items-center justify-between rounded border p-2 text-sm">
-                                        <span>{t.reference_no}: {t.title}</span>
+                                        <div className="min-w-0">
+                                            <div className="font-medium">{t.reference_no}: {t.title}</div>
+                                            <div className="text-[11px] text-muted-foreground">Required role: {t.required_role ?? 'Pending configuration'}</div>
+                                            {t.assignee && (
+                                                <EmployeeProfilePopover
+                                                    employee={{
+                                                        id: t.assignee.id,
+                                                        name: t.assignee.name,
+                                                        avatar: t.assignee.employee_profile?.avatar_path ? `/directory/employees/${t.assignee.id}/avatar` : null,
+                                                    }}
+                                                    className="mt-1 text-xs"
+                                                />
+                                            )}
+                                        </div>
                                         <div className="flex items-center gap-2">
                                             <Badge variant="outline">{t.status}</Badge>
                                             {can('tasks.complete') && t.status !== 'completed' && (
@@ -138,16 +159,21 @@ export default function WorkflowInstanceShow({
                             <CardHeader><CardTitle className="text-base">Chatter & Timeline</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
                                 {can('chatter.comment') && (
-                                    <form onSubmit={(e) => { e.preventDefault(); commentForm.post(`/workflows/instances/${instance.id}/comments`, { onSuccess: () => commentForm.reset('body') }); }} className="flex gap-2">
-                                        <Input placeholder="Internal comment..." value={commentForm.data.body} onChange={(e) => commentForm.setData('body', e.target.value)} required />
+                                    <form onSubmit={(e) => { e.preventDefault(); commentForm.post(`/workflows/instances/${instance.id}/comments`, { onSuccess: () => commentForm.reset('body', 'parent_comment_id') }); }} className="flex gap-2">
+                                        <Input placeholder={commentForm.data.parent_comment_id ? 'Reply to update...' : 'Internal comment...'} value={commentForm.data.body} onChange={(e) => commentForm.setData('body', e.target.value)} required />
                                         <Button type="submit" size="sm">Post</Button>
+                                        {commentForm.data.parent_comment_id && <Button type="button" variant="ghost" size="sm" onClick={() => commentForm.setData('parent_comment_id', null)}>Cancel reply</Button>}
                                     </form>
                                 )}
                                 <div className="max-h-64 space-y-2 overflow-y-auto">
                                     {comments.map((c) => (
                                         <div key={c.id} className="rounded border p-2 text-xs">
-                                            <div className="font-medium">{c.author?.name ?? 'System'} {c.is_system_generated && <Badge variant="outline" className="ml-1 text-[9px]">System</Badge>}</div>
+                                            <div className="flex items-center gap-1 font-medium">
+                                                {c.author ? <EmployeeProfilePopover employee={{ id: c.author.id, name: c.author.name, avatar: c.author.employee_profile?.avatar_path ? `/directory/employees/${c.author.id}/avatar` : null }} /> : 'System'}
+                                                {c.is_system_generated && <Badge variant="outline" className="ml-1 text-[9px]">System</Badge>}
+                                            </div>
                                             <div className="mt-1 text-muted-foreground">{c.body}</div>
+                                            {can('chatter.comment') && !c.is_system_generated && <Button type="button" variant="ghost" size="sm" className="mt-1 h-6 px-1.5 text-[11px]" onClick={() => commentForm.setData('parent_comment_id', c.id)}>Reply</Button>}
                                         </div>
                                     ))}
                                 </div>

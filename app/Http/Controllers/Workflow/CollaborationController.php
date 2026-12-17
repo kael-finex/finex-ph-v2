@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Workflow;
 use App\Domain\Collaboration\ActivityService;
 use App\Domain\Collaboration\ChatterService;
 use App\Http\Controllers\Controller;
+use App\Models\CreditInvestigation;
+use App\Models\LoanApplication;
 use App\Models\RecordActivity;
 use App\Models\RecordFollower;
+use App\Models\User;
 use App\Models\UserViewPreference;
 use App\Models\WorkflowInstance;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +44,7 @@ class CollaborationController extends Controller
         $isCroOrSales = $user->hasAnyRole(['Client Relations Officer', 'Sales Manager']);
 
         if ($hasGlobalInvestigationScope || $isInvestigator || $isCroOrSales) {
-            $investigations = \App\Models\CreditInvestigation::query()
+            $investigations = CreditInvestigation::query()
                 ->with(['loanApplication:id,application_no,opportunity_stage,primary_client_id,assigned_cro_id', 'loanApplication.primaryClient:id,display_name', 'investigator:id,name'])
                 ->whereNotNull('scheduled_date')
                 ->when(! $hasGlobalInvestigationScope && $isInvestigator, fn ($q) => $q->where('assigned_investigator_id', $user->id))
@@ -78,10 +81,10 @@ class CollaborationController extends Controller
             'todayAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) === $todayManila && $i->appointment_status === 'scheduled')->values(),
             'upcomingAppointments' => $investigations->filter(fn ($i) => substr((string) $i->scheduled_date, 0, 10) > $todayManila && $i->appointment_status === 'scheduled')->values(),
             'investigators' => $canSchedule
-                ? \App\Models\User::query()->where('account_status', 'active')->role(['Credit Investigator', 'Credit Assessment Department'])->orderBy('name')->get(['id', 'name'])
+                ? User::query()->where('account_status', 'active')->role(['Credit Investigator', 'Credit Assessment Department'])->orderBy('name')->get(['id', 'name'])
                 : [],
             'opportunitiesForScheduling' => $canSchedule
-                ? \App\Models\LoanApplication::query()
+                ? LoanApplication::query()
                     ->with('primaryClient:id,display_name')
                     ->whereIn('opportunity_stage', ['new', 'scheduled'])
                     ->orderByDesc('id')
@@ -103,11 +106,16 @@ class CollaborationController extends Controller
 
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:2000'],
+            'parent_comment_id' => ['nullable', 'integer', 'exists:record_comments,id'],
             'mentions' => ['array'],
             'mentions.*' => ['integer', 'exists:users,id'],
         ]);
 
-        $service->postComment($instance, $request->user(), $validated['body'], $validated['mentions'] ?? []);
+        try {
+            $service->postComment($instance, $request->user(), $validated['body'], $validated['mentions'] ?? [], $validated['parent_comment_id'] ?? null);
+        } catch (\InvalidArgumentException $e) {
+            return back()->withErrors(['body' => $e->getMessage()]);
+        }
 
         return back()->with('status', 'Comment posted.');
     }

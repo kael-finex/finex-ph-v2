@@ -22,6 +22,7 @@ import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmployeeProfilePopover } from '@/components/employee-profile-popover';
 
 export interface KanbanColumnDef {
     id: string;
@@ -48,6 +49,9 @@ export interface KanbanCardItem {
     status: string;
     version_lock: number;
     assigned_user?: string | null;
+    assigned_employee?: { id: number; name: string; avatar?: string | null; role?: string | null; department?: string | null; position?: string | null } | null;
+    required_role?: string | null;
+    delegation?: { from_user: string; at?: string | null; note?: string | null } | null;
     department?: string | null;
     sla_status?: string | null;
     due_at?: string | null;
@@ -93,19 +97,28 @@ function KanbanCardBody({
                 {card.title}
             </p>
 
-            {(card.department || card.assigned_user) && (
+            {(card.department || card.assigned_user || card.assigned_employee || card.required_role) && (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                     {card.department && (
                         <span className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
                             {card.department}
                         </span>
                     )}
-                    {card.assigned_user && (
+                    {card.assigned_employee ? (
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                            <EmployeeProfilePopover employee={card.assigned_employee} className="max-w-48" />
+                            <span className="truncate">{card.assigned_employee.role ?? 'Role pending'}</span>
+                        </span>
+                    ) : card.assigned_user ? (
                         <span className="inline-flex items-center gap-1 truncate">
                             <UserIcon className="h-3 w-3 shrink-0" />
                             <span className="truncate">{card.assigned_user}</span>
                         </span>
+                    ) : (
+                        <span>Unassigned</span>
                     )}
+                    {card.required_role && <span className="w-full truncate">Required: {card.required_role}</span>}
+                    {card.delegation && <span className="w-full truncate text-primary">Delegated from {card.delegation.from_user}</span>}
                 </div>
             )}
 
@@ -204,10 +217,12 @@ function KanbanCardBody({
 function DraggableCard({
     card,
     onKeyboardMove,
+    onCardOpen,
     wasDraggingRef,
 }: {
     card: KanbanCardItem;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    onCardOpen?: (card: KanbanCardItem) => void;
     wasDraggingRef: React.MutableRefObject<boolean>;
 }) {
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -217,7 +232,11 @@ function DraggableCard({
 
     const handleCardClick = () => {
         if (isDragging || wasDraggingRef.current) return;
-        router.visit(card.href);
+        if (onCardOpen) {
+            onCardOpen(card);
+        } else {
+            router.visit(card.href);
+        }
     };
 
     return (
@@ -250,6 +269,7 @@ function DroppableColumn({
     collapsed,
     onToggleCollapse,
     onKeyboardMove,
+    onCardOpen,
     activeCard,
     canDrop,
     wasDraggingRef,
@@ -259,6 +279,7 @@ function DroppableColumn({
     collapsed: boolean;
     onToggleCollapse: () => void;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    onCardOpen?: (card: KanbanCardItem) => void;
     activeCard: KanbanCardItem | null;
     canDrop?: (sourceColId: string, targetColId: string) => boolean;
     wasDraggingRef: React.MutableRefObject<boolean>;
@@ -365,6 +386,7 @@ function DroppableColumn({
                             key={c.id}
                             card={c}
                             onKeyboardMove={onKeyboardMove}
+                            onCardOpen={onCardOpen}
                             wasDraggingRef={wasDraggingRef}
                         />
                     ))
@@ -379,6 +401,7 @@ export function KanbanBoard({
     cards,
     onCardMove,
     onKeyboardMove,
+    onCardOpen,
     canDrop,
     fullHeight = true,
 }: {
@@ -386,6 +409,7 @@ export function KanbanBoard({
     cards: KanbanCardItem[];
     onCardMove?: (card: KanbanCardItem, targetColumnId: string) => void;
     onKeyboardMove?: (card: KanbanCardItem) => void;
+    onCardOpen?: (card: KanbanCardItem) => void;
     canDrop?: (sourceColId: string, targetColId: string) => boolean;
     fullHeight?: boolean;
 }) {
@@ -479,6 +503,7 @@ export function KanbanBoard({
                             setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
                         }
                         onKeyboardMove={onKeyboardMove}
+                        onCardOpen={onCardOpen}
                         activeCard={activeCard}
                         canDrop={canDrop}
                         wasDraggingRef={wasDraggingRef}

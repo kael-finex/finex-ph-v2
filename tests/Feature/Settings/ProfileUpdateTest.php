@@ -4,6 +4,8 @@ namespace Tests\Feature\Settings;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -138,5 +140,48 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('profile.edit'));
 
         $this->assertNotNull($user->fresh());
+    }
+
+    public function test_employee_can_upload_and_remove_a_profile_photo(): void
+    {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        $response = $this
+            ->actingAs($user)
+            ->post(route('profile.avatar.update'), [
+                'avatar' => UploadedFile::fake()->image('profile.png', 80, 80),
+            ]);
+
+        $response->assertSessionHasNoErrors()->assertRedirect();
+        $profile = $user->employeeProfile()->firstOrFail();
+        $this->assertNotNull($profile->avatar_path);
+        Storage::disk('local')->assertExists($profile->avatar_path);
+        $this->get(route('directory.employees.avatar', $user))->assertOk();
+
+        $this->actingAs($user)
+            ->delete(route('profile.avatar.remove'))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertNull($profile->fresh()->avatar_path);
+        Storage::disk('local')->assertMissing($profile->avatar_path);
+    }
+
+    public function test_employee_directory_exposes_authorized_identity_but_rejects_unauthorized_users(): void
+    {
+        $employee = User::factory()->create(['name' => 'Synthetic Employee']);
+        $viewer = User::factory()->create();
+        $employee->employeeProfile()->create(['display_title' => 'Synthetic Analyst']);
+
+        $this->actingAs($viewer)
+            ->getJson(route('directory.employees.show', $employee))
+            ->assertForbidden();
+
+        $this->actingAs($employee)
+            ->getJson(route('directory.employees.show', $employee))
+            ->assertOk()
+            ->assertJsonPath('employee.name', 'Synthetic Employee')
+            ->assertJsonPath('employee.display_title', 'Synthetic Analyst');
     }
 }

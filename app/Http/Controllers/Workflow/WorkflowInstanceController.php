@@ -16,6 +16,7 @@ use App\Models\UserViewPreference;
 use App\Models\WorkflowDefinition;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowTransition;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -24,6 +25,20 @@ use Throwable;
 
 class WorkflowInstanceController extends Controller
 {
+    private function authorizeInstanceAccess(Request $request, WorkflowInstance $instance): void
+    {
+        abort_unless($request->user()?->can('workflow-instances.view'), 403);
+
+        $user = $request->user();
+        if (
+            ! $user->hasRole('System Administrator')
+            && $instance->assigned_user_id !== $user->id
+            && ($instance->assigned_department_id === null || ! $user->belongsToDepartment($instance->assigned_department_id))
+        ) {
+            abort(403, 'Unauthorized department/record access.');
+        }
+    }
+
     public function index(Request $request): Response
     {
         abort_unless($request->user()?->can('workflow-instances.view'), 403);
@@ -42,6 +57,9 @@ class WorkflowInstanceController extends Controller
                 'currentStep:id,step_code,title,sequence,is_mandatory_gate,requires_approval',
                 'assignedDepartment:id,code,name',
                 'assignedUser:id,name',
+                'assignedUser.employeeProfile:id,user_id,avatar_path,display_title',
+                'assignedUser.primaryDepartmentMembership.department:id,name',
+                'assignedUser.primaryDepartmentMembership.position:id,title',
                 'slaInstances' => fn ($q) => $q->latest()->limit(1),
                 'tags:id,name,color',
             ])
@@ -60,7 +78,18 @@ class WorkflowInstanceController extends Controller
             ->when($priority !== '', fn ($q) => $q->where('priority', $priority))
             ->when($definitionId !== null, fn ($q) => $q->where('workflow_definition_id', $definitionId));
 
-        $instances = $query->latest('updated_at')->paginate(30)->withQueryString();
+        $instances = $query->latest('updated_at')->paginate(30)->withQueryString()->through(function (WorkflowInstance $instance): WorkflowInstance {
+            $instance->setAttribute('assigned_employee', $instance->assignedUser ? [
+                'id' => $instance->assignedUser->id,
+                'name' => $instance->assignedUser->name,
+                'avatar' => $instance->assignedUser->employeeProfile?->avatar_path ? route('directory.employees.avatar', $instance->assignedUser) : null,
+                'role' => $instance->assignedUser->activeRoles()->pluck('name')->first(),
+                'department' => $instance->assignedUser->primaryDepartmentMembership?->department?->name,
+                'position' => $instance->assignedUser->primaryDepartmentMembership?->position?->title,
+            ] : null);
+
+            return $instance;
+        });
 
         $publishedDefs = WorkflowDefinition::query()
             ->where('status', 'published')
@@ -115,16 +144,8 @@ class WorkflowInstanceController extends Controller
 
     public function show(Request $request, WorkflowInstance $instance): Response
     {
-        abort_unless($request->user()?->can('workflow-instances.view'), 403);
-
+        $this->authorizeInstanceAccess($request, $instance);
         $user = $request->user();
-        if (
-            ! $user->hasRole('System Administrator')
-            && $instance->assigned_user_id !== $user->id
-            && ($instance->assigned_department_id === null || ! $user->belongsToDepartment($instance->assigned_department_id))
-        ) {
-            abort(403, 'Unauthorized department/record access.');
-        }
 
         $instance->load([
             'definition:id,code,name',
@@ -140,6 +161,11 @@ class WorkflowInstanceController extends Controller
             'transitionHistories.fromStep:id,step_code,title',
             'transitionHistories.toStep:id,step_code,title',
             'tasks.assignee:id,name',
+            'tasks.assignee.roles:id,name,is_active,archived_at',
+            'tasks.assignee.employeeProfile:id,user_id,avatar_path,display_title',
+            'tasks.assignee.primaryDepartmentMembership.department:id,name',
+            'tasks.assignee.primaryDepartmentMembership.position:id,title',
+            'tasks.delegatedFrom:id,name',
             'approvalRequests.requester:id,name',
             'approvalRequests.decisions.approver:id,name',
             'documents.documentType:id,code,name',
@@ -148,7 +174,10 @@ class WorkflowInstanceController extends Controller
         ]);
 
         $comments = RecordComment::query()
-            ->with('author:id,name')
+            ->with([
+                'author:id,name',
+                'author.employeeProfile:id,user_id,avatar_path,display_title',
+            ])
             ->where('commentable_type', WorkflowInstance::class)
             ->where('commentable_id', $instance->id)
             ->latest()
@@ -174,6 +203,83 @@ class WorkflowInstanceController extends Controller
             'isFollowing' => $isFollowing,
             'documentTypes' => DocumentType::query()->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name']),
             'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function details(Request $request, WorkflowInstance $instance): JsonResponse
+    {
+        $this->authorizeInstanceAccess($request, $instance);
+
+        $instance->load([
+            'definition:id,code,name',
+            'currentPhase:id,code,name',
+            'currentStage:id,code,name',
+            'currentStep:id,step_code,title',
+            'assignedDepartment:id,name',
+            'assignedUser:id,name',
+            'assignedUser.employeeProfile:id,user_id,avatar_path,display_title',
+            'tasks:id,workflow_instance_id,reference_no,title,status,priority,due_date,required_role,assigned_user_id,assignment_role_snapshot,delegated_from_user_id,delegated_at,delegation_note',
+            'tasks.assignee:id,name',
+            'tasks.assignee.employeeProfile:id,user_id,avatar_path,display_title',
+            'tasks.delegatedFrom:id,name',
+        ]);
+
+        $comments = RecordComment::query()
+            ->with(['author:id,name', 'author.employeeProfile:id,user_id,avatar_path,display_title', 'parent:id,author_id,body'])
+            ->where('commentable_type', WorkflowInstance::class)
+            ->where('commentable_id', $instance->id)
+            ->latest()
+            ->limit(100)
+            ->get();
+
+        return response()->json([
+            'instance' => [
+                'id' => $instance->id,
+                'reference_no' => $instance->reference_no,
+                'title' => $instance->title,
+                'status' => $instance->status,
+                'priority' => $instance->priority,
+                'version_lock' => $instance->version_lock,
+                'phase' => $instance->currentPhase?->name,
+                'stage' => $instance->currentStage?->name,
+                'step' => $instance->currentStep?->title,
+                'assigned_department' => $instance->assignedDepartment?->name,
+                'assigned_employee' => $instance->assignedUser ? [
+                    'id' => $instance->assignedUser->id,
+                    'name' => $instance->assignedUser->name,
+                    'avatar' => $instance->assignedUser->employeeProfile?->avatar_path ? route('directory.employees.avatar', $instance->assignedUser) : null,
+                    'title' => $instance->assignedUser->employeeProfile?->display_title,
+                ] : null,
+            ],
+            'tasks' => $instance->tasks->map(fn ($task) => [
+                'id' => $task->id,
+                'reference_no' => $task->reference_no,
+                'title' => $task->title,
+                'status' => $task->status,
+                'priority' => $task->priority,
+                'due_date' => $task->due_date?->toDateString(),
+                'required_role' => $task->required_role,
+                'assigned_employee' => $task->assignee ? [
+                    'id' => $task->assignee->id,
+                    'name' => $task->assignee->name,
+                    'avatar' => $task->assignee->employeeProfile?->avatar_path ? route('directory.employees.avatar', $task->assignee) : null,
+                    'role' => $task->assignment_role_snapshot ?: $task->assignee->activeRoles()->pluck('name')->first(),
+                    'title' => $task->assignee->employeeProfile?->display_title,
+                ] : null,
+                'delegation' => $task->delegatedFrom ? ['from_user' => $task->delegatedFrom->name, 'note' => $task->delegation_note] : null,
+            ]),
+            'comments' => $comments->map(fn ($comment) => [
+                'id' => $comment->id,
+                'body' => $comment->body,
+                'created_at' => $comment->created_at?->toIso8601String(),
+                'is_system_generated' => $comment->is_system_generated,
+                'author' => $comment->author ? [
+                    'id' => $comment->author->id,
+                    'name' => $comment->author->name,
+                    'avatar' => $comment->author->employeeProfile?->avatar_path ? route('directory.employees.avatar', $comment->author) : null,
+                ] : null,
+                'parent' => $comment->parent ? ['id' => $comment->parent->id, 'body' => $comment->parent->body] : null,
+            ]),
         ]);
     }
 

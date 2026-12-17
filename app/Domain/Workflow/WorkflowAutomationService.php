@@ -32,14 +32,20 @@ class WorkflowAutomationService
             }
 
             if ($automation->action_type === 'create_task') {
+                $requiredRole = $automation->action_config['required_role'] ?? null;
+                $assignedUser = $instance->assignedUser;
+                $roleMatches = $assignedUser && (! $requiredRole || in_array($requiredRole, $assignedUser->activeRoles()->pluck('name')->all(), true));
                 WorkflowTask::query()->create([
                     'workflow_instance_id' => $instance->id,
                     'workflow_step_id' => $instance->current_step_id,
                     'title' => $automation->action_config['title'] ?? 'Automated Follow-Up Task',
-                    'assigned_user_id' => $instance->assigned_user_id,
+                    'required_role' => $requiredRole,
+                    // An automation may not silently assign work to an employee who does not hold its required role.
+                    'assigned_user_id' => $roleMatches ? $instance->assigned_user_id : null,
+                    'assignment_role_snapshot' => $roleMatches ? $assignedUser->activeRoles()->pluck('name')->first() : null,
                     'assigned_department_id' => $instance->assigned_department_id,
                     'priority' => $instance->priority,
-                    'status' => 'pending',
+                    'status' => $roleMatches ? 'assigned' : 'pending',
                     'created_by' => $actor->id,
                 ]);
             } elseif ($automation->action_type === 'send_internal_notification' && $instance->assignedUser) {
