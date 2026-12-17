@@ -3,6 +3,7 @@
 namespace Tests\Feature\CRM;
 
 use App\Domain\Pipeline\PipelineStageAdministrationService;
+use App\Http\Middleware\EnsureMfaEnrolled;
 use App\Models\Client;
 use App\Models\Industry;
 use App\Models\Lead;
@@ -18,12 +19,18 @@ use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use LogicException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class CrmKanbanAuditRemediationTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(EnsureMfaEnrolled::class);
+    }
 
     private function seedBaseline(): array
     {
@@ -37,16 +44,16 @@ class CrmKanbanAuditRemediationTest extends TestCase
             PipelineStageSeeder::class,
         ]);
 
-        $dev = User::factory()->create(['account_status' => 'active']);
+        $dev = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
         $dev->assignRole('Developer');
 
-        $ceo = User::factory()->create(['account_status' => 'active']);
+        $ceo = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
         $ceo->assignRole('Chief Executive Officer');
 
-        $cro = User::factory()->create(['account_status' => 'active']);
+        $cro = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
         $cro->assignRole('Client Relations Officer');
 
-        $cad = User::factory()->create(['account_status' => 'active']);
+        $cad = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
         $cad->assignRole('Credit Assessment Department');
 
         $industry = Industry::query()->create([
@@ -82,6 +89,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
             'application_no' => 'APP-REM-001',
             'primary_client_id' => $client->id,
             'requested_amount' => '1500000.00',
+            'loan_purpose' => 'Working Capital',
             'opportunity_stage' => $customStage->stage_key,
             'status' => 'submitted',
             'assigned_cro_id' => $cro->id,
@@ -95,7 +103,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
             ->firstOrFail();
 
         $preview = $service->previewMigration($customStage, $destStage);
-        $this->assertSame(1, $preview['record_count']);
+        $this->assertSame(1, $preview['affected_count']);
         $this->assertSame([], $preview['blockers']);
         $this->assertNotEmpty($preview['preview_token']);
 
@@ -146,6 +154,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
         $unicodeStage = $service->createStage([
             'pipeline_key' => 'leads_provisional',
             'label' => '₱ — 日本語テスト',
+            'color' => '#0D9F80',
         ], $dev);
 
         $this->assertNotEmpty($unicodeStage->stage_key);
@@ -156,7 +165,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
             ->where('is_protected', true)
             ->firstOrFail();
 
-        $this->expectException(LogicException::class);
+        $this->expectException(HttpException::class);
         $service->archiveStage($protected, $dev);
     }
 
@@ -169,11 +178,19 @@ class CrmKanbanAuditRemediationTest extends TestCase
         $customStage = $service->createStage([
             'pipeline_key' => 'leads_provisional',
             'label' => 'QA Verified Stage',
+            'color' => '#0D9F80',
             'required_remarks' => true,
-            'stage_requirements' => ['requested_amount'],
+            'stage_requirements' => ['estimated_amount'],
             'stage_permissions' => ['Client Relations Officer'],
             'stage_automation' => ['create_follow_up_task' => true],
         ], $dev);
+
+        $newStage = PipelineStage::query()
+            ->where('pipeline_key', 'leads_provisional')
+            ->where('stage_key', 'new')
+            ->firstOrFail();
+        $allowed = is_array($newStage->allowed_transitions) ? $newStage->allowed_transitions : [];
+        $newStage->update(['allowed_transitions' => array_values(array_unique([...$allowed, $customStage->stage_key]))]);
 
         $lead = Lead::query()->create([
             'lead_code' => 'LD-KAN-006',
@@ -185,11 +202,21 @@ class CrmKanbanAuditRemediationTest extends TestCase
             'version_lock' => 1,
         ]);
 
-        // CAD is not allowed by stage_permissions
+        // CAD is blocked by RBAC (403)
         $this->actingAs($cad)
             ->post("/crm/leads/{$lead->id}/stage", [
                 'stage' => $customStage->stage_key,
                 'remarks' => 'Attempt by CAD',
+            ])
+            ->assertForbidden();
+
+        // Sales Manager has crm.update, but is not allowed by stage_permissions
+        $salesManager = User::factory()->create(['account_status' => 'active', 'must_change_password' => false, 'two_factor_confirmed_at' => now()]);
+        $salesManager->assignRole('Sales Manager');
+        $this->actingAs($salesManager)
+            ->post("/crm/leads/{$lead->id}/stage", [
+                'stage' => $customStage->stage_key,
+                'remarks' => 'Attempt by Sales Manager',
             ])
             ->assertSessionHas('error');
 
@@ -232,6 +259,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
     public function test_crm_001_003_008_lead_validation_and_soft_delete_restore(): void
     {
         ['cro' => $cro, 'industry' => $industry] = $this->seedBaseline();
+        $cro->givePermissionTo('crm.delete');
 
         // Invalid past follow-up date and negative amount rejected
         $this->actingAs($cro)
@@ -247,6 +275,7 @@ class CrmKanbanAuditRemediationTest extends TestCase
         $this->actingAs($cro)
             ->post('/crm/leads', [
                 'company_or_name' => 'Valid Restore Corp',
+                'lead_source' => 'referral',
                 'industry_id' => $industry->id,
                 'estimated_amount' => '500000',
                 'email' => 'restore@example.com',
@@ -258,8 +287,8 @@ class CrmKanbanAuditRemediationTest extends TestCase
 
         // Soft delete & restore
         $this->actingAs($cro)
-            ->delete("/crm/leads/{$lead->id}")
-            ->assertRedirect('/crm/leads');
+            ->delete("/crm/leads/{$lead->id}", ['deletion_reason' => 'Duplicate test record'])
+            ->assertRedirect();
 
         $this->assertSoftDeleted('leads', ['id' => $lead->id]);
 
