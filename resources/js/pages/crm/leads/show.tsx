@@ -28,6 +28,7 @@ export default function CrmLeadShow({
     history = [],
     checklistItems = [],
     checklistSummary,
+    conversionBlockers = [],
     endorsementMissingCount = 0,
     canVerifyChecklist = false,
 }: {
@@ -40,6 +41,7 @@ export default function CrmLeadShow({
     history?: Array<any>;
     checklistItems?: Array<any>;
     checklistSummary?: any;
+    conversionBlockers?: string[];
     endorsementMissingCount?: number;
     canVerifyChecklist?: boolean;
 }) {
@@ -495,12 +497,13 @@ export default function CrmLeadShow({
                                     </div>
                                 ) : (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-4">
-                                        <p className="text-xs text-muted-foreground">
-                                            Converting this Lead creates a linked Opportunity and carries over all uploaded checklist items.
-                                        </p>
+                                        <div className="text-xs text-muted-foreground">
+                                            {conversionBlockers.length > 0 ? <><p className="font-semibold text-destructive">Conversion blocked:</p><ul className="mt-1 list-disc pl-4">{conversionBlockers.map((reason) => <li key={reason}>{reason}</li>)}</ul></> : <p>Converting this Lead creates a linked Opportunity and carries over all uploaded checklist items.</p>}
+                                        </div>
                                         <Button
                                             type="button"
                                             size="sm"
+                                            disabled={conversionBlockers.length > 0}
                                             onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
                                         >
                                             Convert to Opportunity

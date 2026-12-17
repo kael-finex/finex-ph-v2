@@ -19,6 +19,7 @@ class Lead extends Model
         'next_follow_up_at', 'last_contacted_at', 'assigned_cro_id', 'assigned_department_id',
         'converted_client_id', 'converted_opportunity_id', 'converted_at', 'converted_by',
         'first_call_notes', 'borrowing_data_notes', 'lost_reason', 'version_lock',
+        'deleted_by',
     ];
 
     protected function casts(): array
@@ -29,6 +30,7 @@ class Lead extends Model
             'last_contacted_at' => 'datetime',
             'converted_at' => 'datetime',
             'stage_entered_at' => 'datetime',
+            'deleted_at' => 'datetime',
         ];
     }
 

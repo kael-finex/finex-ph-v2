@@ -283,4 +283,23 @@ class LeadTransitionRegressionTest extends TestCase
         $this->assertNotNull($custom->fresh()->archived_at);
         $this->assertDatabaseHas('audit_logs', ['action' => 'pipeline_stage.migrated_and_archived', 'resource_id' => $custom->id]);
     }
+
+    public function test_lead_input_validation_rejects_invalid_dates_amounts_and_phone_and_supports_authorized_restore(): void
+    {
+        $cro = User::factory()->create(['account_status' => 'active']);
+        $cro->assignRole('Client Relations Officer');
+        $this->actingAs($cro)->post('/crm/leads', [
+            'company_or_name' => 'Validation Corp', 'lead_source' => 'referral', 'estimated_amount' => '1e6',
+            'next_follow_up_at' => '2024-02-30T10:00', 'phone' => 'abc',
+        ])->assertSessionHasErrors(['estimated_amount', 'next_follow_up_at', 'phone']);
+
+        $deleter = User::factory()->create(['account_status' => 'active']);
+        $deleter->assignRole('Sales Manager');
+        $deleter->givePermissionTo('crm.delete');
+        $lead = Lead::query()->create(['lead_code' => 'LD-DELETE-1', 'company_or_name' => 'Archive Corp', 'lead_source' => 'referral', 'stage' => 'new', 'priority' => 'normal', 'assigned_cro_id' => $deleter->id, 'created_by' => $deleter->id]);
+        $this->actingAs($deleter)->delete("/crm/leads/{$lead->id}", ['deletion_reason' => 'Duplicate test record'])->assertRedirect();
+        $this->assertSoftDeleted('leads', ['id' => $lead->id]);
+        $this->actingAs($deleter)->post("/crm/leads/{$lead->id}/restore")->assertRedirect();
+        $this->assertNotSoftDeleted('leads', ['id' => $lead->id]);
+    }
 }

@@ -144,7 +144,7 @@ class EnterpriseOrgAndRbacSeeder extends Seeder
             'approval-authority.configure',
             'committees.view',
             'committees.manage',
-            'crm.view', 'crm.create', 'crm.update', 'crm.convert',
+            'crm.view', 'crm.create', 'crm.update', 'crm.convert', 'crm.delete',
             'loan-computations.view', 'loan-computations.manage',
             'disbursements.view', 'disbursements.prepare', 'disbursements.approve', 'disbursements.release',
             'servicing.view', 'servicing.manage', 'payments.record', 'payments.reverse',

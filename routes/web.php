@@ -220,6 +220,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('leads/{lead}', [CrmLeadController::class, 'show'])->name('crm.leads.show');
         Route::put('leads/{lead}', [CrmLeadController::class, 'update'])->name('crm.leads.update');
         Route::delete('leads/{lead}', [CrmLeadController::class, 'destroy'])->name('crm.leads.destroy');
+        Route::post('leads/{leadId}/restore', [CrmLeadController::class, 'restore'])->name('crm.leads.restore');
         Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');
         Route::post('leads/{lead}/convert', [CrmLeadController::class, 'convertToClient'])->name('crm.leads.convert');
         Route::post('leads/{lead}/convert-opportunity', [CrmLeadController::class, 'convertToOpportunity'])->name('crm.leads.convert-opportunity');
