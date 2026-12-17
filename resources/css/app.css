@@ -144,6 +144,34 @@
 
     body {
         @apply bg-background font-sans text-foreground antialiased;
+        /* Keep human-readable names, addresses and labels consistently title-cased.
+         * Case-sensitive controls are reset below so credentials and identifiers
+         * continue to behave exactly as entered. */
+        text-transform: capitalize;
+    }
+
+    body :where(input, textarea, select) {
+        text-transform: capitalize;
+    }
+
+    body :where(
+        input[type='email'],
+        input[type='password'],
+        input[type='number'],
+        input[type='date'],
+        input[type='datetime-local'],
+        input[type='time'],
+        input[type='file'],
+        input[type='url'],
+        input[type='tel'],
+        code,
+        pre,
+        .font-mono,
+        [data-preserve-case],
+        a[href^='mailto:'],
+        a[href^='http']
+    ) {
+        text-transform: none;
     }
 
     h1,
