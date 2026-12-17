@@ -2,6 +2,7 @@
 
 namespace App\Domain\Audit;
 
+use App\Domain\Notifications\RoleNotificationFeedService;
 use App\Models\SecurityEvent;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -9,7 +10,10 @@ use Illuminate\Support\Str;
 
 class SecurityEventLogger
 {
-    public function __construct(private readonly AuditLogger $auditLogger) {}
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+        private readonly RoleNotificationFeedService $notificationFeedService,
+    ) {}
 
     public function record(
         string $eventType,
@@ -21,7 +25,7 @@ class SecurityEventLogger
     ): SecurityEvent {
         $req = $request ?? (app()->bound('request') ? request() : null);
 
-        return SecurityEvent::query()->create([
+        $securityEvent = SecurityEvent::query()->create([
             'event_uuid' => (string) Str::uuid(),
             'user_id' => $user?->id,
             'event_type' => $eventType,
@@ -33,5 +37,9 @@ class SecurityEventLogger
             'outcome' => $outcome,
             'created_at' => now(),
         ]);
+
+        $this->notificationFeedService->notifySecurityEvent($securityEvent);
+
+        return $securityEvent;
     }
 }

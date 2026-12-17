@@ -59,6 +59,7 @@ class SecurityNotificationFilteringTest extends TestCase
     {
         $developer = $this->makeUser('Developer', 'security.high.dev@finex.test');
         $ceo = $this->makeUser('Chief Executive Officer', 'security.high.ceo@finex.test');
+        app(RoleNotificationFeedService::class)->getFeed($developer);
         $event = app(SecurityEventLogger::class)->record(
             'auth.lockout',
             'high',

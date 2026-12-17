@@ -118,6 +118,50 @@ class RoleNotificationFeedService
         });
     }
 
+    /**
+     * Invalidate and broadcast only actionable security incidents. Routine
+     * authentication events stay in the append-only audit/security history.
+     */
+    public function notifySecurityEvent(SecurityEvent $event): void
+    {
+        $severity = strtolower((string) $event->severity);
+        $isHighRisk = in_array($severity, ['high', 'critical'], true);
+        $shouldNotify = $isHighRisk;
+
+        if (! $shouldNotify && $event->event_type === 'auth.login.failed') {
+            $threshold = max(2, (int) config('finex.security_notifications.failed_login_threshold', 5));
+            $window = max(60, (int) config('finex.security_notifications.group_window_seconds', 900));
+            $query = SecurityEvent::query()
+                ->where('event_type', 'auth.login.failed')
+                ->where('created_at', '>=', $event->created_at->copy()->subSeconds($window));
+
+            if ($event->user_id !== null) {
+                $query->where('user_id', $event->user_id);
+            } else {
+                $query->whereNull('user_id');
+            }
+
+            if ($event->ip_address !== null) {
+                $query->where('ip_address', $event->ip_address);
+            } else {
+                $query->whereNull('ip_address');
+            }
+
+            $shouldNotify = $query->count() >= $threshold;
+        }
+
+        if (! $shouldNotify) {
+            return;
+        }
+
+        $developerIds = User::role('Developer')->pluck('id')->all();
+        foreach ($developerIds as $developerId) {
+            $this->invalidateUserCache((int) $developerId);
+        }
+
+        $this->notifyUsers($developerIds, 'security.'.$event->event_type);
+    }
+
     private function buildFeed(User $user, int $limit): array
     {
         $seenAt = $this->getDurableSeenAt($user);
