@@ -176,6 +176,7 @@ class CrmLeadController extends Controller
         abort_unless($request->user()?->can('crm.create'), 403);
 
         $validated = $request->validate([
+            'pipeline_key' => ['nullable', 'in:leads_provisional,opportunities'],
             'first_name' => ['nullable', 'string', 'max:120'],
             'last_name' => ['nullable', 'string', 'max:120'],
             'company_or_name' => ['required', 'string', 'max:255'],
@@ -346,6 +347,8 @@ class CrmLeadController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'required_remarks' => ['boolean'],
             'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
+            'allowed_transitions' => ['nullable', 'array'],
+            'allowed_transitions.*' => ['string', 'max:40'],
         ]);
 
         if ($pipelineStage->is_protected && isset($validated['label']) && $validated['label'] !== $pipelineStage->label) {
@@ -362,23 +365,28 @@ class CrmLeadController extends Controller
     {
         $this->assertPipelineConfigurator($request);
         $validated = $request->validate([
+            'pipeline_key' => ['nullable', 'in:leads_provisional,opportunities'],
             'label' => ['required', 'string', 'max:80'],
             'color' => ['required', 'string', 'max:32'],
             'description' => ['nullable', 'string', 'max:2000'],
             'sort_order' => ['nullable', 'integer', 'min:1'],
             'required_remarks' => ['boolean'],
             'turnaround_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
+            'allowed_transitions' => ['nullable', 'array'],
+            'allowed_transitions.*' => ['string', 'max:40'],
         ]);
+        $pipelineKey = $validated['pipeline_key'] ?? 'leads_provisional';
         $stageKey = Str::slug($validated['label'], '_');
-        if (PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('stage_key', $stageKey)->exists()) {
+        if (PipelineStage::query()->where('pipeline_key', $pipelineKey)->where('stage_key', $stageKey)->exists()) {
             return back()->withErrors(['label' => 'A stage with this semantic key already exists.']);
         }
         $stage = PipelineStage::query()->create([
-            'pipeline_key' => 'leads_provisional', 'stage_key' => $stageKey, 'label' => $validated['label'],
-            'color' => $validated['color'], 'sort_order' => $validated['sort_order'] ?? ((int) PipelineStage::query()->where('pipeline_key', 'leads_provisional')->max('sort_order') + 1),
+            'pipeline_key' => $pipelineKey, 'stage_key' => $stageKey, 'label' => $validated['label'],
+            'color' => $validated['color'], 'sort_order' => $validated['sort_order'] ?? ((int) PipelineStage::query()->where('pipeline_key', $pipelineKey)->max('sort_order') + 1),
             'is_active' => true, 'is_provisional' => true, 'classification' => 'custom', 'is_protected' => false,
             'description' => $validated['description'] ?? null, 'required_remarks' => $validated['required_remarks'] ?? false,
             'turnaround_hours' => $validated['turnaround_hours'] ?? null,
+            'allowed_transitions' => $validated['allowed_transitions'] ?? [],
         ]);
         $auditLogger->log('pipeline_stage.created', PipelineStage::class, $stage->id, null, $stage->only(['pipeline_key', 'stage_key', 'label']), $request->user());
 

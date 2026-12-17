@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\PipelineStage;
@@ -22,6 +23,9 @@ class PipelineController extends Controller
                 : LoanApplication::query()->where('opportunity_stage', $stage->stage_key)->count());
         });
 
-        return Inertia::render('admin/crm/pipelines', ['stages' => $stages]);
+        return Inertia::render('admin/crm/pipelines', [
+            'stages' => $stages,
+            'history' => AuditLog::query()->where('resource_type', PipelineStage::class)->latest()->limit(50)->get(['id', 'action', 'resource_id', 'actor_id', 'created_at']),
+        ]);
     }
 }
