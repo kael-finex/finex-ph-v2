@@ -166,7 +166,7 @@ class MobileGatewayApiController extends Controller
             $subRequest = clone $request;
             $subRequest->merge([
                 'provider_event_id' => $event['event_id'] ?? $event['provider_event_id'] ?? null,
-                'from_number' => $event['from_number'] ?? $event['phone_number'] ?? null,
+                'from_number' => $event['from_number'] ?? $event['phone_number'] ?? $event['phone'] ?? null,
                 'body' => $event['body'] ?? $event['content'] ?? null,
                 'occurred_at' => $event['occurred_at'] ?? null,
             ]);
@@ -188,7 +188,7 @@ class MobileGatewayApiController extends Controller
             $subRequest = clone $request;
             $subRequest->merge([
                 'provider_event_id' => $event['event_id'] ?? $event['provider_event_id'] ?? null,
-                'phone_number' => $event['phone_number'] ?? $event['from_number'] ?? null,
+                'phone_number' => $event['phone_number'] ?? $event['from_number'] ?? $event['phone'] ?? null,
                 'direction' => $event['direction'] ?? 'inbound',
                 'status' => $event['status'] ?? 'completed',
                 'duration_seconds' => $event['duration_seconds'] ?? $event['duration'] ?? 0,

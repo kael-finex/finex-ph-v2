@@ -116,7 +116,7 @@ class MobileGatewayCompatibilityTest extends TestCase
         ];
         $events = [[
             'event_id' => 'legacy-sms-001',
-            'phone_number' => '+639179999999',
+            'phone' => '+639179999999',
             'content' => 'Compatibility SMS',
         ]];
 
@@ -131,7 +131,7 @@ class MobileGatewayCompatibilityTest extends TestCase
         $this->withHeaders($headers)->postJson('/api/method/contact_hub.mobile_gateway.sync_calls', [
             'events' => [[
                 'event_id' => 'legacy-call-001',
-                'phone_number' => '+639179999999',
+                'phone' => '+639179999999',
                 'direction' => 'inbound',
                 'status' => 'completed',
                 'duration' => 42,
