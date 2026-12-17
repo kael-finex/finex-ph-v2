@@ -475,7 +475,7 @@ class PipelineTransitionService
                     'assigned_cro' => $record->assigned_cro_id !== null ?: throw new LogicException('Assigned CRO is required for this stage.'),
                     'contact_info' => (trim((string) $record->phone) !== '' || trim((string) $record->email) !== '') ?: throw new LogicException('Contact phone or email is required for this stage.'),
                     'business_info' => (trim((string) $record->company_or_name) !== '' && $record->industry_id !== null) ?: throw new LogicException('Business name and industry are required for this stage.'),
-                    'estimated_amount' => ((float) $record->estimated_amount > 0) ?: throw new LogicException('Estimated loan amount must be greater than zero for this stage.'),
+                    'estimated_amount', 'requested_amount' => ((float) $record->estimated_amount > 0) ?: throw new LogicException('Estimated loan amount must be greater than zero for this stage.'),
                     'endorsement_pack' => $this->assertEndorsementPackCollected($record),
                     default => null,
                 };
