@@ -23,6 +23,7 @@ use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Collections\CollectionController;
 use App\Http\Controllers\Communications\ConversationsController;
 use App\Http\Controllers\CRM\CrmLeadController;
+use App\Http\Controllers\Collaboration\RecordCollaborationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Directory\EmployeeDirectoryController;
 use App\Http\Controllers\Documents\FileExplorerController;
@@ -230,6 +231,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::get('leads', [CrmLeadController::class, 'index'])->name('crm.leads.index');
         Route::post('leads', [CrmLeadController::class, 'store'])->name('crm.leads.store');
         Route::get('leads/{lead}', [CrmLeadController::class, 'show'])->name('crm.leads.show');
+        Route::get('leads/{lead}/collaboration', [RecordCollaborationController::class, 'lead'])->name('crm.leads.collaboration');
+        Route::post('leads/{lead}/collaboration/comments', [RecordCollaborationController::class, 'postLeadComment'])->name('crm.leads.collaboration.comments');
         Route::put('leads/{lead}', [CrmLeadController::class, 'update'])->name('crm.leads.update');
         Route::delete('leads/{lead}', [CrmLeadController::class, 'destroy'])->name('crm.leads.destroy');
         Route::post('leads/{lead}/stage', [CrmLeadController::class, 'updateStage'])->name('crm.leads.stage');
@@ -249,6 +252,8 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
     Route::prefix('opportunities')->name('opportunities.')->group(function () {
         Route::get('/', [OpportunityController::class, 'index'])->name('index');
         Route::get('{loanApplication}', [OpportunityController::class, 'show'])->name('show');
+        Route::get('{loanApplication}/collaboration', [RecordCollaborationController::class, 'opportunity'])->name('collaboration');
+        Route::post('{loanApplication}/collaboration/comments', [RecordCollaborationController::class, 'postOpportunityComment'])->name('collaboration.comments');
         Route::post('{loanApplication}/transition', [OpportunityController::class, 'transition'])->name('transition');
         Route::post('{loanApplication}/workflow-milestones', [OpportunityController::class, 'updateWorkflowMilestone'])->name('workflow-milestones');
         Route::post('{loanApplication}/checklist-requirements', [OpportunityController::class, 'updateApprovalRequirements'])->name('checklist-requirements');

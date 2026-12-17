@@ -6,6 +6,7 @@ use App\Domain\Workflow\WorkflowInstanceService;
 use App\Domain\Workflow\WorkflowTransitionService;
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\RecordActivity;
 use App\Models\RecordComment;
@@ -182,7 +183,6 @@ class WorkflowInstanceController extends Controller
             ->where('commentable_id', $instance->id)
             ->latest()
             ->get();
-
         $activities = RecordActivity::query()
             ->with('assignee:id,name')
             ->where('activitable_type', WorkflowInstance::class)
@@ -231,6 +231,17 @@ class WorkflowInstanceController extends Controller
             ->latest()
             ->limit(100)
             ->get();
+        $documents = Document::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->latest()
+            ->limit(100)
+            ->get(['id', 'title', 'status', 'current_version_no', 'created_at']);
+        $activities = RecordActivity::query()
+            ->where('activitable_type', WorkflowInstance::class)
+            ->where('activitable_id', $instance->id)
+            ->latest()
+            ->limit(100)
+            ->get(['id', 'summary', 'activity_type', 'status', 'scheduled_date', 'assigned_to']);
 
         return response()->json([
             'instance' => [
@@ -279,6 +290,20 @@ class WorkflowInstanceController extends Controller
                     'avatar' => $comment->author->employeeProfile?->avatar_path ? route('directory.employees.avatar', $comment->author) : null,
                 ] : null,
                 'parent' => $comment->parent ? ['id' => $comment->parent->id, 'body' => $comment->parent->body] : null,
+            ]),
+            'documents' => $documents->map(fn (Document $document) => [
+                'id' => $document->id,
+                'title' => $document->title,
+                'status' => $document->status,
+                'version' => $document->current_version_no,
+                'created_at' => $document->created_at?->toIso8601String(),
+            ]),
+            'activities' => $activities->map(fn (RecordActivity $activity) => [
+                'id' => $activity->id,
+                'summary' => $activity->summary,
+                'type' => $activity->activity_type,
+                'status' => $activity->status,
+                'scheduled_date' => (string) $activity->scheduled_date,
             ]),
         ]);
     }

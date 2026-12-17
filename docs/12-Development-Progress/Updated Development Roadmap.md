@@ -29,6 +29,14 @@ version: 2.0
 - New schema migrations were applied only after a verified SQL backup: `2026_12_17_120000_add_employee_avatar_metadata`, `2026_12_17_120100_add_collaboration_assignment_metadata_to_workflow_tasks`, and `2026_12_17_120200_add_threads_to_record_comments`. Backup: `C:\Users\it\Documents\Sites\Finex-QA\backups\finex-pre-threaded-comments-20261217.sql`.
 - Targeted collaboration regression evidence: **6 passed, 24 assertions** across employee identity, role-constrained tasks, record-details authorization, delegation, threaded comments, and prior approvals/documents/chatter/SLA coverage. TypeScript and production Vite build pass; file-scoped Pint pass. Full-suite rerun remains the final handoff step.
 
+## 2026-12-17 Canonical CRM collaboration integration checkpoint
+
+- Lead and Opportunity Kanban cards now use the same collaboration modal contract as workflow records. The Lead route is `/crm/leads/{lead}/collaboration`; the Opportunity route is `/opportunities/{loanApplication}/collaboration`.
+- Live browser evidence: an authenticated Lead card (`LD-SENI1YS`) opened the modal and displayed real record status, stage, department, assigned employee, Overview, Updates, Tasks, Documents and Activity tabs. The live Opportunity board displayed all 13 canonical FLSC columns but contained no cards, so no shared Opportunity record was created solely for testing.
+- Canonical collaboration endpoints return authorized tasks, comments, documents, activities, mention candidates and audit counts. Comments and mentions remain record-scoped and authorization-checked; realtime reuse remains on existing `WorkflowSynchronized` channels.
+- Regression evidence: **178 PHPUnit tests, 167 passed, 11 skipped, 1,293 assertions**; focused collaboration suite **7 passed, 32 assertions**; Playwright smoke **1 passed**; TypeScript, production build, Composer audit, npm audit and scoped Pint passed. `npm run check` remains blocked by the repository's existing 357-file formatting backlog, and no `npm run lint` script is defined.
+- Collaboration acceptance remains conditional for isolated QA database/browser mutation testing, Opportunity-card browser evidence, two-browser Reverb verification, and unimplemented rich-text/attachment/reaction/pinning/edit-history and advanced task lifecycle features. Collections remains unchanged and deferred.
+
 - **Phase 0–2 (Completed):** Environment setup, Business Process Engineering (`62` steps), System Architecture & Database Design.
 - **Phase 3 (Current — Completed + Shell Extensions):** Authentication, RBAC/SoD, Audit Logging, Redis/Reverb, Enterprise Application Shell, Application Launcher, Department Switcher, Permission-aware Navigation, and View-Switching Foundation.
 - **Phase 4:** Universal Workflow Engine, Universal Kanban Engine (`dnd-kit`), Secure Workflow Transitions, Document Management, Activity Scheduling, Chatter, Record Followers, and SLA Monitoring.

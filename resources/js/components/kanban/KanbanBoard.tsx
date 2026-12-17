@@ -16,7 +16,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { router } from '@inertiajs/react';
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, FileText, ShieldCheck, User as UserIcon } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Clock, FileText, MessageCircle, Paperclip, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
@@ -57,6 +57,9 @@ export interface KanbanCardItem {
     due_at?: string | null;
     documents_count?: number;
     tasks_count?: number;
+    comments_count?: number;
+    attachments_count?: number;
+    overdue?: boolean;
     progress?: KanbanCardProgress | null;
     stage_meta?: string[];
     quick_action?: { label: string; href: string } | null;
@@ -187,6 +190,18 @@ function KanbanCardBody({
                             {card.tasks_count}
                         </span>
                     )}
+                    {typeof card.comments_count === 'number' && (
+                        <span className="inline-flex items-center gap-1" title="Internal updates">
+                            <MessageCircle className="h-3 w-3" />
+                            {card.comments_count}
+                        </span>
+                    )}
+                    {typeof card.attachments_count === 'number' && (
+                        <span className="inline-flex items-center gap-1" title="Attachments">
+                            <Paperclip className="h-3 w-3" />
+                            {card.attachments_count}
+                        </span>
+                    )}
                     {card.due_at && (
                         <span className="inline-flex items-center gap-1" title="Follow-up / Due">
                             <CalendarClock className="h-3 w-3" />
@@ -194,6 +209,7 @@ function KanbanCardBody({
                         </span>
                     )}
                 </div>
+                {card.overdue && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Overdue</span>}
                 {onKeyboardMove && (
                     <Button
                         type="button"

@@ -2,6 +2,8 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertCircle, ArrowRightCircle, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
+import { LeadConversionDialog } from '@/components/crm/leads/LeadConversionDialog';
+import { WorkflowInstanceRecordModal } from '@/components/workflows/WorkflowInstanceRecordModal';
 import { IndustryChecklistPreview, type IndustryChecklistPreviewData } from '@/components/lending/IndustryChecklistPreview';
 import { SearchableIndustryCombobox } from '@/components/lending/SearchableIndustryCombobox';
 import { PageContainer } from '@/components/page-container';
@@ -45,6 +47,7 @@ interface LeadRow {
     priority: string;
     version_lock: number;
     assigned_cro?: { id: number; name: string } | null;
+    assigned_employee?: { id: number; name: string; avatar?: string | null; role?: string | null; department?: string | null; position?: string | null } | null;
     industry?: { id: number; code?: string; name: string } | null;
     checklist_total_count?: number;
     checklist_collected_count?: number;
@@ -58,8 +61,10 @@ interface LeadRow {
         percent: number;
         verified_percent: number;
     };
-    converted_opportunity?: { id: number; application_no: string; opportunity_stage: string } | null;
+    converted_opportunity?: { id: number; application_no: string; opportunity_stage: string; status?: string } | null;
     converted_by_user?: { id: number; name: string } | null;
+    comments_count?: number;
+    attachments_count?: number;
 }
 
 export default function CrmLeadsIndex({
@@ -69,6 +74,7 @@ export default function CrmLeadsIndex({
     users = [],
     filters,
     preferredView,
+    canOverrideIncompleteConversion = false,
 }: {
     leads: { data: LeadRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
@@ -76,6 +82,7 @@ export default function CrmLeadsIndex({
     users?: { id: number; name: string }[];
     filters: { search: string; stage: string; outcome?: string; industry_id?: string; assigned_cro_id?: string };
     preferredView: string;
+    canOverrideIncompleteConversion?: boolean;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
@@ -88,6 +95,9 @@ export default function CrmLeadsIndex({
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
     const [preview, setPreview] = useState<IndustryChecklistPreviewData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
+    const [conversionModal, setConversionModal] = useState<{ lead: LeadRow; missingCount: number } | null>(null);
+    const [conversionOverrideReason, setConversionOverrideReason] = useState('');
+    const [selectedLead, setSelectedLead] = useState<LeadRow | null>(null);
 
     const form = useForm({
         first_name: '',
@@ -144,6 +154,7 @@ export default function CrmLeadsIndex({
     }));
 
     const cards: KanbanCardItem[] = leads.data.map((l) => {
+        const isReturned = l.converted_opportunity?.status === 'returned_to_cro';
         const prog = l.progress;
         const total = prog?.total ?? l.checklist_total_count ?? 0;
         const collected = prog?.collected ?? l.checklist_collected_count ?? 0;
@@ -157,9 +168,9 @@ export default function CrmLeadsIndex({
         const showProgress = l.stage === 'requirements_collected' || l.stage === 'complete';
         const quickAction =
             l.stage === 'requirements_collected'
-                ? { label: 'Upload Documents', href: `/crm/leads/${l.id}#requirements` }
+                ? { label: isReturned ? 'Review & Resubmit' : 'Upload Documents', href: `/crm/leads/${l.id}#requirements` }
                 : l.stage === 'complete'
-                  ? { label: 'Review & Convert', href: `/crm/leads/${l.id}` }
+                  ? { label: isReturned ? 'Review & Resubmit' : 'Review & Convert', href: `/crm/leads/${l.id}` }
                   : null;
 
         return {
@@ -172,10 +183,17 @@ export default function CrmLeadsIndex({
             status: l.stage,
             version_lock: l.version_lock || 1,
             assigned_user: l.assigned_cro?.name ?? null,
-            department: l.industry?.name ?? null,
+            assigned_employee: l.assigned_employee ?? null,
+            required_role: l.assigned_employee?.role ?? 'Client Relations Officer',
+            department: l.assigned_employee?.department ?? null,
             due_at: l.next_follow_up_at ?? null,
             documents_count: collected,
-            sla_status: metaParts || null,
+            attachments_count: l.attachments_count ?? 0,
+            comments_count: l.comments_count ?? 0,
+            overdue: Boolean(l.next_follow_up_at && new Date(l.next_follow_up_at).getTime() < Date.now()),
+            sla_status: isReturned
+                ? `↩ Returned from Opportunity${metaParts ? ` • ${metaParts}` : ''}`
+                : metaParts || null,
             progress: showProgress
                 ? {
                       collectionPercent: collectionPct,
@@ -196,7 +214,7 @@ export default function CrmLeadsIndex({
     const activeError = transitionError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
 
     const canDrop = (sourceColId: string, targetColId: string): boolean => {
-        if (targetColId === 'converted') return false;
+        if (targetColId === 'converted') return ['requirements_collected', 'complete'].includes(sourceColId);
         const sourceDef = stages.find((s) => s.stage_key === sourceColId);
         if (!sourceDef?.allowed_transitions || sourceDef.allowed_transitions.length === 0) return true;
         return sourceDef.allowed_transitions.includes(targetColId);
@@ -206,6 +224,11 @@ export default function CrmLeadsIndex({
         const lead = leads.data.find((l) => l.id === card.id);
         if (!lead) return;
         setTransitionError(null);
+        if (targetColumnId === 'converted') {
+            setConversionOverrideReason('');
+            setConversionModal({ lead, missingCount: lead.checklist_pending_count ?? 0 });
+            return;
+        }
         if (targetColumnId === 'lost') {
             setLostModal({ lead, reason: '' });
             return;
@@ -221,6 +244,32 @@ export default function CrmLeadsIndex({
                 },
             },
         );
+    };
+
+    const requestOpportunityConversion = (lead: LeadRow) => {
+        const missingCount = lead.checklist_pending_count ?? 0;
+        if (!['requirements_collected', 'complete'].includes(lead.stage)) {
+            router.post(`/crm/leads/${lead.id}/convert-opportunity`);
+            return;
+        }
+
+        if (missingCount > 0 || lead.stage === 'requirements_collected') {
+            setConversionOverrideReason('');
+            setConversionModal({ lead, missingCount });
+            return;
+        }
+
+        router.post(`/crm/leads/${lead.id}/convert-opportunity`);
+    };
+
+    const confirmOpportunityConversion = () => {
+        if (!conversionModal) return;
+        router.post(`/crm/leads/${conversionModal.lead.id}/convert-opportunity`, {
+            allow_incomplete_requirements: true,
+            requirement_override_reason: conversionOverrideReason.trim(),
+        }, {
+            onFinish: () => setConversionModal(null),
+        });
     };
 
     return (
@@ -268,6 +317,7 @@ export default function CrmLeadsIndex({
                     <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5 text-xs">
                         {([
                             { key: 'active', label: 'Active' },
+                            { key: 'returned', label: 'Returned to CRO' },
                             { key: 'converted', label: 'Converted / Won' },
                             { key: 'lost', label: 'Lost' },
                             { key: 'all', label: 'All' },
@@ -545,7 +595,7 @@ export default function CrmLeadsIndex({
             </div>
 
             {view === 'kanban' ? (
-                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} />
+                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} onCardOpen={(card) => setSelectedLead(leads.data.find((lead) => lead.id === card.id) ?? null)} />
             ) : (
                 <DataTable
                     title="Leads Pipeline"
@@ -623,18 +673,22 @@ export default function CrmLeadsIndex({
                             className: 'print:hidden',
                             render: (lead) => (
                                 <div className="inline-flex items-center gap-1.5">
-                                    {lead.converted_opportunity ? (
+                                    {lead.converted_opportunity && lead.converted_opportunity.status !== 'returned_to_cro' ? (
                                         <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
                                             <Button size="sm" variant="secondary" className="h-7 text-xs">
                                                 {lead.converted_opportunity.application_no}
                                             </Button>
                                         </Link>
+                                    ) : lead.converted_opportunity?.status === 'returned_to_cro' ? (
+                                        <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                            ↩ Returned to CRO
+                                        </Badge>
                                     ) : (
                                         <Button
                                             size="sm"
                                             variant="outline"
                                             className="h-7 gap-1 text-xs"
-                                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                            onClick={() => requestOpportunityConversion(lead)}
                                         >
                                             <ArrowRightCircle className="h-3.5 w-3.5 text-emerald-600" /> Convert
                                         </Button>
@@ -683,6 +737,24 @@ export default function CrmLeadsIndex({
                     </div>
                 </DialogContent>
             </Dialog>
+
+            <LeadConversionDialog
+                open={!!conversionModal}
+                onOpenChange={(open) => !open && setConversionModal(null)}
+                leadName={conversionModal?.lead.company_or_name ?? ''}
+                missingCount={conversionModal?.missingCount ?? 0}
+                canOverride={canOverrideIncompleteConversion}
+                reason={conversionOverrideReason}
+                onReasonChange={setConversionOverrideReason}
+                onConfirm={confirmOpportunityConversion}
+            />
+            <WorkflowInstanceRecordModal
+                recordType="lead"
+                recordId={selectedLead?.id ?? null}
+                users={users}
+                open={selectedLead !== null}
+                onClose={() => setSelectedLead(null)}
+            />
         </PageContainer>
     );
 }
