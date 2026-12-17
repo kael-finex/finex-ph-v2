@@ -51,7 +51,9 @@ use App\Http\Controllers\Workflow\WorkflowInstanceController;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+// The public welcome page is temporarily disabled. Keep the named home route
+// as the post-logout entry point, but send guests directly to authentication.
+Route::get('/', fn () => auth()->check() ? redirect()->route('dashboard') : redirect()->route('login'))->name('home');
 
 if (app()->isLocal() && config('finex.dev_quick_login_enabled') === true) {
     Route::post('/dev/quick-login', DevQuickLoginController::class)

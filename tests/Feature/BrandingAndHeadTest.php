@@ -27,17 +27,17 @@ class BrandingAndHeadTest extends TestCase
         $this->assertFileDoesNotExist(public_path('favicon.svg'));
     }
 
-    public function test_welcome_and_login_pages_declare_finex_title_and_official_favicons(): void
+    public function test_root_redirects_to_login_and_login_declares_finex_branding(): void
     {
-        foreach (['/', '/login'] as $uri) {
-            $response = $this->get($uri);
-            $response->assertOk();
-            $response->assertSee('FINEX.PH | Integrated Lending Management System', false);
-            $response->assertSee('/favicon-32x32.png', false);
-            $response->assertSee('/favicon-16x16.png', false);
-            $response->assertSee('/apple-touch-icon.png', false);
-            $response->assertSee('/site.webmanifest', false);
-            $response->assertDontSee('/favicon.svg', false);
-        }
+        $this->get('/')->assertRedirect(route('login'));
+
+        $response = $this->get('/login');
+        $response->assertOk();
+        $response->assertSee('FINEX.PH | Integrated Lending Management System', false);
+        $response->assertSee('/favicon-32x32.png', false);
+        $response->assertSee('/favicon-16x16.png', false);
+        $response->assertSee('/apple-touch-icon.png', false);
+        $response->assertSee('/site.webmanifest', false);
+        $response->assertDontSee('/favicon.svg', false);
     }
 }
