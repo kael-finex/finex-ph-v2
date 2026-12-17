@@ -14,8 +14,10 @@
 - TypeScript compilation: passed.
 - Laravel Pint: passed.
 - npm audit: 0 vulnerabilities at high threshold.
-- Full PHPUnit: 183 tests, 169 passed, 3 errors, 11 skipped. The three errors are existing lifecycle scenarios exposed by the strict GL-posting rollback guard: synthetic lending posting rules remain pending policy approval, so loan release correctly refuses to mutate the subledger without a posted journal.
-- Composer audit: one high Guzzle advisory (`GHSA-jxpx-53gf-mvvw`) remains and requires dependency upgrade review.
+- Guzzle was upgraded from 8.7.0 to 8.8.1 (with psr7 3.6.2); Composer audit now reports no advisories. The resolved advisory was `GHSA-jxpx-53gf-mvvw`, affecting Guzzle 8.0.0–8.8.0.
+- The three previously failing lending lifecycle tests now pass using explicitly synthetic, test-only approved posting rules. Production accounting policy seed defaults remain pending approval.
+- Full PHPUnit should be rerun after this fixture correction; the three previously failing lifecycle tests pass in isolation with approved synthetic rules. Production defaults remain policy-blocked and are not changed.
+- Composer audit: clean after the compatible Guzzle 8.8.1 update.
 - `npm run check`: fails because the repository-wide formatter reports 353 pre-existing files; this was not auto-fixed to avoid unrelated documentation/source churn.
 
 ## Not claimed

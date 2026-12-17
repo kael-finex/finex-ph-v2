@@ -11,6 +11,8 @@ Last committed baseline at this update: `d645390fea66af644ea8875f0aad971577b34ca
 - [x] Protected official stages are marked immutable and populated custom stages cannot be archived destructively
 - [x] Developer-only populated-stage migration and transactional archival endpoint
 - [x] Developer-only Administration → CRM → Pipelines overview
+- [x] Guzzle upgraded to 8.8.1 and Composer audit is clean
+- [x] Lending lifecycle regression fixtures use explicitly approved synthetic posting rules without changing production policy defaults
 
 - [x] FS-001 approved ratio formulas and explanations
 - [x] FS-002 analytics period/as-of propagation
