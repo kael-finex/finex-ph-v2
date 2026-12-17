@@ -272,6 +272,7 @@ class LeadTransitionRegressionTest extends TestCase
         $this->withoutMiddleware(EnsureMfaEnrolled::class);
         $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
         $developer->assignRole('Developer');
+        $developer->forceFill(['two_factor_confirmed_at' => now()])->save();
         $manager = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
         $manager->assignRole('Sales Manager');
         $custom = PipelineStage::query()->create(['pipeline_key' => 'leads_provisional', 'stage_key' => 'custom_review', 'label' => 'Custom Review', 'color' => '#111827', 'sort_order' => 8, 'is_active' => true, 'is_provisional' => true, 'classification' => 'custom', 'is_protected' => false, 'allowed_transitions' => ['qualified']]);
@@ -301,5 +302,17 @@ class LeadTransitionRegressionTest extends TestCase
         $this->assertSoftDeleted('leads', ['id' => $lead->id]);
         $this->actingAs($deleter)->post("/crm/leads/{$lead->id}/restore")->assertRedirect();
         $this->assertNotSoftDeleted('leads', ['id' => $lead->id]);
+    }
+
+    public function test_protected_official_stage_cannot_be_deactivated_through_generic_configuration_patch(): void
+    {
+        $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
+        $developer->assignRole('Developer');
+        $developer->forceFill(['two_factor_confirmed_at' => now()])->save();
+        $stage = PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('stage_key', 'qualified')->firstOrFail();
+        $this->actingAs($developer)->patch("/crm/pipeline-stages/{$stage->id}", [
+            'label' => $stage->label, 'color' => $stage->color, 'sort_order' => $stage->sort_order, 'is_active' => false,
+        ])->assertSessionHasErrors('is_active');
+        $this->assertTrue($stage->fresh()->is_active);
     }
 }
