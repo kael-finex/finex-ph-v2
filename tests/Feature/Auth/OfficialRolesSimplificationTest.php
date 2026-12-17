@@ -79,7 +79,7 @@ class OfficialRolesSimplificationTest extends TestCase
         $this->assertTrue($target->fresh()->hasRole('Client Relations Officer'));
     }
 
-    public function test_user_role_is_scoped_to_assigned_leads_only(): void
+    public function test_user_role_can_view_all_leads_but_can_mutate_only_assigned_leads(): void
     {
         $userA = User::factory()->create(['account_status' => 'active']);
         $userA->assignRole('User');
@@ -102,7 +102,10 @@ class OfficialRolesSimplificationTest extends TestCase
         ]);
 
         $this->actingAs($userA)->get("/crm/leads/{$leadOwn->id}")->assertOk();
-        $this->actingAs($userA)->get("/crm/leads/{$leadOther->id}")->assertForbidden();
+        $this->actingAs($userA)->get("/crm/leads/{$leadOther->id}")->assertOk();
+        $this->actingAs($userA)
+            ->put("/crm/leads/{$leadOther->id}", ['company_or_name' => 'Unauthorized mutation'])
+            ->assertForbidden();
     }
 
     public function test_opportunity_stage_transitions_enforce_target_docx_roles(): void

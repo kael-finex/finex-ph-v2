@@ -32,7 +32,6 @@ class RecordCollaborationController extends Controller
     public function lead(Request $request, Lead $lead): JsonResponse
     {
         abort_unless($request->user()?->can('crm.view'), 403);
-        $this->authorizeLead($request->user(), $lead);
 
         $lead->load([
             'assignedCro:id,name',
@@ -51,7 +50,7 @@ class RecordCollaborationController extends Controller
 
     public function opportunity(Request $request, LoanApplication $loanApplication): JsonResponse
     {
-        abort_unless($request->user()?->can('loan-applications.view'), 403);
+        abort_unless($request->user()?->can('loan-applications.view') || $request->user()?->can('crm.view'), 403);
         Gate::authorize('view', $loanApplication);
 
         $loanApplication->load([
@@ -77,14 +76,14 @@ class RecordCollaborationController extends Controller
     public function postLeadComment(Request $request, Lead $lead, ChatterService $service): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.view'), 403);
-        $this->authorizeLead($request->user(), $lead);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         return $this->postComment($request, $lead, $service);
     }
 
     public function postOpportunityComment(Request $request, LoanApplication $loanApplication, ChatterService $service): RedirectResponse
     {
-        abort_unless($request->user()?->can('loan-applications.view'), 403);
+        abort_unless($request->user()?->can('loan-applications.view') || $request->user()?->can('crm.view'), 403);
         Gate::authorize('view', $loanApplication);
 
         return $this->postComment($request, $loanApplication, $service);
@@ -250,10 +249,10 @@ class RecordCollaborationController extends Controller
             'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name'])->values(),
             'history' => AuditLog::query()->where('resource_type', Lead::class)->where('resource_id', $lead->id)->with('actor:id,name')->latest()->limit(50)->get(),
             'permissions' => [
-                'update' => (bool) request()->user()?->can('crm.update'),
-                'convert' => (bool) request()->user()?->can('crm.convert'),
-                'upload' => (bool) (request()->user()?->can('documents.upload') || request()->user()?->can('crm.update')),
-                'verify' => (bool) (request()->user()?->can('documents.review') || request()->user()?->can('documents.reject')),
+                'update' => (bool) (request()->user()?->can('crm.update') && $this->canMutateLead(request()->user(), $lead)),
+                'convert' => (bool) (request()->user()?->can('crm.convert') && $this->canMutateLead(request()->user(), $lead)),
+                'upload' => (bool) (($requestUser = request()->user()) && ($requestUser->can('documents.upload') || $requestUser->can('crm.update')) && $this->canMutateLead($requestUser, $lead)),
+                'verify' => (bool) (request()->user()?->can('documents.review') || request()->user()?->can('documents.reject')) && $this->canMutateLead(request()->user(), $lead),
             ],
         ];
     }
@@ -343,11 +342,19 @@ class RecordCollaborationController extends Controller
             || ($record->assigned_department_id && $candidate->belongsToDepartment($record->assigned_department_id));
     }
 
-    private function authorizeLead(User $user, Lead $lead): void
+    private function authorizeLeadMutation(User $user, Lead $lead): void
     {
-        if ($user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Sales Manager']) || $lead->assigned_cro_id === $user->id) {
-            return;
-        }
-        abort_unless($lead->assigned_department_id && $user->belongsToDepartment($lead->assigned_department_id), 403);
+        abort_unless(
+            $this->canMutateLead($user, $lead),
+            403,
+            'Only the assigned officer or an authorized supervisor may update this Lead.',
+        );
+    }
+
+    private function canMutateLead(?User $user, Lead $lead): bool
+    {
+        return $user instanceof User
+            && ($user->hasAnyRole(['Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'])
+                || (int) $lead->assigned_cro_id === (int) $user->id);
     }
 }

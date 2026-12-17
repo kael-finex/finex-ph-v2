@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { formatPhp } from '@/lib/format';
+import type { Auth } from '@/types/auth';
 
 interface StageDef {
     id: number;
@@ -74,6 +75,7 @@ interface OpportunityRow {
     return_summary?: { count: number; reason?: string | null; invalid_requirements?: string[]; returned_at?: string | null };
     assigned_employee?: { id: number; name: string; avatar?: string | null; role?: string | null; department?: string | null; position?: string | null } | null;
     comments_count?: number;
+    can_update?: boolean;
 }
 
 export default function OpportunitiesIndex({
@@ -96,6 +98,9 @@ export default function OpportunitiesIndex({
         setView(next);
         router.post('/workflows/preferences', { module_key: 'opportunities', default_view: next }, { preserveState: true, preserveScroll: true });
     };
+
+    const pageProps = usePage<{ auth: Auth; flash?: { error?: string; success?: string } }>().props;
+    const canSupervise = pageProps.auth.roles?.some((role) => ['Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager'].includes(role)) ?? false;
 
     const columns: KanbanColumnDef[] = stages.map((s) => ({
         id: s.stage_key,
@@ -203,11 +208,11 @@ export default function OpportunitiesIndex({
                   }
                 : null,
             quick_action: quickAction,
+            can_move: canSupervise || o.assigned_cad?.id === pageProps.auth.user?.id || o.assigned_cro?.id === pageProps.auth.user?.id,
             href: `/opportunities/${o.id}`,
         };
     });
 
-    const pageProps = usePage<{ flash?: { error?: string; success?: string } }>().props;
     const [transitionError, setTransitionError] = useState<string | null>(null);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
     const activeError = transitionError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);

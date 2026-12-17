@@ -63,6 +63,8 @@ export interface KanbanCardItem {
     progress?: KanbanCardProgress | null;
     stage_meta?: string[];
     quick_action?: { label: string; href: string } | null;
+    /** Whether this user may drag the card to another stage. */
+    can_move?: boolean;
     href: string;
 }
 
@@ -246,6 +248,7 @@ function DraggableCard({
     const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
         id: `card-${card.id}`,
         data: { card },
+        disabled: card.can_move === false,
     });
 
     const handleCardClick = () => {
@@ -272,7 +275,7 @@ function DraggableCard({
                 }
             }}
             data-testid={`kanban-card-${card.id}`}
-            className={`group cursor-grab touch-none rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground shadow-xs transition-all select-none hover:border-primary/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring active:cursor-grabbing ${
+            className={`group ${card.can_move === false ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} touch-none rounded-lg border border-border bg-card p-3.5 text-sm text-card-foreground shadow-xs transition-all select-none hover:border-primary/70 hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring ${
                 isDragging ? 'border-dashed border-primary/60 opacity-30' : ''
             }`}
         >

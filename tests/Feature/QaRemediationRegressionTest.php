@@ -185,9 +185,10 @@ class QaRemediationRegressionTest extends TestCase
             'status' => 'scheduled',
         ]);
 
-        // HR denied unrelated non-insurance Opportunity; CI A denied Opportunity assigned to CI B
-        $this->actingAs($hr)->get("/opportunities/{$oppUnrelated->id}")->assertForbidden();
-        $this->actingAs($ciA)->get("/opportunities/{$oppUnrelated->id}")->assertForbidden();
+        // Kanban/read visibility is global for authorized operational viewers;
+        // role-specific fields and mutations remain protected below.
+        $this->actingAs($hr)->get("/opportunities/{$oppUnrelated->id}")->assertOk();
+        $this->actingAs($ciA)->get("/opportunities/{$oppUnrelated->id}")->assertOk();
 
         // HR allowed on awaiting_insurance Opportunity, but sensitive financial props are null/empty
         $this->actingAs($hr)

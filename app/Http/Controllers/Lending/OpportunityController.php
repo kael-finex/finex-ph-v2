@@ -47,7 +47,7 @@ class OpportunityController extends Controller
 {
     public function index(Request $request): Response
     {
-        abort_unless($request->user()?->can('loan-applications.view'), 403);
+        abort_unless($request->user()?->can('loan-applications.view') || $request->user()?->can('crm.view'), 403);
 
         $search = trim((string) $request->query('search', ''));
         $outcome = trim((string) $request->query('outcome', 'active'));
@@ -80,23 +80,6 @@ class OpportunityController extends Controller
             ])
             ->withCount(['documents', 'tasks'])
             ->when($stageFilter !== '', fn ($q) => $q->where('opportunity_stage', $stageFilter));
-
-        $hasGlobalOppScope = $user->hasAnyRole([
-            'Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager',
-        ]);
-        if (! $hasGlobalOppScope) {
-            if ($user->hasRole('Credit Investigator')) {
-                $query->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id));
-            } elseif ($user->hasRole('Human Resources')) {
-                $query->where(fn ($q) => $q
-                    ->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])
-                    ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)));
-            } elseif ($user->hasRole('Client Relations Officer')) {
-                $query->where('assigned_cro_id', $user->id);
-            } else {
-                $query->whereRaw('1 = 0');
-            }
-        }
 
         if ($outcome === 'disbursed') {
             $query->whereNotNull('disbursed_outcome');

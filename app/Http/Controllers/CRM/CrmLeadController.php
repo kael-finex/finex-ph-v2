@@ -40,8 +40,6 @@ class CrmLeadController extends Controller
         $stageFilter = trim((string) $request->query('stage', ''));
 
         $outcomeFilter = trim((string) $request->string('outcome', 'active'));
-        $restrictedUser = $this->isRestrictedLeadUser($request->user());
-
         $leads = Lead::query()
             ->with([
                 'assignedCro:id,name',
@@ -60,7 +58,6 @@ class CrmLeadController extends Controller
                 ->whereHas('convertedOpportunity', fn ($opportunity) => $opportunity->where('status', 'returned_to_cro')))
             ->when($outcomeFilter === 'converted', fn ($q) => $q->where('stage', 'converted'))
             ->when($outcomeFilter === 'lost', fn ($q) => $q->where('stage', 'lost'))
-            ->when($restrictedUser, fn ($q) => $q->where('assigned_cro_id', $request->user()->id))
             ->when($request->filled('industry_id'), fn ($q) => $q->where('industry_id', (int) $request->integer('industry_id')))
             ->when($request->filled('assigned_cro_id'), fn ($q) => $q->where('assigned_cro_id', (int) $request->integer('assigned_cro_id')))
             ->when($search !== '', fn ($q) => $q->where(fn ($s) => $s
@@ -143,7 +140,6 @@ class CrmLeadController extends Controller
     public function show(Request $request, Lead $lead, IndustryChecklistService $checklistService): Response
     {
         abort_unless($request->user()?->can('crm.view'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
 
         $lead->load([
             'assignedCro:id,name',
@@ -274,7 +270,7 @@ class CrmLeadController extends Controller
     public function update(Request $request, Lead $lead, AuditLogger $auditLogger, IndustryChecklistService $checklistService): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         $validated = $request->validate([
             'first_name' => ['nullable', 'string', 'max:120'],
@@ -325,7 +321,7 @@ class CrmLeadController extends Controller
     public function updateStage(Request $request, Lead $lead, PipelineTransitionService $service): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         $validated = $request->validate([
             'stage' => ['required', 'string', 'max:40'],
@@ -351,6 +347,7 @@ class CrmLeadController extends Controller
     public function convertToClient(Request $request, Lead $lead, ClientService $clientService, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.convert'), 403);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         if ($lead->converted_client_id) {
             if ($lead->stage !== 'converted') {
@@ -384,6 +381,7 @@ class CrmLeadController extends Controller
     {
         $actor = $request->user();
         abort_unless($actor?->can('crm.convert') || $this->canOverrideIncompleteConversion($actor), 403);
+        $this->authorizeLeadMutation($actor, $lead);
 
         $validated = $request->validate([
             'allow_incomplete_requirements' => ['sometimes', 'boolean'],
@@ -418,6 +416,7 @@ class CrmLeadController extends Controller
     public function destroy(Request $request, Lead $lead, AuditLogger $auditLogger): RedirectResponse
     {
         abort_unless($request->user()?->can('crm.update'), 403);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         $lead->delete();
         $auditLogger->log('crm_lead.archived', Lead::class, $lead->id, null, ['lead_code' => $lead->lead_code], $request->user());
@@ -461,7 +460,7 @@ class CrmLeadController extends Controller
                 || $request->user()?->can('documents.reject'),
             403,
         );
-        $this->authorizeLeadRecord($request->user(), $lead);
+        $this->authorizeChecklistMutation($request->user(), $lead);
 
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:pending,received,verified,not_applicable,rejected,resubmission_required'],
@@ -490,7 +489,7 @@ class CrmLeadController extends Controller
         IndustryChecklistService $service,
     ): RedirectResponse {
         abort_unless($request->user()?->can('crm.update') || $request->user()?->can('documents.upload'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
+        $this->authorizeLeadMutation($request->user(), $lead);
 
         $validated = $request->validate([
             'file' => ['required', 'file', 'max:10240'],
@@ -519,7 +518,6 @@ class CrmLeadController extends Controller
         PrivateDocumentService $privateDocumentService,
     ): StreamedResponse {
         abort_unless($request->user()?->can('documents.download') || $request->user()?->can('crm.view'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
         abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
 
         return $privateDocumentService->download($checklistItem->document, $request->user(), (string) $request->ip());
@@ -532,31 +530,40 @@ class CrmLeadController extends Controller
         PrivateDocumentService $privateDocumentService,
     ): StreamedResponse {
         abort_unless($request->user()?->can('documents.view') || $request->user()?->can('crm.view'), 403);
-        $this->authorizeLeadRecord($request->user(), $lead);
         abort_unless((int) $checklistItem->lead_id === (int) $lead->id && $checklistItem->document !== null, 404);
 
         return $privateDocumentService->preview($checklistItem->document, $request->user(), (string) $request->ip());
     }
 
-    private function isRestrictedLeadUser(?User $user): bool
+    private function authorizeLeadMutation(?User $user, Lead $lead): void
     {
-        return $user !== null
-            && $user->hasRole('User')
-            && ! $user->hasAnyRole([
-                'Client Relations Officer',
-                'Sales Manager',
-                'Chief Executive Officer',
-                'Chief Operating Officer',
-                'Developer',
-                'System Administrator',
-            ]);
+        // Board visibility is global, but record mutations remain scoped to the
+        // assigned officer. Supervisory executive roles retain their existing
+        // oversight authority; the technical Developer role does not bypass it.
+        $canSupervise = $user?->hasAnyRole([
+            'Sales Manager',
+            'Chief Executive Officer',
+            'Chief Operating Officer',
+        ]) ?? false;
+
+        abort_unless(
+            $user instanceof User
+                && ($canSupervise || (int) $lead->assigned_cro_id === (int) $user->id),
+            403,
+            'Only the assigned officer or an authorized supervisor may update this Lead.',
+        );
     }
 
-    private function authorizeLeadRecord(?User $user, Lead $lead): void
+    private function authorizeChecklistMutation(?User $user, Lead $lead): void
     {
-        if ($this->isRestrictedLeadUser($user)) {
-            abort_unless((int) $lead->assigned_cro_id === (int) $user?->id, 403, 'You may only access Leads assigned to you.');
+        // Document reviewers may update checklist evidence across the board;
+        // ordinary record edits remain restricted to the assigned officer or
+        // an authorized CRM supervisor.
+        if ($user instanceof User && ($user->can('documents.review') || $user->can('documents.reject'))) {
+            return;
         }
+
+        $this->authorizeLeadMutation($user, $lead);
     }
 
     private function findOrCreateLeadContact(Lead $lead, User $actor, ClientService $clientService): Client

@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ViewSwitcher, type ViewType } from '@/components/view-switcher';
 import { formatPhp } from '@/lib/format';
+import type { Auth } from '@/types/auth';
 
 interface StageDef {
     id: number;
@@ -65,6 +66,7 @@ interface LeadRow {
     converted_by_user?: { id: number; name: string } | null;
     comments_count?: number;
     attachments_count?: number;
+    can_update?: boolean;
 }
 
 export default function CrmLeadsIndex({
@@ -147,6 +149,9 @@ export default function CrmLeadsIndex({
         router.post('/workflows/preferences', { module_key: 'crm_leads', default_view: next }, { preserveState: true, preserveScroll: true });
     };
 
+    const pageProps = usePage<{ auth: Auth; flash?: { error?: string; success?: string } }>().props;
+    const canSupervise = pageProps.auth.roles?.some((role) => ['Sales Manager', 'Chief Executive Officer', 'Chief Operating Officer'].includes(role)) ?? false;
+
     const columns: KanbanColumnDef[] = stages.map((s) => ({
         id: s.stage_key,
         title: s.label,
@@ -204,11 +209,11 @@ export default function CrmLeadsIndex({
                   }
                 : null,
             quick_action: quickAction,
+            can_move: canSupervise || l.assigned_cro?.id === pageProps.auth.user?.id,
             href: `/crm/leads/${l.id}`,
         };
     });
 
-    const pageProps = usePage<{ flash?: { error?: string; success?: string } }>().props;
     const [transitionError, setTransitionError] = useState<string | null>(null);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
     const activeError = transitionError ?? (pageProps.flash?.error && pageProps.flash.error !== dismissedFlash ? pageProps.flash.error : null);
