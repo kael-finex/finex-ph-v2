@@ -88,9 +88,25 @@ class CrmLeadController extends Controller
             ->where('module_key', 'crm_leads')
             ->first();
 
+        $canConfigureStages = $request->user()?->hasRole('Developer') ?? false;
+        $allStages = $canConfigureStages
+            ? PipelineStage::query()
+                ->where('pipeline_key', 'leads_provisional')
+                ->orderBy('sort_order')
+                ->get()
+                ->map(function (PipelineStage $stage): array {
+                    return array_merge($stage->toArray(), [
+                        'records_count' => app(\App\Domain\Pipeline\PipelineStageAdministrationService::class)
+                            ->recordCountForStage($stage),
+                    ]);
+                })
+                ->values()
+            : [];
+
         return Inertia::render('crm/leads/index', [
             'leads' => $leads,
             'stages' => $stages,
+            'allStages' => $allStages,
             'industries' => Industry::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'users' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
             'filters' => [
@@ -101,7 +117,7 @@ class CrmLeadController extends Controller
                 'assigned_cro_id' => $request->filled('assigned_cro_id') ? (string) $request->integer('assigned_cro_id') : '',
             ],
             'preferredView' => $pref?->default_view ?? 'kanban',
-            'canConfigureStages' => $request->user()?->hasRole('Developer'),
+            'canConfigureStages' => $canConfigureStages,
         ]);
     }
 

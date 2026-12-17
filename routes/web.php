@@ -228,9 +228,11 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('leads/{lead}/checklist-items/{checklistItem}/upload', [CrmLeadController::class, 'uploadChecklistDocument'])->name('crm.leads.checklist-items.upload');
         Route::get('leads/{lead}/checklist-items/{checklistItem}/download', [CrmLeadController::class, 'downloadChecklistDocument'])->name('crm.leads.checklist-items.download');
         Route::get('leads/{lead}/checklist-items/{checklistItem}/preview', [CrmLeadController::class, 'previewChecklistDocument'])->name('crm.leads.checklist-items.preview');
+        Route::post('pipeline-stages/reorder', [CrmLeadController::class, 'reorderStages'])->name('crm.pipeline-stages.reorder');
         Route::patch('pipeline-stages/{pipelineStage}', [CrmLeadController::class, 'configureStage'])->name('crm.pipeline-stages.update');
         Route::post('pipeline-stages', [CrmLeadController::class, 'storeStage'])->name('crm.pipeline-stages.store');
         Route::post('pipeline-stages/{pipelineStage}/archive', [CrmLeadController::class, 'archiveStage'])->name('crm.pipeline-stages.archive');
+        Route::post('pipeline-stages/{pipelineStage}/migration-preview', [CrmLeadController::class, 'previewStageMigration'])->name('crm.pipeline-stages.migration-preview');
         Route::post('pipeline-stages/{pipelineStage}/migrate-archive', [CrmLeadController::class, 'migrateAndArchiveStage'])->name('crm.pipeline-stages.migrate-archive');
         Route::post('pipeline-stages/{pipelineStage}/restore', [CrmLeadController::class, 'restoreStage'])->name('crm.pipeline-stages.restore');
     });
