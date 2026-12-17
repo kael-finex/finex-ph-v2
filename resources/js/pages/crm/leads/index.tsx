@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { AlertCircle, ArrowRightCircle, Plus, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, ArrowRightCircle, Plus, Search, Settings2, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { KanbanBoard, type KanbanCardItem, type KanbanColumnDef } from '@/components/kanban/KanbanBoard';
 import { IndustryChecklistPreview, type IndustryChecklistPreviewData } from '@/components/lending/IndustryChecklistPreview';
@@ -23,6 +23,11 @@ interface StageDef {
     sort_order: number;
     is_provisional: boolean;
     allowed_transitions?: string[] | null;
+    description?: string | null;
+    is_protected?: boolean;
+    required_remarks?: boolean;
+    turnaround_hours?: number | null;
+    archived_at?: string | null;
 }
 
 interface LeadRow {
@@ -69,6 +74,7 @@ export default function CrmLeadsIndex({
     users = [],
     filters,
     preferredView,
+    canConfigureStages = false,
 }: {
     leads: { data: LeadRow[]; total: number } & LaravelPaginationMeta;
     stages: StageDef[];
@@ -76,6 +82,7 @@ export default function CrmLeadsIndex({
     users?: { id: number; name: string }[];
     filters: { search: string; stage: string; outcome?: string; industry_id?: string; assigned_cro_id?: string };
     preferredView: string;
+    canConfigureStages?: boolean;
 }) {
     const [view, setView] = useState<ViewType>((preferredView === 'list' ? 'list' : 'kanban') as ViewType);
     const [search, setSearch] = useState(filters.search ?? '');
@@ -88,6 +95,17 @@ export default function CrmLeadsIndex({
     const [lostModal, setLostModal] = useState<{ lead: LeadRow; reason: string } | null>(null);
     const [preview, setPreview] = useState<IndustryChecklistPreviewData | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
+    const [stageDialog, setStageDialog] = useState<{ mode: 'add' | 'edit'; stage?: StageDef } | null>(null);
+    const stageForm = useForm({ label: '', color: '#0D9F80', description: '', sort_order: '', required_remarks: false, turnaround_hours: '' });
+
+    const openStageEditor = (stage?: StageDef) => {
+        stageForm.setData({
+            label: stage?.label ?? '', color: stage?.color ?? '#0D9F80', description: stage?.description ?? '',
+            sort_order: stage?.sort_order ? String(stage.sort_order) : '', required_remarks: Boolean(stage?.required_remarks),
+            turnaround_hours: stage?.turnaround_hours ? String(stage.turnaround_hours) : '',
+        });
+        setStageDialog({ mode: stage ? 'edit' : 'add', stage });
+    };
 
     const form = useForm({
         first_name: '',
@@ -368,6 +386,37 @@ export default function CrmLeadsIndex({
                     </select>
 
                     <ViewSwitcher availableViews={['kanban', 'list']} activeView={view} onChange={switchView} />
+
+                    {canConfigureStages && (
+                        <>
+                            <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => openStageEditor()} data-testid="add-stage-btn">
+                                <Plus className="h-3.5 w-3.5" /> Add Stage
+                            </Button>
+                            <Dialog open={!!stageDialog} onOpenChange={(open) => !open && setStageDialog(null)}>
+                                <DialogContent className="max-w-lg">
+                                    <DialogHeader>
+                                        <DialogTitle>{stageDialog?.mode === 'edit' ? 'Edit Pipeline Stage' : 'Add Custom Stage'}</DialogTitle>
+                                        <DialogDescription>Pipeline configuration is organization-wide and audited.</DialogDescription>
+                                    </DialogHeader>
+                                    <form className="space-y-3" onSubmit={(event) => {
+                                        event.preventDefault();
+                                        const target = stageDialog?.mode === 'edit' ? `/crm/pipeline-stages/${stageDialog.stage?.id}` : '/crm/pipeline-stages';
+                                        const options = { onSuccess: () => setStageDialog(null) };
+                                        if (stageDialog?.mode === 'edit') stageForm.patch(target, options); else stageForm.post(target, options);
+                                    }}>
+                                        <div><Label>Stage name</Label><Input value={stageForm.data.label} onChange={(e) => stageForm.setData('label', e.target.value)} required disabled={Boolean(stageDialog?.stage?.is_protected)} /></div>
+                                        <div><Label>Description</Label><Input value={stageForm.data.description} onChange={(e) => stageForm.setData('description', e.target.value)} /></div>
+                                        <div className="grid grid-cols-2 gap-3"><div><Label>Color</Label><Input type="color" value={stageForm.data.color} onChange={(e) => stageForm.setData('color', e.target.value)} /></div><div><Label>Order</Label><Input type="number" min="1" value={stageForm.data.sort_order} onChange={(e) => stageForm.setData('sort_order', e.target.value)} /></div></div>
+                                        <div className="grid grid-cols-2 gap-3"><div><Label>Turnaround (hours)</Label><Input type="number" min="1" value={stageForm.data.turnaround_hours} onChange={(e) => stageForm.setData('turnaround_hours', e.target.value)} /></div><label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" checked={stageForm.data.required_remarks} onChange={(e) => stageForm.setData('required_remarks', e.target.checked)} /> Require remarks</label></div>
+                                        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setStageDialog(null)}>Cancel</Button><Button type="submit" disabled={stageForm.processing}>{stageForm.processing ? 'Saving…' : 'Save stage'}</Button></div>
+                                    </form>
+                                </DialogContent>
+                            </Dialog>
+                            <div className="flex max-w-[18rem] flex-wrap gap-1" aria-label="Pipeline stage settings">
+                                {stages.filter((s) => !s.is_protected).map((stage) => <Button key={stage.id} size="sm" variant="ghost" className="h-8 px-2" title={`Edit ${stage.label}`} onClick={() => openStageEditor(stage)}><Settings2 className="h-3.5 w-3.5" /></Button>)}
+                            </div>
+                        </>
+                    )}
 
                     <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) setCreateStep(1); }}>
                         <DialogTrigger asChild>
