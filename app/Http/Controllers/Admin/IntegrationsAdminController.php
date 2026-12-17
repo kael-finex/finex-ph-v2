@@ -128,8 +128,10 @@ class IntegrationsAdminController extends Controller
             $user,
         );
 
+        $serverUrl = trim((string) (config('finex.mobile_gateway_base_url') ?: config('app.url')));
+
         return back()->with('pairingPayload', [
-            'server_url' => config('app.url'),
+            'server_url' => rtrim($serverUrl, '/'),
             'pairing_code' => $plainCode,
             'device_name' => $pairing->device_name,
             'company_number' => $pairing->company_number,

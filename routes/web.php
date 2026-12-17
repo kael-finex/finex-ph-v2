@@ -398,3 +398,19 @@ Route::prefix('api/v1/mobile')
         Route::post('sms/status', [MobileGatewayApiController::class, 'smsStatus']);
         Route::post('calls/sync', [MobileGatewayApiController::class, 'syncCall']);
     });
+
+// Compatibility contract for the existing Contact Hub Mobile Android client.
+// These Frappe-shaped paths delegate to the same canonical Laravel gateway.
+Route::prefix('api/method')
+    ->withoutMiddleware([ValidateCsrfToken::class])
+    ->group(function () {
+        Route::match(['get', 'post'], 'ping', [MobileGatewayApiController::class, 'ping']);
+        Route::post('contact_hub.mobile_gateway.register_device', [MobileGatewayApiController::class, 'registerDevice'])->middleware('throttle:10,1');
+        Route::post('contact_hub.mobile_gateway.heartbeat', [MobileGatewayApiController::class, 'heartbeatFrappe']);
+        Route::post('contact_hub.mobile_gateway.poll_commands', [MobileGatewayApiController::class, 'pollCommands']);
+        Route::post('contact_hub.mobile_gateway.ack_command', [MobileGatewayApiController::class, 'acknowledgeCommandFrappe']);
+        Route::post('contact_hub.mobile_gateway.device_status', [MobileGatewayApiController::class, 'deviceStatus']);
+        Route::post('contact_hub.mobile_gateway.deregister_device', [MobileGatewayApiController::class, 'deregisterDevice']);
+        Route::post('contact_hub.mobile_gateway.sync_sms', [MobileGatewayApiController::class, 'syncSmsFrappe']);
+        Route::post('contact_hub.mobile_gateway.sync_calls', [MobileGatewayApiController::class, 'syncCallsFrappe']);
+    });

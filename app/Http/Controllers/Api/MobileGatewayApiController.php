@@ -31,10 +31,195 @@ class MobileGatewayApiController extends Controller
             'android_version' => ['nullable', 'string', 'max:40'],
         ]);
 
-        $normalizedCode = strtoupper(str_replace(['-', ' '], '', trim($validated['pairing_code'])));
+        $result = $this->pairDevice($validated, $request, $auditLogger);
+
+        if (! $result) {
+            return response()->json(['message' => 'Invalid, expired, or already used pairing code.'], 422);
+        }
+
+        return response()->json($result, 200);
+    }
+
+    /** Compatibility contract used by the existing Contact Hub Mobile APK. */
+    public function registerDevice(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $validated = $request->validate([
+            'device_id' => ['required', 'string', 'max:100'],
+            'device_name' => ['required', 'string', 'max:120'],
+            'business_mobile_number' => ['required', 'string', 'max:40'],
+            'pairing_code' => ['required', 'string', 'max:32'],
+            'app_version' => ['nullable', 'string', 'max:40'],
+            'android_version' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $result = $this->pairDevice([
+            'pairing_code' => $validated['pairing_code'],
+            'device_name' => $validated['device_name'],
+            'company_number' => $validated['business_mobile_number'],
+            'device_uid' => $validated['device_id'],
+            'app_version' => $validated['app_version'] ?? null,
+            'android_version' => $validated['android_version'] ?? null,
+        ], $request, $auditLogger);
+
+        if (! $result) {
+            return response()->json([
+                'message' => [
+                    'status' => 'rejected',
+                    'error' => 'Invalid, expired, already used, or already registered pairing details.',
+                ],
+            ], 422);
+        }
+
+        return response()->json([
+            'message' => [
+                'status' => 'paired',
+                'device_id' => $result['device_uid'],
+                'device_token' => $result['token'],
+                'device_name' => $validated['device_name'],
+                'business_mobile_number' => $validated['business_mobile_number'],
+                'credential_version' => 'v1',
+                'capabilities' => $result['capabilities'],
+            ],
+        ]);
+    }
+
+    /** Safe, non-mutating endpoint used by the Android Test Connection action. */
+    public function ping(): JsonResponse
+    {
+        return response()->json([
+            'message' => [
+                'status' => 'ok',
+                'product' => 'FINEX.PH Contact Hub Mobile Gateway',
+                'api_version' => 'v1',
+            ],
+        ]);
+    }
+
+    public function heartbeatFrappe(Request $request): JsonResponse
+    {
+        $payload = $this->heartbeat($request)->getData(true);
+
+        return response()->json(['message' => [
+            'status' => $payload['status'] ?? 'ok',
+            'device_id' => $request->header('X-MG-Device-Id'),
+            'pending_commands' => $this->mapCommands($payload['commands'] ?? []),
+        ]]);
+    }
+
+    public function pollCommands(Request $request): JsonResponse
+    {
+        return $this->heartbeatFrappe($request);
+    }
+
+    public function acknowledgeCommandFrappe(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $validated = $request->validate([
+            'command_id' => ['required', 'string', 'max:120'],
+            'status' => ['required', 'in:acknowledged,completed,failed'],
+            'failure_reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        return response()->json(['message' => $this->ackCommand(
+            $request,
+            $validated['command_id'],
+            $auditLogger,
+        )->getData(true)]);
+    }
+
+    public function deviceStatus(Request $request): JsonResponse
+    {
+        $device = $this->resolveAuthorizedDevice($request);
+        $online = $device->last_heartbeat_at?->greaterThanOrEqualTo(now()->subMinutes(5)) ?? false;
+
+        return response()->json(['message' => [
+            'device_id' => $device->device_uid,
+            'device_name' => $device->name,
+            'status' => $online ? 'online' : 'offline',
+            'is_active' => $device->is_active,
+            'last_heartbeat_at' => $device->last_heartbeat_at?->toIso8601String(),
+        ]]);
+    }
+
+    public function deregisterDevice(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $device = $this->resolveAuthorizedDevice($request);
+        DB::transaction(function () use ($device, $auditLogger, $request): void {
+            $device->update(['is_active' => false, 'token_hash' => null, 'sanctum_token_id' => null]);
+            $auditLogger->log('mobile_device.deregistered', MobileDevice::class, $device->id, null, [
+                'device_uid' => $device->device_uid,
+                'ip' => $request->ip(),
+            ]);
+        });
+
+        return response()->json(['message' => ['status' => 'deregistered']]);
+    }
+
+    public function syncSmsFrappe(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $events = $request->input('events', []);
+        abort_unless(is_array($events), 422, 'The events payload must be an array.');
+        $results = [];
+        foreach ($events as $event) {
+            if (! is_array($event)) {
+                continue;
+            }
+            $subRequest = clone $request;
+            $subRequest->merge([
+                'provider_event_id' => $event['event_id'] ?? $event['provider_event_id'] ?? null,
+                'from_number' => $event['from_number'] ?? $event['phone_number'] ?? null,
+                'body' => $event['body'] ?? $event['content'] ?? null,
+                'occurred_at' => $event['occurred_at'] ?? null,
+            ]);
+            $results[] = $this->inboundSms($subRequest, $auditLogger)->getData(true);
+        }
+
+        return response()->json(['message' => ['results' => $results]]);
+    }
+
+    public function syncCallsFrappe(Request $request, AuditLogger $auditLogger): JsonResponse
+    {
+        $events = $request->input('events', []);
+        abort_unless(is_array($events), 422, 'The events payload must be an array.');
+        $results = [];
+        foreach ($events as $event) {
+            if (! is_array($event)) {
+                continue;
+            }
+            $subRequest = clone $request;
+            $subRequest->merge([
+                'provider_event_id' => $event['event_id'] ?? $event['provider_event_id'] ?? null,
+                'phone_number' => $event['phone_number'] ?? $event['from_number'] ?? null,
+                'direction' => $event['direction'] ?? 'inbound',
+                'status' => $event['status'] ?? 'completed',
+                'duration_seconds' => $event['duration_seconds'] ?? $event['duration'] ?? 0,
+                'occurred_at' => $event['occurred_at'] ?? null,
+            ]);
+            $results[] = $this->syncCall($subRequest, $auditLogger)->getData(true);
+        }
+
+        return response()->json(['message' => ['results' => $results]]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function mapCommands(array $commands): array
+    {
+        return collect($commands)->map(fn (array $command): array => [
+            'command_id' => $command['command_uuid'] ?? $command['command_id'] ?? null,
+            'command_type' => $command['command_type'] ?? null,
+            'message_id' => $command['message_id'] ?? null,
+            'to' => $command['to'] ?? null,
+            'payload' => $command['payload'] ?? null,
+            'expires_at' => $command['expires_at'] ?? null,
+        ])->values()->all();
+    }
+
+    /** @param array<string, mixed> $validated */
+    private function pairDevice(array $validated, Request $request, AuditLogger $auditLogger): ?array
+    {
+        $normalizedCode = strtoupper(str_replace(['-', ' '], '', trim((string) $validated['pairing_code'])));
         $codeHash = hash('sha256', $normalizedCode);
 
-        $result = DB::transaction(function () use ($codeHash, $validated, $request, $auditLogger) {
+        return DB::transaction(function () use ($codeHash, $validated, $request, $auditLogger): ?array {
             $pairing = DevicePairingRequest::query()
                 ->where('code_hash', $codeHash)
                 ->lockForUpdate()
@@ -44,12 +229,17 @@ class MobileGatewayApiController extends Controller
                 return null;
             }
 
-            $deviceUid = ! empty($validated['device_uid']) ? $validated['device_uid'] : 'CHM-'.strtoupper(Str::random(10));
+            $deviceUid = ! empty($validated['device_uid']) ? trim((string) $validated['device_uid']) : 'CHM-'.strtoupper(Str::random(10));
+            $existing = MobileDevice::query()->where('device_uid', $deviceUid)->lockForUpdate()->first();
+            if ($existing?->is_active && $existing->token_hash) {
+                return null;
+            }
+
             $device = MobileDevice::query()->updateOrCreate(
                 ['device_uid' => $deviceUid],
                 [
-                    'name' => trim($validated['device_name']),
-                    'company_number' => trim($validated['company_number']),
+                    'name' => trim((string) $validated['device_name']),
+                    'company_number' => trim((string) ($validated['company_number'] ?? '')),
                     'capabilities' => $pairing->capabilities ?? ['sms', 'calls'],
                     'assigned_department_id' => $pairing->assigned_department_id,
                     'is_active' => true,
@@ -63,10 +253,7 @@ class MobileGatewayApiController extends Controller
             $creator = User::query()->findOrFail($pairing->created_by);
             $plainToken = 'chm_'.Str::random(56);
             $device->update(['token_hash' => hash('sha256', $plainToken)]);
-            $pairing->update([
-                'used_at' => now(),
-                'used_by_device_id' => $device->id,
-            ]);
+            $pairing->update(['used_at' => now(), 'used_by_device_id' => $device->id]);
 
             $auditLogger->log(
                 'mobile_device.paired',
@@ -83,12 +270,6 @@ class MobileGatewayApiController extends Controller
                 'capabilities' => $device->capabilities,
             ];
         });
-
-        if (! $result) {
-            return response()->json(['message' => 'Invalid, expired, or already used pairing code.'], 422);
-        }
-
-        return response()->json($result, 200);
     }
 
     public function heartbeat(Request $request): JsonResponse
@@ -299,7 +480,7 @@ class MobileGatewayApiController extends Controller
 
     private function resolveAuthorizedDevice(Request $request): MobileDevice
     {
-        $bearer = $request->bearerToken();
+        $bearer = $request->bearerToken() ?: $request->header('X-MG-Token');
         abort_unless(! empty($bearer), 401, 'Missing device token.');
 
         $device = MobileDevice::query()
@@ -308,6 +489,8 @@ class MobileGatewayApiController extends Controller
             ->first();
 
         abort_unless($device !== null, 403, 'Mobile device is disabled or revoked.');
+        $deviceHeader = trim((string) $request->header('X-MG-Device-Id', ''));
+        abort_unless($deviceHeader === '' || hash_equals((string) $device->device_uid, $deviceHeader), 403, 'Mobile device identity mismatch.');
 
         return $device;
     }
@@ -323,6 +506,7 @@ class MobileGatewayApiController extends Controller
         $matchingLeads = Lead::query()->where('phone', $phone)->limit(2)->get();
         if ($matchingLeads->count() === 1) {
             $lead = $matchingLeads->first();
+
             return Conversation::query()->create([
                 'lead_id' => $lead->id,
                 'client_id' => $lead->converted_client_id,
@@ -342,6 +526,7 @@ class MobileGatewayApiController extends Controller
 
         if ($matchingClients->count() === 1) {
             $client = $matchingClients->first();
+
             return Conversation::query()->create([
                 'client_id' => $client->id,
                 'contact_phone' => $phone,
