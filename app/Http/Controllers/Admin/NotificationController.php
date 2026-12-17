@@ -18,7 +18,6 @@ class NotificationController extends Controller
         $feed = $feedService->getFeed($user, 50);
 
         return Inertia::render('admin/notifications/index', [
-            'notifications' => $user->notifications()->latest()->paginate(20)->withQueryString(),
             'feed' => $feed['items'],
             'unreadCount' => $feed['unread_count'],
         ]);

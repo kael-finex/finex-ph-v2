@@ -156,25 +156,11 @@ class RoleNotificationFeedService
         $isInvestigator = $user->hasRole('Credit Investigator');
         $isHr = $user->hasRole('Human Resources');
 
-        // 2. Security / System Alerts (for Developer / authorized security viewers)
-        if ($user->can('security-events.view')) {
-            foreach (SecurityEvent::query()->latest('created_at')->limit(6)->get() as $sec) {
-                $ts = $sec->created_at ?? now();
-                $key = 'sec-'.$sec->id;
-                $items[$key] = [
-                    'id' => $key,
-                    'notification_id' => null,
-                    'category' => 'system',
-                    'title' => 'Security Alert: '.Str::headline((string) $sec->event_type),
-                    'body' => Str::limit((string) ($sec->summary ?? 'Security event recorded'), 90),
-                    'actor_name' => null,
-                    'href' => '/admin/audit-logs',
-                    'is_unread' => $this->isItemUnread($key, $ts, $seenAt, $readItems),
-                    'created_at' => $ts->toIso8601String(),
-                    'time_ago' => $ts->diffForHumans(),
-                    'badge' => 'Security',
-                ];
-            }
+        // 2. Security alerts are technical, system-wide notifications for the
+        // canonical Developer role only. Routine authentication events remain
+        // in SecurityEvent/audit history but never enter the bell feed.
+        foreach ($this->getSecurityAlertItems($user, $seenAt, $readItems) as $securityItem) {
+            $items[$securityItem['id']] = $securityItem;
         }
 
         // 3. Leads (CRM / Leads permission + canonical CRO record scoping)
@@ -532,6 +518,97 @@ class RoleNotificationFeedService
         $state = NotificationReadState::query()->where('user_id', $user->id)->first();
 
         return $state?->seen_at ? Carbon::parse($state->seen_at) : null;
+    }
+
+    /**
+     * @param  mixed  $readItems
+     * @return array<int, array<string, mixed>>
+     */
+    private function getSecurityAlertItems(User $user, ?CarbonInterface $seenAt, $readItems): array
+    {
+        if (! $user->hasRole('Developer')) {
+            return [];
+        }
+
+        $threshold = max(2, (int) config('finex.security_notifications.failed_login_threshold', 5));
+        $window = max(60, (int) config('finex.security_notifications.group_window_seconds', 900));
+        $events = SecurityEvent::query()
+            ->where(function ($query): void {
+                $query->whereIn('severity', ['high', 'critical'])
+                    ->orWhere('event_type', 'auth.login.failed');
+            })
+            ->latest('created_at')
+            ->limit(200)
+            ->get();
+
+        $groups = [];
+        foreach ($events as $event) {
+            $timestamp = $event->created_at ?? now();
+            $metadata = is_array($event->metadata) ? $event->metadata : [];
+            $incidentId = isset($metadata['incident_id']) ? (string) $metadata['incident_id'] : '';
+            $groupKey = $incidentId !== ''
+                ? 'incident:'.$incidentId
+                : implode('|', [
+                    (string) $event->event_type,
+                    (string) ($event->user_id ?? 'anonymous'),
+                    (string) ($event->ip_address ?? 'unknown'),
+                    (string) floor($timestamp->timestamp / $window),
+                ]);
+            $groups[$groupKey][] = $event;
+        }
+
+        $items = [];
+        foreach ($groups as $group) {
+            $latest = $group[0];
+            $eventType = (string) $latest->event_type;
+            $occurrences = count($group);
+            $isRepeatedFailedLogin = $eventType === 'auth.login.failed';
+            $isHighRisk = in_array(strtolower((string) $latest->severity), ['high', 'critical'], true);
+            if ($isRepeatedFailedLogin && $occurrences < $threshold && ! $isHighRisk) {
+                continue;
+            }
+            if (! $isRepeatedFailedLogin && ! $isHighRisk) {
+                continue;
+            }
+
+            $timestamp = $latest->created_at ?? now();
+            $key = 'sec-'.$latest->id;
+            $severity = strtolower((string) $latest->severity);
+            $severity = in_array($severity, ['high', 'critical'], true) ? $severity : 'high';
+            $source = $latest->ip_address ? ' • Source: '.$latest->ip_address : '';
+            $body = $occurrences > 1
+                ? sprintf('%d related occurrences detected%s • Latest %s', $occurrences, $source, $timestamp->diffForHumans())
+                : 'High-risk security event detected'.$source;
+
+            $items[] = [
+                'id' => $key,
+                'notification_id' => null,
+                'category' => 'system',
+                'title' => $this->securityAlertTitle($eventType),
+                'body' => Str::limit($body, 140),
+                'actor_name' => null,
+                'href' => '/admin/security-events',
+                'is_unread' => $this->isItemUnread($key, $timestamp, $seenAt, $readItems),
+                'created_at' => $timestamp->toIso8601String(),
+                'time_ago' => $timestamp->diffForHumans(),
+                'badge' => 'Security '.strtoupper($severity),
+            ];
+        }
+
+        return $items;
+    }
+
+    private function securityAlertTitle(string $eventType): string
+    {
+        return match ($eventType) {
+            'auth.login.failed' => 'Multiple Failed Login Attempts',
+            'auth.lockout' => 'Account Temporarily Locked',
+            'auth.mfa.failed' => 'Repeated Failed MFA Attempts',
+            'auth.session.suspicious' => 'Suspicious Session Detected',
+            'auth.privilege_escalation' => 'Privilege Escalation Attempt',
+            'auth.api.suspicious' => 'Suspicious API Activity',
+            default => 'Suspicious Security Activity',
+        };
     }
 
     private function isItemUnread(string $key, CarbonInterface $timestamp, ?CarbonInterface $seenAt, $readItems): bool
