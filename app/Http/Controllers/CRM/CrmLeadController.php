@@ -101,7 +101,7 @@ class CrmLeadController extends Controller
                 'assigned_cro_id' => $request->filled('assigned_cro_id') ? (string) $request->integer('assigned_cro_id') : '',
             ],
             'preferredView' => $pref?->default_view ?? 'kanban',
-            'canConfigureStages' => $request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'),
+            'canConfigureStages' => $request->user()?->hasRole('Developer'),
         ]);
     }
 
@@ -335,7 +335,7 @@ class CrmLeadController extends Controller
 
     public function configureStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
     {
-        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $this->assertPipelineConfigurator($request);
 
         $validated = $request->validate([
             'label' => ['required', 'string', 'max:80'],
@@ -359,7 +359,7 @@ class CrmLeadController extends Controller
 
     public function storeStage(Request $request, AuditLogger $auditLogger): RedirectResponse
     {
-        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $this->assertPipelineConfigurator($request);
         $validated = $request->validate([
             'label' => ['required', 'string', 'max:80'],
             'color' => ['required', 'string', 'max:32'],
@@ -386,7 +386,7 @@ class CrmLeadController extends Controller
 
     public function archiveStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
     {
-        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $this->assertPipelineConfigurator($request);
         if ($pipelineStage->is_protected || $pipelineStage->stage_key === 'lost') {
             abort(422, 'Protected lifecycle stages cannot be archived.');
         }
@@ -401,11 +401,16 @@ class CrmLeadController extends Controller
 
     public function restoreStage(Request $request, PipelineStage $pipelineStage, AuditLogger $auditLogger): RedirectResponse
     {
-        abort_unless($request->user()?->can('workflows.update') || $request->user()?->can('settings.manage'), 403);
+        $this->assertPipelineConfigurator($request);
         $pipelineStage->update(['is_active' => true, 'archived_at' => null]);
         $auditLogger->log('pipeline_stage.restored', PipelineStage::class, $pipelineStage->id, null, ['stage_key' => $pipelineStage->stage_key], $request->user());
 
         return back()->with('status', "Stage {$pipelineStage->label} restored.");
+    }
+
+    private function assertPipelineConfigurator(Request $request): void
+    {
+        abort_unless($request->user()?->hasRole('Developer'), 403);
     }
 
     public function previewIndustryChecklist(Request $request, Industry $industry, IndustryChecklistService $service): JsonResponse

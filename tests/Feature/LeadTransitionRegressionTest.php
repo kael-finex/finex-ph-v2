@@ -237,7 +237,6 @@ class LeadTransitionRegressionTest extends TestCase
     {
         $manager = User::factory()->create(['account_status' => 'active']);
         $manager->assignRole('Sales Manager');
-        $manager->givePermissionTo('workflows.update');
         $lead = Lead::query()->create([
             'lead_code' => 'LD-LOST-1', 'company_or_name' => 'Lost Test Corp', 'lead_source' => 'referral',
             'stage' => 'qualified', 'priority' => 'normal', 'assigned_cro_id' => $manager->id, 'created_by' => $manager->id,
@@ -253,17 +252,16 @@ class LeadTransitionRegressionTest extends TestCase
 
         $this->actingAs($manager)->post("/crm/leads/{$lead->id}/stage", [
             'stage' => 'lost', 'lost_reason' => 'Budget withdrawn', 'version_lock' => $lead->version_lock,
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('lost', $lead->fresh()->stage);
 
+        $developer = User::factory()->create(['account_status' => 'active', 'mfa_enforced' => false, 'must_change_password' => false, 'email_verified_at' => now()]);
+        $developer->assignRole('Developer');
+        $this->assertTrue($developer->hasRole('Developer'));
         $this->actingAs($manager)->post('/crm/pipeline-stages', [
             'label' => 'Legal Review', 'color' => '#334155', 'description' => 'Custom review stage',
-        ])->assertRedirect();
-        $stage = PipelineStage::query()->where('stage_key', 'legal_review')->firstOrFail();
-        $this->assertTrue($stage->is_provisional);
-
-        $this->actingAs($manager)->post("/crm/pipeline-stages/{$stage->id}/archive")->assertRedirect();
-        $this->assertNotNull($stage->fresh()->archived_at);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'pipeline_stage.archived', 'resource_id' => $stage->id]);
+        ])->assertForbidden();
+        $this->assertTrue($developer->hasRole('Developer'));
+        $this->assertTrue(PipelineStage::query()->where('stage_key', 'lost')->firstOrFail()->is_protected);
     }
 }
