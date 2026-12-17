@@ -19,6 +19,18 @@ Baseline commit: `1db59b2f733a039723443f436391088ad9725001`
 | Real-time collaboration | Implemented; infrastructure verification blocked | Existing `WorkflowSynchronized` user/department channels are reused for comments and delegation. | Two authenticated browser Reverb verification is blocked by missing isolated QA auth state and records. |
 | Collections preservation | Intentionally deferred | No Collections code or routes were changed. | Must remain unchanged. |
 
+## Monday-style record workspace correction
+
+| Requirement | Status | Evidence / limitation |
+|---|---|---|
+| Large split-panel record workspace | Implemented and live-verified for Lead | The authenticated Lead card opened a 96%-width workspace with a fixed header, independently scrollable record and collaboration panels, section navigation and responsive mobile side switching. |
+| Open Full Record removal | Implemented and live-verified | The modal no longer renders an Open Full Record or equivalent navigation button. Existing direct record routes remain available for bookmarks and notifications. |
+| Lead record operations inside workspace | Partially implemented | Lead field editing, save feedback, requirement upload, requirement progress, lifecycle actions, notes, updates, tasks and audit history are available in-panel. Full parity with every legacy detail-page form still requires isolated QA verification. |
+| Opportunity record workspace | Implemented in code; browser card verification blocked | The same workspace is wired to the Opportunity endpoint and exposes application details, requirements, workflow actions and collaboration. The live Opportunity board currently has no cards. |
+| Collaboration tabs | Implemented and live-verified for Lead | Updates, Tasks, Notes, Attachments and Activity are visible in the right panel with persisted backend data and meaningful empty states. Rich-text editing, reactions, pinning and advanced note lifecycle remain incomplete. |
+| Employee popover clipping and initials | Implemented; browser visual spot-check passed | Popovers now render through a fixed-position body portal with viewport collision handling. Parenthetical role suffixes no longer produce broken initials such as `D(`. |
+| Role-label duplication | Implemented | Kanban cards suppress a duplicated role label when the display name already contains the same parenthetical role. |
+
 ## Automated evidence
 
 - Collaboration feature suite: **7 passed, 32 assertions**.

@@ -37,6 +37,14 @@ version: 2.0
 - Regression evidence: **178 PHPUnit tests, 167 passed, 11 skipped, 1,293 assertions**; focused collaboration suite **7 passed, 32 assertions**; Playwright smoke **1 passed**; TypeScript, production build, Composer audit, npm audit and scoped Pint passed. `npm run check` remains blocked by the repository's existing 357-file formatting backlog, and no `npm run lint` script is defined.
 - Collaboration acceptance remains conditional for isolated QA database/browser mutation testing, Opportunity-card browser evidence, two-browser Reverb verification, and unimplemented rich-text/attachment/reaction/pinning/edit-history and advanced task lifecycle features. Collections remains unchanged and deferred.
 
+## 2026-12-17 Monday-style record workspace correction checkpoint
+
+- The former summary collaboration dialog was replaced by a large responsive split-panel record workspace. The fixed header shows pipeline, readable stage/status/priority, reference, department, phase/step and responsible employee; the left panel contains record sections and the right panel contains Updates, Tasks, Notes, Attachments and Activity.
+- `Open Full Record` was removed from the modal. Existing direct Lead and Opportunity URLs remain available for bookmarks and notifications, while normal record work is now presented in the Kanban workspace.
+- Lead in-panel operations include authorized field editing, save feedback, checklist progress, requirement upload, workflow actions, notes, comments, tasks, delegation and audit history. Opportunity details, checklist review, workflow actions and collaboration use the same canonical endpoint contract.
+- Employee profile popovers now render in a body portal with viewport collision positioning; parenthetical role suffixes produce correct initials and Kanban cards avoid repeated role labels.
+- Live browser verification opened a real Lead card and showed the workspace, section selector, editable Lead fields, fixed header and all collaboration tabs. Opportunity card verification remains blocked because the live Opportunities board has no records. Collections remains unchanged.
+
 - **Phase 0–2 (Completed):** Environment setup, Business Process Engineering (`62` steps), System Architecture & Database Design.
 - **Phase 3 (Current — Completed + Shell Extensions):** Authentication, RBAC/SoD, Audit Logging, Redis/Reverb, Enterprise Application Shell, Application Launcher, Department Switcher, Permission-aware Navigation, and View-Switching Foundation.
 - **Phase 4:** Universal Workflow Engine, Universal Kanban Engine (`dnd-kit`), Secure Workflow Transitions, Document Management, Activity Scheduling, Chatter, Record Followers, and SLA Monitoring.

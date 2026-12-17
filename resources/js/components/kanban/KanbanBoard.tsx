@@ -110,7 +110,9 @@ function KanbanCardBody({
                     {card.assigned_employee ? (
                         <span className="inline-flex min-w-0 items-center gap-1">
                             <EmployeeProfilePopover employee={card.assigned_employee} className="max-w-48" />
-                            <span className="truncate">{card.assigned_employee.role ?? 'Role pending'}</span>
+                            {card.assigned_employee.role && !card.assigned_employee.name.toLowerCase().includes(`(${card.assigned_employee.role.toLowerCase()})`) && (
+                                <span className="truncate">{card.assigned_employee.role}</span>
+                            )}
                         </span>
                     ) : card.assigned_user ? (
                         <span className="inline-flex items-center gap-1 truncate">

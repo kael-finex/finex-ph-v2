@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ type EmployeeDetails = EmployeeSummary & {
 
 function initials(name: string): string {
     return name
+        .replace(/\s*\([^)]*\)\s*$/, '')
         .split(/\s+/)
         .filter(Boolean)
         .slice(0, 2)
@@ -37,6 +39,30 @@ export function EmployeeProfilePopover({
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [details, setDetails] = useState<EmployeeDetails | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const reposition = () => {
+            const rect = buttonRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const width = 256;
+            const gap = 8;
+            const left = Math.min(Math.max(gap, rect.right - width), window.innerWidth - width - gap);
+            const top = rect.bottom + gap + 240 > window.innerHeight && rect.top > 248
+                ? rect.top - 248
+                : rect.bottom + gap;
+            setPopoverPosition({ top: Math.max(gap, top), left });
+        };
+        reposition();
+        window.addEventListener('resize', reposition);
+        window.addEventListener('scroll', reposition, true);
+        return () => {
+            window.removeEventListener('resize', reposition);
+            window.removeEventListener('scroll', reposition, true);
+        };
+    }, [open]);
 
     const loadDetails = async () => {
         if (details || loading) return;
@@ -59,6 +85,7 @@ export function EmployeeProfilePopover({
         <span className={cn('relative inline-flex', className)}>
             <button
                 type="button"
+                ref={buttonRef}
                 className="inline-flex items-center gap-1.5 rounded-md text-left hover:bg-muted/70 focus:outline-none focus:ring-2 focus:ring-ring"
                 aria-expanded={open}
                 aria-label={`Open profile for ${employee.name}`}
@@ -72,11 +99,11 @@ export function EmployeeProfilePopover({
                     {employee.avatar && <AvatarImage src={employee.avatar} alt="" />}
                     <AvatarFallback className="text-[10px]">{initials(employee.name)}</AvatarFallback>
                 </Avatar>
-                <span className="max-w-40 truncate">{employee.name}</span>
+                <span className="max-w-52 truncate">{employee.name}</span>
             </button>
 
-            {open && (
-                <div className="absolute right-0 top-8 z-50 w-64 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">
+            {open && popoverPosition && typeof document !== 'undefined' && createPortal(
+                <div className="fixed z-[100] w-64 rounded-lg border bg-popover p-3 text-popover-foreground shadow-xl" style={{ top: popoverPosition.top, left: popoverPosition.left }}>
                     {loading && <p className="text-xs text-muted-foreground">Loading profile…</p>}
                     {!loading && details && (
                         <div className="space-y-2">
@@ -103,7 +130,8 @@ export function EmployeeProfilePopover({
                         </div>
                     )}
                     {!loading && !details && <p className="text-xs text-muted-foreground">Profile unavailable.</p>}
-                </div>
+                </div>,
+                document.body,
             )}
         </span>
     );
