@@ -30,11 +30,19 @@ export default function LoanApplicationShow({
         canViewCompliance: boolean;
         canManageCompliance: boolean;
         canDecideCommittee: boolean;
+        canReviewChecklist: boolean;
+        canOverride: boolean;
     };
 }) {
     const { can } = usePermissions();
     const [tab, setTab] = useState<'overview' | 'verification' | 'financial' | 'compliance' | 'committee' | 'insurance_docs'>('overview');
     const [returnReason, setReturnReason] = useState('');
+    const [reviewReason, setReviewReason] = useState('');
+    const [issuedAt, setIssuedAt] = useState('');
+    const [expiresAt, setExpiresAt] = useState('');
+    const [overrideTransitionId, setOverrideTransitionId] = useState('');
+    const [overrideMissing, setOverrideMissing] = useState('');
+    const [overrideReason, setOverrideReason] = useState('');
 
     const verForm = useForm({ provider: 'CRIF', reference_no: '', status: 'completed', findings: '' });
     const invForm = useForm({ investigation_type: 'internal', visit_type: 'desk', location_summary: '', status: 'submitted', findings: '' });
@@ -58,6 +66,14 @@ export default function LoanApplicationShow({
 
     const instance = application.workflow_instance;
     const transitions = instance?.current_step?.outgoing_transitions ?? [];
+    const reviewChecklist = (itemId: number, status: 'verified' | 'resubmission_required') => {
+        router.post(`/lending/applications/${application.id}/checklist-items/${itemId}/review`, {
+            status,
+            reason: reviewReason || undefined,
+            issued_at: issuedAt || undefined,
+            expires_at: expiresAt || undefined,
+        });
+    };
 
     return (
         <PageContainer width="wide" className="space-y-6 p-6">
@@ -97,6 +113,7 @@ export default function LoanApplicationShow({
                                     transition_id: tr.id,
                                     version_lock: instance?.version_lock,
                                     reason: tr.requires_reason ? (returnReason || 'Returned for correction') : undefined,
+                                    override_id: (application.credit_workflow_overrides ?? []).find((override: any) => override.status === 'pending' && override.transition_code === tr.code)?.id,
                                 })}
                             >
                                 {tr.name}
@@ -209,6 +226,52 @@ export default function LoanApplicationShow({
                             )}
                         </CardContent>
                     </Card>
+
+                    <Card className="md:col-span-2">
+                        <CardHeader>
+                            <CardTitle className="text-base">Application Endorsement &amp; Completion Checklist</CardTitle>
+                            <CardDescription>CAD review records dated documents and actionable return reasons. Lead templates remain unchanged.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            {(application.checklist_items ?? []).length === 0 ? <p className="text-sm text-muted-foreground">No application checklist items have been carried over yet.</p> : application.checklist_items.map((item: any) => (
+                                <div key={item.id} className="rounded border p-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <div className="font-medium">{item.catalog_item?.item_code} — {item.catalog_item?.title ?? 'Requirement'}</div>
+                                            <div className="text-xs text-muted-foreground">Status: {item.status} {item.expires_at ? `• Expires ${item.expires_at}` : ''}{item.return_reason ? ` • Return: ${item.return_reason}` : ''}</div>
+                                        </div>
+                                        <Badge variant="outline">{item.requirement_level}</Badge>
+                                    </div>
+                                    {access.canReviewChecklist && <div className="mt-3 flex flex-wrap items-center gap-2">
+                                        <Input type="date" value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} className="w-auto" aria-label="Issue date" />
+                                        <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} className="w-auto" aria-label="Expiry date" />
+                                        <Input placeholder="Return reason / review note" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} className="min-w-[240px] flex-1" />
+                                        <Button size="sm" onClick={() => reviewChecklist(item.id, 'verified')}>Verify</Button>
+                                        <Button size="sm" variant="outline" onClick={() => reviewChecklist(item.id, 'resubmission_required')}>Return for correction</Button>
+                                    </div>}
+                                </div>
+                            ))}
+                        </CardContent>
+                    </Card>
+
+                    {access.canOverride && <Card className="md:col-span-2 border-amber-500/40">
+                        <CardHeader>
+                            <CardTitle className="text-base">Executive Controlled Override</CardTitle>
+                            <CardDescription>CEO/COO only. This cannot bypass legal, AML, insurance, approval, or financial-integrity gates.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                            <form onSubmit={(e) => { e.preventDefault(); router.post(`/lending/applications/${application.id}/overrides`, { transition_id: Number(overrideTransitionId), missing_requirements: [overrideMissing], reason: overrideReason }); }} className="grid gap-2 md:grid-cols-3">
+                                <select value={overrideTransitionId} onChange={(e) => setOverrideTransitionId(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" required>
+                                    <option value="">Select exact transition</option>
+                                    {transitions.map((tr: any) => <option key={tr.id} value={tr.id}>{tr.name}</option>)}
+                                </select>
+                                <Input placeholder="Missing requirement" value={overrideMissing} onChange={(e) => setOverrideMissing(e.target.value)} required />
+                                <Input placeholder="Reason (minimum 20 characters)" value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} minLength={20} required />
+                                <Button type="submit" size="sm" className="md:col-span-3 w-fit">Record controlled override</Button>
+                            </form>
+                            {(application.credit_workflow_overrides ?? []).map((override: any) => <div key={override.id} className="rounded border border-amber-500/40 p-2 text-xs"><strong>{override.transition_code}</strong> — {override.status} — approved by {override.approver?.name ?? 'executive'}</div>)}
+                        </CardContent>
+                    </Card>}
                 </div>
             )}
 

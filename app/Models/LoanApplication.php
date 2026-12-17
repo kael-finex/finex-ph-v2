@@ -179,4 +179,9 @@ class LoanApplication extends Model
     {
         return $this->hasMany(DisbursementRequest::class);
     }
+
+    public function creditWorkflowOverrides(): HasMany
+    {
+        return $this->hasMany(CreditWorkflowOverride::class);
+    }
 }

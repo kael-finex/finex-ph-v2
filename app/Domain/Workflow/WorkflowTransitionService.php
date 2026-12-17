@@ -4,6 +4,7 @@ namespace App\Domain\Workflow;
 
 use App\Domain\Audit\AuditLogger;
 use App\Events\WorkflowSynchronized;
+use App\Models\CreditWorkflowOverride;
 use App\Models\Document;
 use App\Models\RecordComment;
 use App\Models\User;
@@ -32,6 +33,7 @@ class WorkflowTransitionService
         ?int $expectedVersionLock = null,
         ?string $idempotencyKey = null,
         ?string $reason = null,
+        ?int $overrideId = null,
     ): WorkflowInstance {
         if (! $actor->isOperational()) {
             throw new LogicException('Account is not active.');
@@ -51,7 +53,7 @@ class WorkflowTransitionService
 
         $idemKey = $idempotencyKey ?: (string) Str::uuid();
 
-        return DB::transaction(function () use ($instance, $transition, $actor, $expectedVersionLock, $idemKey, $reason): WorkflowInstance {
+        return DB::transaction(function () use ($instance, $transition, $actor, $expectedVersionLock, $idemKey, $reason, $overrideId): WorkflowInstance {
             $existing = WorkflowTransitionHistory::query()->where('idempotency_key', $idemKey)->first();
             if ($existing) {
                 return $instance->fresh();
@@ -80,6 +82,22 @@ class WorkflowTransitionService
                 throw new InvalidArgumentException('A reason is required for this transition.');
             }
 
+            $override = null;
+            if ($overrideId !== null) {
+                $override = CreditWorkflowOverride::query()
+                    ->whereKey($overrideId)
+                    ->where('workflow_instance_id', $locked->id)
+                    ->where('workflow_transition_id', $transition->id)
+                    ->where('workflow_step_id', $locked->current_step_id)
+                    ->where('status', 'pending')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $override) {
+                    throw new LogicException('The supplied executive override is missing, consumed, or does not match this transition.');
+                }
+            }
+
             if ($transition->requires_all_mandatory_docs) {
                 $requiredDocTypeIds = WorkflowDocumentRequirement::query()
                     ->where('workflow_step_id', $locked->current_step_id)
@@ -93,7 +111,7 @@ class WorkflowTransitionService
                         ->where('status', 'verified')
                         ->pluck('document_type_id');
 
-                    if ($requiredDocTypeIds->diff($verifiedDocTypeIds)->isNotEmpty()) {
+                    if ($requiredDocTypeIds->diff($verifiedDocTypeIds)->isNotEmpty() && $override === null) {
                         throw new LogicException('All mandatory documents for the current step must be verified before transitioning.');
                     }
                 }
@@ -140,7 +158,7 @@ class WorkflowTransitionService
                 'version_lock' => $locked->version_lock + 1,
             ])->save();
 
-            WorkflowTransitionHistory::query()->create([
+            $history = WorkflowTransitionHistory::query()->create([
                 'workflow_instance_id' => $locked->id,
                 'workflow_transition_id' => $transition->id,
                 'from_step_id' => $fromStepId,
@@ -153,6 +171,25 @@ class WorkflowTransitionService
                 'correlation_id' => (string) Str::uuid(),
                 'transitioned_at' => now(),
             ]);
+
+            if ($override !== null) {
+                CreditWorkflowOverride::query()->whereKey($override->id)->update([
+                    'status' => 'consumed',
+                    'consumed_at' => now(),
+                    'consumed_by' => $actor->id,
+                    'consumed_transition_history_id' => $history->id,
+                    'updated_at' => now(),
+                ]);
+
+                $this->auditLogger->log(
+                    action: 'credit_workflow.override_consumed',
+                    resourceType: CreditWorkflowOverride::class,
+                    resourceId: $override->id,
+                    previousValues: ['status' => 'pending'],
+                    newValues: ['status' => 'consumed', 'consumed_by' => $actor->id, 'transition_code' => $transition->code],
+                    actor: $actor,
+                );
+            }
 
             RecordComment::query()->create([
                 'commentable_type' => WorkflowInstance::class,
@@ -167,7 +204,7 @@ class WorkflowTransitionService
                 resourceType: WorkflowInstance::class,
                 resourceId: $locked->id,
                 previousValues: ['step_id' => $fromStepId],
-                newValues: ['step_id' => $toStep->id, 'transition_code' => $transition->code],
+                newValues: ['step_id' => $toStep->id, 'transition_code' => $transition->code, 'override_id' => $override?->id],
                 actor: $actor,
             );
 

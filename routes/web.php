@@ -257,8 +257,10 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::post('applications/{loanApplication}/endorse', [LoanApplicationController::class, 'endorse'])->name('loan-applications.endorse');
         Route::post('applications/{loanApplication}/cad-intake', [LoanApplicationController::class, 'cadIntake'])->name('loan-applications.cad-intake');
         Route::post('applications/{loanApplication}/transition', [LoanApplicationController::class, 'transition'])->name('loan-applications.transition');
+        Route::post('applications/{loanApplication}/overrides', [LoanApplicationController::class, 'requestOverride'])->name('loan-applications.overrides.store');
 
         Route::post('applications/{loanApplication}/verifications', [CreditAssessmentController::class, 'storeVerification'])->name('loan-applications.verifications.store');
+        Route::post('applications/{loanApplication}/checklist-items/{checklistItem}/review', [CreditAssessmentController::class, 'reviewChecklistItem'])->name('loan-applications.checklist-items.review');
         Route::post('applications/{loanApplication}/investigations', [CreditAssessmentController::class, 'storeInvestigation'])->name('loan-applications.investigations.store');
         Route::post('applications/{loanApplication}/investigations/schedule', [CreditAssessmentController::class, 'scheduleInvestigation'])->name('loan-applications.investigations.schedule');
         Route::post('investigations/{investigation}/reschedule', [CreditAssessmentController::class, 'rescheduleInvestigation'])->name('investigations.reschedule');

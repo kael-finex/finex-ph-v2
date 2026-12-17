@@ -247,6 +247,7 @@ class LoanApplicationService
         ?int $expectedVersionLock,
         ?string $reason,
         User $actor,
+        ?int $overrideId = null,
     ): LoanApplication {
         $instance = $app->workflowInstance;
         if (! $instance) {
@@ -261,6 +262,7 @@ class LoanApplicationService
             actor: $actor,
             expectedVersionLock: $expectedVersionLock,
             reason: $reason,
+            overrideId: $overrideId,
         );
 
         $updatedInstance->load(['currentPhase', 'currentStep']);

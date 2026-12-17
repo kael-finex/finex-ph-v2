@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Lending;
 
+use App\Domain\Lending\CreditWorkflowOverrideService;
 use App\Domain\Lending\LoanApplicationService;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
@@ -13,6 +14,7 @@ use App\Models\RecordComment;
 use App\Models\RecordFollower;
 use App\Models\User;
 use App\Models\WorkflowDefinition;
+use App\Models\WorkflowTransition;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -116,6 +118,10 @@ class LoanApplicationController extends Controller
             'workflowInstance.tasks.assignee:id,name',
             'workflowInstance.documents.documentType',
             'workflowInstance.documents.versions',
+            'checklistItems.catalogItem',
+            'checklistItems.document',
+            'creditWorkflowOverrides.approver:id,name',
+            'creditWorkflowOverrides.consumer:id,name',
             'workflowInstance.slaInstances.policy',
             'verifications.subjectClient:id,client_code,display_name',
             'verifications.assignee:id,name',
@@ -161,6 +167,8 @@ class LoanApplicationController extends Controller
                 'canViewCompliance' => $canViewCompliance,
                 'canManageCompliance' => $user->can('compliance-screenings.manage'),
                 'canDecideCommittee' => $user->can('credit-committee.decide'),
+                'canReviewChecklist' => $user->can('documents.review') || $user->can('documents.reject') || $user->can('loan-applications.intake'),
+                'canOverride' => $user->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer']),
             ],
         ]);
     }
@@ -206,6 +214,7 @@ class LoanApplicationController extends Controller
             'transition_id' => ['required', 'integer', 'exists:workflow_transitions,id'],
             'version_lock' => ['nullable', 'integer'],
             'reason' => ['nullable', 'string', 'max:500'],
+            'override_id' => ['nullable', 'integer', 'exists:credit_workflow_overrides,id'],
         ]);
 
         try {
@@ -215,11 +224,42 @@ class LoanApplicationController extends Controller
                 expectedVersionLock: $validated['version_lock'] ?? null,
                 reason: $validated['reason'] ?? null,
                 actor: $request->user(),
+                overrideId: $validated['override_id'] ?? null,
             );
 
             return back()->with('status', 'Application workflow step transitioned.');
         } catch (Throwable $e) {
             return back()->withErrors(['transition' => $e->getMessage()]);
+        }
+    }
+
+    public function requestOverride(
+        Request $request,
+        LoanApplication $loanApplication,
+        CreditWorkflowOverrideService $service,
+    ): RedirectResponse {
+        abort_unless($request->user()?->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer']), 403);
+
+        $validated = $request->validate([
+            'transition_id' => ['required', 'integer', 'exists:workflow_transitions,id'],
+            'missing_requirements' => ['required', 'array', 'min:1'],
+            'missing_requirements.*' => ['required', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'min:20', 'max:2000'],
+        ]);
+
+        try {
+            $transition = WorkflowTransition::query()->findOrFail($validated['transition_id']);
+            $service->create(
+                application: $loanApplication->load('workflowInstance'),
+                transition: $transition,
+                missingRequirements: $validated['missing_requirements'],
+                reason: $validated['reason'],
+                approver: $request->user(),
+            );
+
+            return back()->with('status', 'Executive workflow override recorded for the exact transition.');
+        } catch (Throwable $e) {
+            return back()->withErrors(['override' => $e->getMessage()]);
         }
     }
 }

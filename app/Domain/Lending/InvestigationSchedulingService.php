@@ -5,12 +5,13 @@ namespace App\Domain\Lending;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\PrivateDocumentService;
 use App\Domain\Pipeline\PipelineTransitionService;
-use App\Events\WorkflowSynchronized;
 use App\Enums\AccountStatus;
+use App\Events\WorkflowSynchronized;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
 use App\Models\LoanApplication;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -312,6 +313,9 @@ class InvestigationSchedulingService
     {
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             throw new LogicException('Scheduled date must use YYYY-MM-DD format.');
+        }
+        if (CarbonImmutable::createFromFormat('Y-m-d', $date, 'Asia/Manila')->isBefore(CarbonImmutable::today('Asia/Manila'))) {
+            throw new LogicException('Investigation date cannot be in the past.');
         }
         $hhmm = '/^([01]\d|2[0-3]):[0-5]\d$/';
         if (! preg_match($hhmm, $startTime) || ! preg_match($hhmm, $endTime)) {

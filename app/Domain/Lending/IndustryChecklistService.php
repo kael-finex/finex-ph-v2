@@ -5,6 +5,7 @@ namespace App\Domain\Lending;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\PrivateDocumentService;
 use App\Models\ApplicationChecklistItem;
+use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\Industry;
 use App\Models\IndustryChecklistTemplate;
@@ -12,6 +13,7 @@ use App\Models\Lead;
 use App\Models\LeadChecklistItem;
 use App\Models\LoanApplication;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -19,10 +21,15 @@ use LogicException;
 class IndustryChecklistService
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_RECEIVED = 'received';
+
     public const STATUS_VERIFIED = 'verified';
+
     public const STATUS_NOT_APPLICABLE = 'not_applicable';
+
     public const STATUS_REJECTED = 'rejected';
+
     public const STATUS_RESUBMISSION_REQUIRED = 'resubmission_required';
 
     public const ALL_STATUSES = [
@@ -377,6 +384,89 @@ class IndustryChecklistService
         );
 
         return $item->fresh(['document', 'receiver', 'verifier']);
+    }
+
+    /**
+     * Review an application (not Lead) requirement with dated-document and
+     * actionable return controls. Lead checklist behavior remains unchanged.
+     */
+    public function reviewApplicationChecklistItem(
+        LoanApplication $application,
+        ApplicationChecklistItem $item,
+        string $status,
+        ?string $reason,
+        ?string $issuedAt,
+        ?string $expiresAt,
+        User $actor,
+    ): ApplicationChecklistItem {
+        if ((int) $item->loan_application_id !== (int) $application->id) {
+            throw new LogicException('Checklist item does not belong to this loan application.');
+        }
+        if (! $actor->can('documents.review') && ! $actor->can('documents.reject') && ! $actor->can('loan-applications.intake')) {
+            throw new LogicException('Only an authorized CAD reviewer may review application requirements.');
+        }
+        if (! in_array($status, ['verified', 'rejected', 'resubmission_required', 'not_applicable'], true)) {
+            throw new LogicException('Invalid application checklist review status.');
+        }
+
+        $reason = $reason !== null ? trim($reason) : null;
+        if (in_array($status, ['rejected', 'resubmission_required'], true) && mb_strlen((string) $reason) < 10) {
+            throw new LogicException('A clear return reason of at least 10 characters is required.');
+        }
+        if ($status === 'not_applicable' && $reason === '') {
+            throw new LogicException('A written justification is required when marking a requirement not applicable.');
+        }
+
+        $issued = $issuedAt ? CarbonImmutable::parse($issuedAt)->toDateString() : null;
+        $expires = $expiresAt ? CarbonImmutable::parse($expiresAt)->toDateString() : null;
+        if ($issued && $expires && $expires < $issued) {
+            throw new LogicException('Document expiry date cannot be before its issue date.');
+        }
+        if ($status === 'verified' && $expires && CarbonImmutable::parse($expires)->isBefore(CarbonImmutable::today())) {
+            throw new LogicException('Expired documents cannot be verified.');
+        }
+
+        return DB::transaction(function () use ($item, $status, $reason, $issued, $expires, $actor): ApplicationChecklistItem {
+            $locked = ApplicationChecklistItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            $oldStatus = $locked->status;
+
+            if ($status === 'verified') {
+                if (! $locked->document_id) {
+                    throw new LogicException('A document must be uploaded before verification.');
+                }
+
+                $document = Document::query()->findOrFail($locked->document_id);
+                if ($document->status !== 'verified') {
+                    $this->privateDocumentService->review($document, $actor, 'verified', $reason);
+                }
+            }
+
+            $locked->update([
+                'status' => match ($status) {
+                    'verified' => 'verified',
+                    'not_applicable' => 'waived',
+                    default => 'missing',
+                },
+                'issued_at' => $issued,
+                'expires_at' => $expires,
+                'reviewed_by' => $actor->id,
+                'reviewed_at' => now(),
+                'notes' => $reason ?? $locked->notes,
+                'return_reason' => in_array($status, ['rejected', 'resubmission_required'], true) ? $reason : null,
+                'returned_at' => in_array($status, ['rejected', 'resubmission_required'], true) ? now() : $locked->returned_at,
+            ]);
+
+            $this->auditLogger->log(
+                'loan_application.checklist_item_reviewed',
+                ApplicationChecklistItem::class,
+                $locked->id,
+                ['status' => $oldStatus],
+                ['status' => $locked->status, 'review_status' => $status, 'reason' => $reason, 'expires_at' => $expires],
+                $actor,
+            );
+
+            return $locked->fresh(['catalogItem', 'document']);
+        });
     }
 
     /**

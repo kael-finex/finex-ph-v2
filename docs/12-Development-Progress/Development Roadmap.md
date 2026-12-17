@@ -15,6 +15,7 @@ status: active
 5. Credit Investigation and scheduling.
 6. Credit Assessment, AML and compliance.
 7. CEO/COO approval and controlled overrides.
+   - Milestone 1 controls implemented in the isolated `feature/lending-workflow-dec30` worktree; independent browser acceptance remains pending.
 8. Loan computation.
 9. Contracts, insurance, release approval and disbursement.
 10. Loan account creation and repayment schedules.
