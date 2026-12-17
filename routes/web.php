@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\MicrosoftMailConnectionController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\PositionController;
+use App\Http\Controllers\Admin\PipelineController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SecurityEventController;
 use App\Http\Controllers\Admin\UserManagementController;
@@ -109,6 +110,7 @@ Route::middleware(['auth', 'active.account', 'password.changed', 'mfa.enrolled']
         Route::put('roles/{role}', [RoleController::class, 'update'])->name('roles.update');
 
         Route::get('permissions', [PermissionController::class, 'index'])->name('permissions.index');
+        Route::get('crm/pipelines', [PipelineController::class, 'index'])->name('crm.pipelines.index');
 
         Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
