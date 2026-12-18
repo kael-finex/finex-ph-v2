@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { router } from '@inertiajs/react';
 import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock, CornerUpLeft, EllipsisVertical, FileSearch, FileText, Layers, ListChecks, MessageSquare, Paperclip, ShieldCheck, TriangleAlert, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -430,6 +430,26 @@ export function KanbanBoard({
     const [activeCard, setActiveCard] = useState<KanbanCardItem | null>(null);
     const [activeWidth, setActiveWidth] = useState<number>(296);
     const wasDraggingRef = useRef(false);
+    const boardRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const board = boardRef.current;
+        if (!board) return;
+
+        // A native non-passive listener is required here: Chromium handles
+        // Ctrl+wheel as page zoom unless the browser-level wheel event is
+        // cancelled before React's delegated listener runs.
+        const handleWheel = (event: WheelEvent) => {
+            if (!event.ctrlKey) return;
+
+            event.preventDefault();
+            board.scrollLeft += event.deltaY || event.deltaX;
+        };
+
+        board.addEventListener('wheel', handleWheel, { passive: false });
+
+        return () => board.removeEventListener('wheel', handleWheel);
+    }, []);
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -501,19 +521,11 @@ export function KanbanBoard({
             onDragCancel={handleDragCancel}
         >
             <div
+                ref={boardRef}
                 data-testid="kanban-board-scroll"
                 className={`flex min-h-0 gap-4 overflow-x-auto pb-2 ${
                     fullHeight ? 'min-h-[24rem] flex-1' : ''
                 }`}
-                onWheel={(event) => {
-                    // Ctrl + wheel is an intentional board navigation gesture.
-                    // Prevent the browser's native zoom gesture and translate
-                    // vertical wheel movement into horizontal board scrolling.
-                    if (!event.ctrlKey) return;
-
-                    event.preventDefault();
-                    event.currentTarget.scrollLeft += event.deltaY || event.deltaX;
-                }}
             >
                 {columns.map((col) => (
                     <DroppableColumn
