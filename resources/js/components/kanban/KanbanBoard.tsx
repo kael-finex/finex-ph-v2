@@ -16,7 +16,7 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { router } from '@inertiajs/react';
-import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock, CornerUpLeft, EllipsisVertical, FileSearch, FileText, Layers, ListChecks, MessageSquare, Paperclip, ShieldCheck, TriangleAlert, Upload } from 'lucide-react';
+import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock, CornerUpLeft, FileSearch, FileText, Layers, ListChecks, MessageSquare, Paperclip, ShieldCheck, TriangleAlert, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
@@ -88,6 +88,14 @@ function KanbanCardBody({
     const employee = card.assigned_employee;
     const employeeName = employee?.name ?? card.assigned_user ?? 'Unassigned';
     const employeeRole = employee?.role ?? card.required_role ?? 'Assigned officer';
+    const hasSupportingContent = Boolean(
+        returned
+        || card.delegation
+        || (!returned && card.sla_status)
+        || (card.stage_meta && card.stage_meta.length > 0)
+        || (card.progress && card.progress.total > 0)
+        || card.quick_action,
+    );
     const initials = employeeName.replace(/\s*\([^)]*\)\s*$/, '')
         .split(' ')
         .map((part) => part[0])
@@ -107,7 +115,6 @@ function KanbanCardBody({
                 >
                     {card.priority}
                 </Badge>
-                <EllipsisVertical className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
             </div>
 
             <p className="mt-1.5 line-clamp-2 text-base font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
@@ -116,7 +123,7 @@ function KanbanCardBody({
 
             {returned && <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400"><CornerUpLeft className="size-4 shrink-0" />Returned from Opportunity</div>}
 
-            <div className="my-3 grid gap-3 border-y border-slate-200/80 py-3 dark:border-[#354952] @min-[380px]:grid-cols-2">
+            <div className={`my-3 grid gap-3 py-3 @min-[380px]:grid-cols-2 ${hasSupportingContent ? 'border-y border-slate-200/80 dark:border-[#354952]' : ''}`}>
                 <div className="flex min-w-0 items-start gap-2.5">
                     {employee ? <EmployeeProfilePopover employee={employee} avatarOnly className="shrink-0" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
                     <div className="min-w-0 text-left">
@@ -174,7 +181,7 @@ function KanbanCardBody({
                 </div>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200/80 pt-3 text-xs text-slate-600 dark:border-[#354952] dark:text-[#B7C8D1]">
+            <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 pt-3 text-xs text-slate-600 dark:text-[#B7C8D1] ${hasSupportingContent ? 'border-t border-slate-200/80 dark:border-[#354952]' : ''}`}>
                     {typeof card.documents_count === 'number' && (
                         <span className="inline-flex items-center gap-1.5" title="Documents">
                             <FileText className="size-4" />
