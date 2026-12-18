@@ -158,6 +158,7 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
     const [items, setItems] = useState<NotificationFeedItem[]>([]);
     const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
     const [tab, setTab] = useState<FilterTab>('all');
+    const [desktopPermission, setDesktopPermission] = useState<NotificationPermission | 'unsupported'>('default');
     const containerRef = useRef<HTMLDivElement | null>(null);
     const knownNotificationIdsRef = useRef<Set<string>>(new Set());
     const notificationBaselineReadyRef = useRef(false);
@@ -165,6 +166,22 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
     useEffect(() => {
         setUnreadCount(initialUnreadCount);
     }, [initialUnreadCount]);
+
+    useEffect(() => {
+        setDesktopPermission(typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported');
+    }, []);
+
+    const requestDesktopPermission = useCallback(async () => {
+        if (typeof window === 'undefined' || !('Notification' in window)) {
+            setDesktopPermission('unsupported');
+            return;
+        }
+        if (Notification.permission === 'default') {
+            setDesktopPermission(await Notification.requestPermission());
+        } else {
+            setDesktopPermission(Notification.permission);
+        }
+    }, []);
 
     const fetchFeed = useCallback(async (announceNew = false) => {
         setLoading(true);
@@ -197,6 +214,20 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                                   }
                                 : undefined,
                         });
+                        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+                            const desktopNotification = new Notification(item.title, {
+                                body: item.body || 'You have a new FINEX notification.',
+                                icon: '/images/branding/finex-logo-icon.webp',
+                                tag: `finex-notification-${item.id}`,
+                            });
+                            desktopNotification.onclick = () => {
+                                window.focus();
+                                desktopNotification.close();
+                                if (item.href) {
+                                    router.visit(item.href);
+                                }
+                            };
+                        }
                     });
                 }
                 nextItems.forEach((item) => knownNotificationIdsRef.current.add(item.id));
@@ -380,7 +411,12 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                 data-testid="notifications-bell-btn"
                 aria-label="Notifications"
                 aria-expanded={open}
-                onClick={() => setOpen((prev) => !prev)}
+                onClick={() => {
+                    setOpen((prev) => !prev);
+                    if (desktopPermission === 'default') {
+                        void requestDesktopPermission();
+                    }
+                }}
                 className="relative inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
             >
                 <Bell className="size-4" />
@@ -412,6 +448,27 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
                             )}
                         </div>
                         <div className="flex items-center gap-1">
+                            {desktopPermission === 'default' && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 rounded-lg px-2 text-xs font-medium text-primary hover:bg-primary/10 hover:text-primary"
+                                    onClick={() => void requestDesktopPermission()}
+                                >
+                                    Enable desktop alerts
+                                </Button>
+                            )}
+                            {desktopPermission === 'denied' && (
+                                <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                                    Desktop alerts blocked in browser settings
+                                </span>
+                            )}
+                            {desktopPermission === 'unsupported' && (
+                                <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                                    Desktop alerts unavailable in this browser
+                                </span>
+                            )}
                             <Button
                                 type="button"
                                 variant="ghost"
