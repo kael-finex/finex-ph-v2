@@ -406,6 +406,31 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
 
     return (
         <div ref={containerRef} className="relative">
+            {desktopPermission === 'default' && (
+                <div
+                    role="alert"
+                    className="absolute top-full right-0 z-50 mt-2 flex w-[min(21rem,calc(100vw-2rem))] items-center gap-3 rounded-xl border border-primary/20 bg-card p-3 text-xs text-foreground shadow-xl"
+                >
+                    <Bell className="size-4 shrink-0 text-primary" />
+                    <span className="flex-1">Enable browser notifications to receive desktop alerts.</span>
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 shrink-0 rounded-lg px-2 text-[11px]"
+                        onClick={() => void requestDesktopPermission()}
+                    >
+                        Allow
+                    </Button>
+                </div>
+            )}
+            {desktopPermission === 'denied' && (
+                <div
+                    role="alert"
+                    className="absolute top-full right-0 z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-amber-500/30 bg-card p-3 text-xs text-foreground shadow-xl"
+                >
+                    Desktop notifications are blocked. Use the browser site settings for finex.test and set Notifications to Allow.
+                </div>
+            )}
             <button
                 type="button"
                 data-testid="notifications-bell-btn"
