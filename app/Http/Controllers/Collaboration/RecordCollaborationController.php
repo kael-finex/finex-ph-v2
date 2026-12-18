@@ -164,6 +164,8 @@ class RecordCollaborationController extends Controller
                 'phase' => $workflow?->currentPhase?->name,
                 'step' => $workflow?->currentStep?->title,
                 'department' => $record->assignedDepartment?->name,
+                'required_role' => $assigned?->activeRoles()->pluck('name')->first()
+                    ?? ($record instanceof Lead ? 'Client Relations Officer' : null),
                 'due_at' => ($record->due_at ?? $record->next_follow_up_at)?->toIso8601String(),
                 'turnaround' => $record instanceof LoanApplication ? $record->due_at?->toIso8601String() : null,
                 'full_record_href' => $record instanceof Lead ? "/crm/leads/{$record->id}" : "/opportunities/{$record->id}",

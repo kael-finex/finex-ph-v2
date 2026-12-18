@@ -131,6 +131,8 @@
         & p.text-base { font-size: 14px; line-height: 1.25; margin-top: 4px; }
         & .mt-2 { margin-top: 6px; }
         & .my-3 { margin-block: 8px; padding-block: 8px; gap: 8px; }
+        & .my-3 { grid-template-columns: 1fr !important; }
+        & .my-3 > div:nth-child(2) { display: none !important; }
         & .my-3 .text-\[13px\] { font-size: 12px; line-height: 1.25; }
         & .my-3 .text-xs { font-size: 11px; line-height: 1.25; }
         & .space-y-2\.5 { row-gap: 6px; }
