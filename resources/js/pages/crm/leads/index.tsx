@@ -168,8 +168,6 @@ export default function CrmLeadsIndex({
         const collectionPct = prog?.percent ?? (total > 0 ? Math.round((collected / total) * 100) : 0);
         const missing = prog?.missing ?? l.checklist_pending_count ?? Math.max(0, total - collected);
         const amountLabel = l.estimated_amount ? formatPhp(l.estimated_amount) : null;
-        const docsLabel = total > 0 ? `${collected}/${total} req • ${missing} missing` : null;
-        const metaParts = [amountLabel, docsLabel].filter(Boolean).join(' • ');
 
         const showProgress = l.stage === 'requirements_collected' || l.stage === 'complete';
         const quickAction =
@@ -197,9 +195,7 @@ export default function CrmLeadsIndex({
             attachments_count: l.attachments_count ?? 0,
             comments_count: l.comments_count ?? 0,
             overdue: Boolean(l.next_follow_up_at && new Date(l.next_follow_up_at).getTime() < Date.now()),
-            sla_status: isReturned
-                ? `↩ Returned from Opportunity${metaParts ? ` • ${metaParts}` : ''}`
-                : metaParts || null,
+            sla_status: isReturned ? '↩ Returned from Opportunity' : amountLabel,
             progress: showProgress
                 ? {
                       collectionPercent: collectionPct,

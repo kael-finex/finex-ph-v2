@@ -8,6 +8,13 @@ version: 2.0
 
 # Updated Development Roadmap (Phases 0–9)
 
+## 2026-12-18 Kanban card visual correction
+
+- The shared Lead, Opportunity and workflow Kanban card now uses 360px desktop columns and card-width-responsive identity layout. Below 380px card width, employee identity and required role stack so names and roles wrap legibly.
+- Employee avatars retain the authorized profile popover; initials exclude parenthetical role suffixes. Returned state uses a Lucide icon. Requirement progress, action contrast and footer date wrapping were corrected in both themes.
+- Live FINEX browser measurement: 360px column, 321px card, 287px identity section at the current viewport. Light and dark visual checks confirmed readable employee/role text and action contrast. Further multi-viewport visual acceptance remains to be completed.
+- [[FINEX Design System]]
+
 ## 2026-12-17 Opportunity acceptance checkpoint
 
 - Revised 13-stage Opportunity workflow is locally activated and visible in the stakeholder-facing application.

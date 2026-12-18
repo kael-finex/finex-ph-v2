@@ -32,9 +32,11 @@ function initials(name: string): string {
 export function EmployeeProfilePopover({
     employee,
     className,
+    avatarOnly = false,
 }: {
     employee: EmployeeSummary;
     className?: string;
+    avatarOnly?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -112,17 +114,18 @@ export function EmployeeProfilePopover({
                 aria-expanded={open}
                 aria-label={`Open profile for ${employee.name}`}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => {
+                onClick={(event) => {
+                    event.stopPropagation();
                     const next = !open;
                     setOpen(next);
                     if (next) void loadDetails();
                 }}
             >
-                <Avatar className="h-6 w-6">
+                <Avatar className={avatarOnly ? 'size-9' : 'h-6 w-6'}>
                     {employee.avatar && <AvatarImage src={employee.avatar} alt="" />}
                     <AvatarFallback className="text-[10px]">{initials(employee.name)}</AvatarFallback>
                 </Avatar>
-                <span className="max-w-52 truncate">{employee.name}</span>
+                {!avatarOnly && <span className="max-w-52 truncate">{employee.name}</span>}
             </button>
 
             {open && popoverPosition && typeof document !== 'undefined' && createPortal(

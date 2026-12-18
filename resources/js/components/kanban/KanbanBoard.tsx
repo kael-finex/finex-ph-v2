@@ -16,12 +16,13 @@ import {
     useSensors,
 } from '@dnd-kit/core';
 import { router } from '@inertiajs/react';
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, FileSearch, FileText, Layers3, MessageCircle, MoreVertical, Paperclip, ShieldCheck, Upload } from 'lucide-react';
+import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, Clock, CornerUpLeft, EllipsisVertical, FileSearch, FileText, Layers, ListChecks, MessageSquare, Paperclip, ShieldCheck, TriangleAlert, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmployeeProfilePopover } from '@/components/employee-profile-popover';
 
 export interface KanbanColumnDef {
     id: string;
@@ -87,7 +88,7 @@ function KanbanCardBody({
     const employee = card.assigned_employee;
     const employeeName = employee?.name ?? card.assigned_user ?? 'Unassigned';
     const employeeRole = employee?.role ?? card.required_role ?? 'Assigned officer';
-    const initials = employeeName
+    const initials = employeeName.replace(/\s*\([^)]*\)\s*$/, '')
         .split(' ')
         .map((part) => part[0])
         .join('')
@@ -106,28 +107,30 @@ function KanbanCardBody({
                 >
                     {card.priority}
                 </Badge>
-                <MoreVertical className="hidden size-4 text-slate-400 sm:block" />
+                <EllipsisVertical className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
             </div>
 
             <p className="mt-1.5 line-clamp-2 text-base font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
                 {card.title}
             </p>
 
-            {returned && <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-500"><span className="text-lg">↩</span>Returned from Opportunity</div>}
+            {returned && <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400"><CornerUpLeft className="size-4 shrink-0" />Returned from Opportunity</div>}
 
-            <div className="my-2.5 grid grid-cols-[1fr_auto] items-center gap-2 border-y border-slate-200/80 py-2.5 dark:border-slate-600/70">
-                <div className="flex min-w-0 items-center gap-3">
-                    {employee?.avatar ? <img src={employee.avatar} alt="" className="size-8 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-600" /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
-                    <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-50">{employeeName}</p>
-                        <p className="truncate text-[11px] text-slate-600 dark:text-slate-300">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
+            <div className="my-3 grid gap-3 border-y border-slate-200/80 py-3 dark:border-[#354952] @min-[380px]:grid-cols-2">
+                <div className="flex min-w-0 items-start gap-2.5">
+                    {employee ? <EmployeeProfilePopover employee={employee} avatarOnly className="shrink-0" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
+                    <div className="min-w-0 text-left">
+                        <p className="break-words text-[13px] font-semibold leading-5 text-slate-900 dark:text-slate-50">{employeeName}</p>
+                        <p className="break-words text-xs leading-4 text-slate-600 dark:text-[#B7C8D1]">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
                     </div>
                 </div>
-                <div className="flex min-w-0 items-center gap-2 border-l border-slate-300 pl-3 dark:border-slate-600">
-                    <ShieldCheck className="size-5 shrink-0 text-slate-700 dark:text-slate-200" />
-                    <div className="min-w-0"><p className="text-[10px] text-slate-500 dark:text-slate-400">Required Role</p><p className="max-w-32 text-xs font-bold leading-tight text-slate-800 dark:text-slate-100">{card.required_role ?? employeeRole}</p></div>
+                <div className="flex min-w-0 items-start gap-2 border-t border-slate-200 pt-2.5 dark:border-[#354952] @min-[380px]:border-t-0 @min-[380px]:border-l @min-[380px]:pt-0 @min-[380px]:pl-3">
+                    <ShieldCheck className="size-4 shrink-0 text-slate-700 dark:text-slate-200" />
+                    <div className="min-w-0"><p className="text-xs text-slate-500 dark:text-[#94A9B4]">Required Role</p><p className="break-words text-[13px] font-semibold leading-5 text-slate-800 dark:text-slate-100">{card.required_role ?? employeeRole}</p></div>
                 </div>
             </div>
+            {card.delegation && <p className="mb-2 flex items-center gap-1.5 text-xs text-primary"><ArrowRightLeft className="size-4" />Delegated from {card.delegation.from_user}</p>}
+            {!returned && card.sla_status && <p className="mb-2 flex items-center gap-1.5 text-xs text-slate-600 dark:text-[#B7C8D1]"><Clock className="size-4" />{card.sla_status}</p>}
 
             {card.stage_meta && card.stage_meta.length > 0 && (
                 <div className="mb-2 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -143,12 +146,12 @@ function KanbanCardBody({
                         <span className="flex items-center gap-1 text-xs"><FileText className="size-3.5" />Requirements</span>
                         <span className="text-xs font-semibold tabular-nums">{card.progress.collected} / {card.progress.total} ({card.progress.collectionPercent}%)</span>
                     </div>
-                    <div className="h-3 w-full overflow-hidden rounded-full bg-slate-300 dark:bg-slate-600">
-                        <div className="h-full rounded-full bg-emerald-400 transition-all dark:bg-emerald-400" style={{ width: `${card.progress.collectionPercent}%` }} />
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#40545E]">
+                        <div className="h-full rounded-full bg-teal-600 transition-all dark:bg-teal-400" style={{ width: `${card.progress.collectionPercent}%` }} />
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                        <span className="flex items-center gap-1 text-[11px]"><CheckCircle2 className="size-3.5" />Verified: {card.progress.verificationPercent}%</span>
-                        <span className="flex items-center gap-1 text-[11px]"><Layers3 className="size-3.5" />Missing: {card.progress.missing}</span>
+                        <span className="flex items-center gap-1 text-xs"><CircleCheck className="size-4" />Verified: {card.progress.verificationPercent}%</span>
+                        <span className="flex items-center gap-1 text-xs"><Layers className="size-4" />Missing: {card.progress.missing}</span>
                     </div>
                 </div>
             )}
@@ -159,7 +162,7 @@ function KanbanCardBody({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-8 w-full rounded-lg border-emerald-400 bg-emerald-900/80 text-xs font-bold text-white hover:bg-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-50"
+                        className="h-9 w-full rounded-lg !border-[#20A58A] !bg-[#087F68] !text-white hover:!bg-[#066B58] focus-visible:ring-2 focus-visible:ring-[#20A58A] disabled:opacity-50 dark:!bg-[#10483E] dark:!text-[#ECFDF5] dark:hover:!bg-[#145C4F] text-sm font-semibold"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -171,8 +174,7 @@ function KanbanCardBody({
                 </div>
             )}
 
-            <div className="mt-4 flex items-center justify-between border-t border-slate-200/80 pt-3 text-sm text-slate-600 dark:border-slate-600/70 dark:text-slate-300">
-                <div className="flex items-center gap-2.5">
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200/80 pt-3 text-xs text-slate-600 dark:border-[#354952] dark:text-[#B7C8D1]">
                     {typeof card.documents_count === 'number' && (
                         <span className="inline-flex items-center gap-1.5" title="Documents">
                             <FileText className="size-4" />
@@ -181,13 +183,13 @@ function KanbanCardBody({
                     )}
                     {typeof card.tasks_count === 'number' && (
                         <span className="inline-flex items-center gap-1" title="Tasks">
-                            <ShieldCheck className="size-4" />
+                            <ListChecks className="size-4" />
                             {card.tasks_count}
                         </span>
                     )}
                     {typeof card.comments_count === 'number' && (
                         <span className="inline-flex items-center gap-1" title="Internal updates">
-                            <MessageCircle className="size-4" />
+                            <MessageSquare className="size-4" />
                             {card.comments_count}
                         </span>
                     )}
@@ -198,13 +200,12 @@ function KanbanCardBody({
                         </span>
                     )}
                     {card.due_at && (
-                        <span className="inline-flex items-center gap-1" title="Follow-up / Due">
-                            <CalendarClock className="size-4" />
-                            {String(card.due_at).slice(0, 10)}
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap" title={String(card.due_at)}>
+                            <CalendarDays className="size-4" />
+                            {new Date(card.due_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                         </span>
                     )}
-                </div>
-                {card.overdue && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Overdue</span>}
+                {card.overdue && <span className="inline-flex items-center gap-1 font-medium text-destructive"><TriangleAlert className="size-4" />Overdue</span>}
                 {onKeyboardMove && (
                     <Button
                         type="button"
@@ -266,7 +267,7 @@ function DraggableCard({
                 }
             }}
             data-testid={`kanban-card-${card.id}`}
-            className={`group ${card.can_move === false ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} touch-none rounded-xl border border-slate-300/80 bg-white p-3.5 text-sm text-slate-900 shadow-lg shadow-slate-900/5 transition-all select-none hover:border-emerald-400 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-ring dark:border-slate-600 dark:bg-[#0d2028] dark:text-slate-100 dark:shadow-black/20 ${
+            className={`@container group ${card.can_move === false ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} touch-none rounded-xl border border-[#DCE3E8] bg-white p-4 text-sm text-[#172B36] shadow-sm transition-all select-none hover:border-primary/70 focus:outline-none focus:ring-2 focus:ring-ring dark:border-[#40545E] dark:bg-[#14242C] dark:text-[#F8FAFC] ${
                 isDragging ? 'border-dashed border-primary/60 opacity-30' : ''
             }`}
         >
@@ -345,7 +346,7 @@ function DroppableColumn({
             ref={setNodeRef}
             data-testid={`kanban-col-${column.id}`}
             style={column.color ? { borderTopColor: column.color, borderTopWidth: '3px' } : undefined}
-            className={`flex h-full w-64 shrink-0 flex-col overflow-hidden bg-muted/35 transition sm:w-72 lg:w-72 ${dropRingClass}`}
+            className={`flex h-full w-[min(360px,calc(100vw-32px))] shrink-0 flex-col overflow-hidden bg-[#EDF1F3] transition dark:bg-[#19282F] ${dropRingClass}`}
         >
             <CardHeader className="shrink-0 border-b border-border/60 bg-muted/20 px-3.5 py-2.5">
                 <CardTitle className="flex items-center justify-between text-xs font-semibold tracking-wide uppercase">
