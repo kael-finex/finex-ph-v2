@@ -17,11 +17,11 @@ class LocalDevelopmentSeeder extends Seeder
     {
         $this->call([
             DepartmentSeeder::class,
-            EnterpriseOrgAndRbacSeeder::class,
-            OfficialRolesSeeder::class,
-            RolePermissionSeeder::class,
             Phase4PermissionSeeder::class,
             Phase5PermissionSeeder::class,
+            RolePermissionSeeder::class,
+            EnterpriseOrgAndRbacSeeder::class,
+            OfficialRolesSeeder::class,
             PipelineStageSeeder::class,
             ChecklistCatalogSeeder::class,
             IndustryChecklist75Seeder::class,
