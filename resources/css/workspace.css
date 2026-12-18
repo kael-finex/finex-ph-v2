@@ -154,6 +154,30 @@
     }
     & [aria-label="Collaboration panel"] { background: var(--card); }
     & [data-slot="dialog-header"] { background: var(--card); }
+    & .finex-record-modal {
+        background: var(--canvas);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        box-shadow: 0 24px 90px #021b2460;
+        & [data-slot="dialog-header"] {
+            padding: 18px 26px 16px;
+            border-bottom: 1px solid var(--line);
+            background: linear-gradient(120deg, color-mix(in srgb, var(--card) 92%, var(--primary-subtle)), var(--canvas));
+        }
+        & [data-slot="dialog-title"] { font-size: 21px; font-weight: 700; }
+        & [data-slot="dialog-description"] { color: var(--muted-foreground); }
+        & [aria-label="Record details"] { background: var(--canvas); }
+        & [aria-label="Record details"] > div > nav { width: 270px; padding: 16px 12px; background: color-mix(in srgb, var(--card) 88%, var(--canvas)); }
+        & [aria-label="Record details"] > div > nav button { min-height: 48px; border-radius: 11px; padding: 11px 14px; font-size: 13px; }
+        & [aria-label="Record details"] > div > nav button:first-child { background: var(--primary-subtle); color: var(--primary); }
+        & [aria-label="Record details"] > div > div { padding: 16px; }
+        & [aria-label="Record details"] [data-slot="card"] { border-radius: 14px; background: color-mix(in srgb, var(--card) 94%, var(--canvas)); }
+        & [aria-label="Collaboration panel"] { border-left: 1px solid var(--line); background: var(--canvas); }
+        & [aria-label="Collaboration panel"] > div:first-child { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+        & [aria-label="Collaboration panel"] > div:first-child button { min-height: 38px; border-radius: 9px; font-size: 12px; }
+        & [aria-label="Collaboration panel"] > div:nth-child(2) { padding: 18px; }
+        & [aria-label="Collaboration panel"] form input { min-height: 42px; border-radius: 10px; }
+    }
 }
 
 body:has([data-workspace]) [data-slot="dialog-content"] {
