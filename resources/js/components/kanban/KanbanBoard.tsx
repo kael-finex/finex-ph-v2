@@ -102,25 +102,25 @@ function KanbanCardBody({
                 </span>
                 <Badge
                     variant={card.priority === 'urgent' || card.priority === 'high' ? 'destructive' : 'outline'}
-                    className="rounded-full border-slate-400/70 px-3 py-1 text-xs capitalize dark:border-slate-500 dark:text-slate-100"
+                    className="rounded-full border-slate-400/70 px-2 py-0.5 text-[11px] capitalize dark:border-slate-500 dark:text-slate-100"
                 >
                     {card.priority}
                 </Badge>
                 <MoreVertical className="hidden size-4 text-slate-400 sm:block" />
             </div>
 
-            <p className="mt-2 line-clamp-2 text-lg font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
+            <p className="mt-1.5 line-clamp-2 text-base font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
                 {card.title}
             </p>
 
             {returned && <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-500"><span className="text-lg">↩</span>Returned from Opportunity</div>}
 
-            <div className="my-3 grid grid-cols-[1fr_auto] items-center gap-2 border-y border-slate-200/80 py-3 dark:border-slate-600/70">
+            <div className="my-2.5 grid grid-cols-[1fr_auto] items-center gap-2 border-y border-slate-200/80 py-2.5 dark:border-slate-600/70">
                 <div className="flex min-w-0 items-center gap-3">
-                    {employee?.avatar ? <img src={employee.avatar} alt="" className="size-9 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-600" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
+                    {employee?.avatar ? <img src={employee.avatar} alt="" className="size-8 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-600" /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
                     <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">{employeeName}</p>
-                        <p className="truncate text-xs text-slate-600 dark:text-slate-300">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
+                        <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-50">{employeeName}</p>
+                        <p className="truncate text-[11px] text-slate-600 dark:text-slate-300">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
                     </div>
                 </div>
                 <div className="flex min-w-0 items-center gap-2 border-l border-slate-300 pl-3 dark:border-slate-600">
@@ -138,17 +138,17 @@ function KanbanCardBody({
             )}
 
             {card.progress && card.progress.total > 0 && (
-                <div className="space-y-3 text-sm">
+                <div className="space-y-2.5 text-sm">
                     <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
-                        <span className="flex items-center gap-1.5 text-sm"><FileText className="size-4" />Requirements</span>
-                        <span className="text-sm font-semibold tabular-nums">{card.progress.collected} / {card.progress.total} ({card.progress.collectionPercent}%)</span>
+                        <span className="flex items-center gap-1 text-xs"><FileText className="size-3.5" />Requirements</span>
+                        <span className="text-xs font-semibold tabular-nums">{card.progress.collected} / {card.progress.total} ({card.progress.collectionPercent}%)</span>
                     </div>
                     <div className="h-3 w-full overflow-hidden rounded-full bg-slate-300 dark:bg-slate-600">
                         <div className="h-full rounded-full bg-emerald-400 transition-all dark:bg-emerald-400" style={{ width: `${card.progress.collectionPercent}%` }} />
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                        <span className="flex items-center gap-1.5 text-xs"><CheckCircle2 className="size-4" />Verified: {card.progress.verificationPercent}%</span>
-                        <span className="flex items-center gap-1.5 text-xs"><Layers3 className="size-4" />Missing: {card.progress.missing}</span>
+                        <span className="flex items-center gap-1 text-[11px]"><CheckCircle2 className="size-3.5" />Verified: {card.progress.verificationPercent}%</span>
+                        <span className="flex items-center gap-1 text-[11px]"><Layers3 className="size-3.5" />Missing: {card.progress.missing}</span>
                     </div>
                 </div>
             )}
@@ -159,7 +159,7 @@ function KanbanCardBody({
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-9 w-full rounded-lg border-emerald-400 bg-emerald-900/80 text-sm font-bold text-white hover:bg-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-50"
+                        className="h-8 w-full rounded-lg border-emerald-400 bg-emerald-900/80 text-xs font-bold text-white hover:bg-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-50"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -345,7 +345,7 @@ function DroppableColumn({
             ref={setNodeRef}
             data-testid={`kanban-col-${column.id}`}
             style={column.color ? { borderTopColor: column.color, borderTopWidth: '3px' } : undefined}
-            className={`flex h-full w-80 shrink-0 flex-col overflow-hidden bg-muted/35 transition ${dropRingClass}`}
+            className={`flex h-full w-64 shrink-0 flex-col overflow-hidden bg-muted/35 transition sm:w-72 lg:w-72 ${dropRingClass}`}
         >
             <CardHeader className="shrink-0 border-b border-border/60 bg-muted/20 px-3.5 py-2.5">
                 <CardTitle className="flex items-center justify-between text-xs font-semibold tracking-wide uppercase">
