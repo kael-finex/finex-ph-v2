@@ -1,4 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { echo, echoIsConfigured } from '@laravel/echo-react';
 import {
     Activity,
     Banknote,
@@ -18,6 +19,7 @@ import {
     ShieldCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 
 export interface NotificationFeedItem {
@@ -157,12 +159,14 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
     const [unreadCount, setUnreadCount] = useState(initialUnreadCount);
     const [tab, setTab] = useState<FilterTab>('all');
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const knownNotificationIdsRef = useRef<Set<string>>(new Set());
+    const notificationBaselineReadyRef = useRef(false);
 
     useEffect(() => {
         setUnreadCount(initialUnreadCount);
     }, [initialUnreadCount]);
 
-    const fetchFeed = useCallback(async () => {
+    const fetchFeed = useCallback(async (announceNew = false) => {
         setLoading(true);
         try {
             const res = await fetch('/notifications/feed', {
@@ -174,7 +178,29 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
             });
             if (res.ok) {
                 const data = await res.json();
-                setItems(Array.isArray(data.items) ? data.items : []);
+                const nextItems: NotificationFeedItem[] = Array.isArray(data.items) ? data.items : [];
+                if (!notificationBaselineReadyRef.current) {
+                    nextItems.forEach((item) => knownNotificationIdsRef.current.add(item.id));
+                    notificationBaselineReadyRef.current = true;
+                } else if (announceNew) {
+                    const newUnreadItems = nextItems.filter(
+                        (item) => item.is_unread && !knownNotificationIdsRef.current.has(item.id),
+                    );
+                    newUnreadItems.slice(0, 3).forEach((item) => {
+                        toast(item.title, {
+                            description: item.body || 'You have a new notification.',
+                            duration: 7000,
+                            action: item.href
+                                ? {
+                                      label: 'View',
+                                      onClick: () => router.visit(item.href),
+                                  }
+                                : undefined,
+                        });
+                    });
+                }
+                nextItems.forEach((item) => knownNotificationIdsRef.current.add(item.id));
+                setItems(nextItems);
                 if (typeof data.unread_count === 'number') {
                     setUnreadCount(data.unread_count);
                 }
@@ -194,14 +220,22 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
         if (!userId || typeof window === 'undefined') {
             return;
         }
-        const echo = (window as unknown as { Echo?: any }).Echo;
-        if (!echo) {
+        if (!echoIsConfigured()) {
+            return;
+        }
+        let client: ReturnType<typeof echo>;
+        try {
+            client = echo();
+        } catch {
             return;
         }
         const channelName = `users.${userId}`;
-        const channel = echo.private(channelName);
+        const channel = client.private(channelName);
+        // Seed the known set quietly so existing unread records do not pop up
+        // when a page is first opened. Later events announce only new records.
+        void fetchFeed();
         const handler = () => {
-            void fetchFeed();
+            void fetchFeed(true);
         };
         channel.listen('.notification.feed.updated', handler);
         channel.listen('.workflow.synchronized', handler);
@@ -209,6 +243,7 @@ export function NotificationBellDropdown({ initialUnreadCount = 0 }: { initialUn
         return () => {
             channel.stopListening('.notification.feed.updated');
             channel.stopListening('.workflow.synchronized');
+            client.leave(channelName);
         };
     }, [userId, fetchFeed]);
 
