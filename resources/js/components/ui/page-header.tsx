@@ -13,7 +13,7 @@ export function PageHeader({
     actions?: ReactNode;
 }) {
     return (
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-2">
+        <div className="workspace-heading flex flex-wrap items-center justify-between gap-4 pb-2">
             <div>
                 <h2 className="text-2xl font-bold tracking-tight text-foreground md:text-[28px]">
                     {title}
@@ -41,7 +41,7 @@ export function MetricCard({
     linkLabel?: string;
 }) {
     return (
-        <Card className="rounded-xl border border-border bg-card shadow-none">
+        <Card className="workspace-metric rounded-xl border border-border bg-card shadow-none">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                     {label}

@@ -12,6 +12,7 @@ export function LeadRecordHeader({
     activityOpen,
     onToggleActivity,
     onOpenLostModal,
+    onConvertToOpportunity,
 }: {
     lead: any;
     stages: Array<any>;
@@ -20,6 +21,7 @@ export function LeadRecordHeader({
     activityOpen: boolean;
     onToggleActivity: () => void;
     onOpenLostModal: () => void;
+    onConvertToOpportunity: () => void;
 }) {
     const currentStageObj = stages.find((s) => s.stage_key === lead.stage);
     const stageLabel = currentStageObj?.label ?? formatStatusLabel(lead.stage);
@@ -73,6 +75,11 @@ export function LeadRecordHeader({
                                 {lead.priority && (
                                     <Badge variant="outline">{formatStatusLabel(lead.priority)}</Badge>
                                 )}
+                                {lead.converted_opportunity?.status === 'returned_to_cro' && (
+                                    <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                                        ↩ Returned from Opportunity
+                                    </Badge>
+                                )}
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 <span className="font-mono">{lead.lead_code}</span>
@@ -125,18 +132,18 @@ export function LeadRecordHeader({
                             </Button>
                         )}
 
-                        {lead.converted_opportunity ? (
+                        {lead.converted_opportunity && lead.converted_opportunity.status !== 'returned_to_cro' ? (
                             <Link href={`/opportunities/${lead.converted_opportunity.id}`}>
                                 <Button size="sm" variant="secondary" className="h-8 text-xs">
                                     Open Opportunity ({lead.converted_opportunity.application_no})
                                 </Button>
                             </Link>
-                        ) : (
+                        ) : lead.converted_opportunity?.status === 'returned_to_cro' ? null : (
                             <Button
                                 size="sm"
                                 className="h-8 gap-1.5 text-xs"
-                                disabled={lead.stage !== 'complete' || endorsementMissingCount > 0}
-                                onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                disabled={!['complete', 'requirements_collected'].includes(lead.stage)}
+                                onClick={onConvertToOpportunity}
                                 data-testid="convert-to-opportunity-btn"
                             >
                                 <ArrowRightCircle className="h-3.5 w-3.5" /> Convert to Opportunity

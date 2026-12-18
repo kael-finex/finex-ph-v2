@@ -1,5 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import {
+    AlertTriangle,
+    ArrowLeftRight,
+    CheckCircle2,
     ChevronDown,
     ChevronRight,
     Download,
@@ -15,7 +18,9 @@ import { type GalleryDocumentItem } from '@/components/documents/DocumentPreview
 import { DocumentRequirementCard, type RequirementCardModel } from '@/components/documents/DocumentRequirementCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatStatusLabel } from '@/lib/format';
 
@@ -28,18 +33,34 @@ const PACK_GROUPS = [
 ] as const;
 
 export function OpportunityDocumentWorkspace({
+    opportunityId,
+    opportunityStatus,
+    linkedLead = null,
     checklist,
     checklistGroupSummary,
     galleryItems,
     onOpenPreview,
+    canSelectApprovalRequirements = false,
+    canReturnToLeads = false,
+    returnSummary = null,
 }: {
+    opportunityId: number;
+    opportunityStatus?: string;
+    linkedLead?: { id: number; lead_code: string; stage: string } | null;
     checklist: Array<any>;
     checklistGroupSummary: Record<string, any>;
     galleryItems: GalleryDocumentItem[];
     onOpenPreview: (documentId: number | null) => void;
+    canSelectApprovalRequirements?: boolean;
+    canReturnToLeads?: boolean;
+    returnSummary?: { count: number; reason?: string | null; invalid_requirements?: string[]; returned_at?: string | null } | null;
 }) {
     const { can } = usePermissions();
-    const canReview = can('documents.review') || can('loan-applications.update');
+    const canReview = can('documents.review') || can('loan-applications.update') || canSelectApprovalRequirements;
+
+    const [returnOpen, setReturnOpen] = useState(false);
+    const [returnReason, setReturnReason] = useState('');
+    const [returnSubmitting, setReturnSubmitting] = useState(false);
 
     const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
         if (typeof window === 'undefined') return 'grid';
@@ -71,6 +92,7 @@ export function OpportunityDocumentWorkspace({
             if (statusFilter === 'for_review' && !['submitted', 'received'].includes(c.status)) return false;
             if (statusFilter === 'verified' && c.status !== 'verified') return false;
             if (statusFilter === 'rejected' && !['rejected', 'resubmission_required'].includes(c.status)) return false;
+            if (statusFilter === 'required_for_approval' && !c.is_required_for_approval) return false;
             if (q) {
                 const code = String(c.catalog_item?.item_code ?? c.item_code ?? '').toLowerCase();
                 const title = String(c.catalog_item?.title ?? c.title ?? '').toLowerCase();
@@ -87,9 +109,54 @@ export function OpportunityDocumentWorkspace({
     const handleReviewDecision = (c: any, status: string, remarks?: string) => {
         const decision = status === 'verified' ? 'verified' : status === 'rejected' ? 'rejected' : status === 'resubmission_required' ? 'resubmission_required' : status;
         router.post(
-            `/lending/checklists/${c.id}/review`,
-            { status: decision, remarks: remarks ?? c.remarks ?? '' },
+            `/opportunities/${opportunityId}/checklist-items/${c.id}/review`,
+            { status: decision, remarks: remarks ?? c.notes ?? c.remarks ?? '' },
             { preserveScroll: true },
+        );
+    };
+
+    const approvalRequiredItems = useMemo(
+        () => (checklist ?? []).filter((c) => Boolean(c.is_required_for_approval)),
+        [checklist],
+    );
+    const incompleteApprovalItems = useMemo(
+        () => approvalRequiredItems.filter((c) => !['submitted', 'verified'].includes(c.status)),
+        [approvalRequiredItems],
+    );
+
+    const handleToggleApprovalRequired = (c: any, required: boolean) => {
+        router.post(
+            `/opportunities/${opportunityId}/checklist-requirements`,
+            { item_id: c.id, is_required_for_approval: required },
+            { preserveScroll: true },
+        );
+    };
+
+    const openReturnDialog = () => {
+        if (incompleteApprovalItems.length > 0 && !returnReason.trim()) {
+            const names = incompleteApprovalItems
+                .slice(0, 5)
+                .map((c) => `${c.catalog_item?.item_code ?? ''} ${c.catalog_item?.title ?? c.title ?? 'Requirement'}`.trim())
+                .join(', ');
+            setReturnReason(`Incomplete CAD-required files for Approval: ${names}`);
+        }
+        setReturnOpen(true);
+    };
+
+    const submitReturnToLeads = () => {
+        if (returnReason.trim().length < 5) return;
+        setReturnSubmitting(true);
+        router.post(
+            `/opportunities/${opportunityId}/return-to-leads`,
+            { reason: returnReason.trim() },
+            {
+                preserveScroll: true,
+                onFinish: () => setReturnSubmitting(false),
+                onSuccess: () => {
+                    setReturnOpen(false);
+                    setReturnReason('');
+                },
+            },
         );
     };
 
@@ -103,7 +170,8 @@ export function OpportunityDocumentWorkspace({
             status: c.status,
             isDraft,
             isOptional: c.catalog_item?.requirement_level === 'optional' || c.catalog_item?.requirement_level === 'if_applicable',
-            remarks: c.remarks ?? null,
+            isRequiredForApproval: Boolean(c.is_required_for_approval),
+            remarks: c.notes ?? c.remarks ?? null,
             documentId: c.document?.id ?? null,
             referenceNo: c.document?.reference_no ?? null,
             originalFilename: latestFile?.original_filename ?? c.document?.reference_no ?? null,
@@ -159,6 +227,49 @@ export function OpportunityDocumentWorkspace({
                 </div>
             </div>
 
+            {/* CAD Approval File Gate & Return to Leads Banner */}
+            {(canSelectApprovalRequirements || canReturnToLeads || approvalRequiredItems.length > 0 || opportunityStatus === 'returned_to_cro') && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs">
+                    <div className="flex min-w-0 items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <div className="space-y-0.5">
+                            <p className="font-semibold text-foreground">
+                                {opportunityStatus === 'returned_to_cro'
+                                    ? 'Returned to Leads (Collect Requirements)'
+                                    : 'CAD Approval File Requirements'}
+                            </p>
+                            <p className="text-muted-foreground">
+                                {approvalRequiredItems.length > 0
+                                    ? `${approvalRequiredItems.length - incompleteApprovalItems.length} / ${approvalRequiredItems.length} CAD-selected required file(s) collected or verified for Approval.`
+                                    : 'Select files below with "Require" to enforce them before moving this Opportunity to For Approval.'}
+                            </p>
+                            {returnSummary && returnSummary.count > 0 && (
+                                <div className="mt-2 space-y-1 text-[11px]">
+                                    <p><span className="font-medium">Return count:</span> {returnSummary.count}</p>
+                                    {returnSummary.reason && <p><span className="font-medium">Latest reason:</span> {returnSummary.reason}</p>}
+                                    {(returnSummary.invalid_requirements ?? []).length > 0 && (
+                                        <p><span className="font-medium">Invalid or incomplete files:</span> {returnSummary.invalid_requirements?.join(', ')}</p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    {canReturnToLeads && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5 border-amber-500/50 bg-background text-xs hover:bg-amber-500/10"
+                            data-testid="return-to-leads-btn"
+                            onClick={openReturnDialog}
+                        >
+                            <ArrowLeftRight className="h-3.5 w-3.5" />
+                            Return to Leads (Collect Requirements)
+                        </Button>
+                    )}
+                </div>
+            )}
+
             {/* Sticky Search, Filter & View Switcher Toolbar */}
             <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 backdrop-blur-xs">
                 <div className="flex min-w-[200px] flex-1 flex-wrap items-center gap-2">
@@ -183,6 +294,7 @@ export function OpportunityDocumentWorkspace({
                         <option value="for_review">For Review</option>
                         <option value="verified">Verified</option>
                         <option value="rejected">Rejected / Resubmission</option>
+                        <option value="required_for_approval">Required for Approval</option>
                     </select>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -261,6 +373,8 @@ export function OpportunityDocumentWorkspace({
                                                     item={toCardModel(c)}
                                                     canUpload={false}
                                                     canReview={canReview}
+                                                    canToggleApprovalRequired={canSelectApprovalRequirements}
+                                                    onToggleApprovalRequired={(req) => handleToggleApprovalRequired(c, req)}
                                                     onPreview={() => c.document && onOpenPreview(c.document.id)}
                                                     onSaveRemarks={canReview ? (r) => handleReviewDecision(c, c.status, r) : undefined}
                                                     onReviewStatus={(st, rem) => handleReviewDecision(c, st, rem)}
@@ -284,9 +398,26 @@ export function OpportunityDocumentWorkspace({
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-2">
+                                                    {c.is_required_for_approval && (
+                                                        <Badge variant="outline" className="border-amber-500/40 bg-amber-500/15 text-[10px] text-amber-700 dark:text-amber-300">
+                                                            Required for Approval
+                                                        </Badge>
+                                                    )}
                                                     <Badge variant={c.status === 'verified' ? 'default' : 'secondary'} className="text-[10px]">
                                                         {formatStatusLabel(c.status)}
                                                     </Badge>
+                                                    {canSelectApprovalRequirements && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant={c.is_required_for_approval ? 'secondary' : 'outline'}
+                                                            className="h-7 gap-1 px-2 text-[11px]"
+                                                            onClick={() => handleToggleApprovalRequired(c, !c.is_required_for_approval)}
+                                                        >
+                                                            <CheckCircle2 className="h-3 w-3" />
+                                                            {c.is_required_for_approval ? 'Approval Req' : 'Require'}
+                                                        </Button>
+                                                    )}
                                                     {c.document && (
                                                         <>
                                                             <Button
@@ -318,6 +449,43 @@ export function OpportunityDocumentWorkspace({
                     );
                 })}
             </div>
+
+            <Dialog open={returnOpen} onOpenChange={setReturnOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Return Opportunity to Leads</DialogTitle>
+                        <DialogDescription>
+                            This returns the linked Lead back to Collect Requirements so the CRO can upload missing files before Approval.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-2 py-2">
+                        <Label htmlFor="return-leads-reason" className="text-xs font-medium">
+                            Reason / Missing Requirements
+                        </Label>
+                        <textarea
+                            id="return-leads-reason"
+                            rows={4}
+                            value={returnReason}
+                            onChange={(e) => setReturnReason(e.target.value)}
+                            placeholder="Specify the incomplete or missing documents required from the client..."
+                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs focus:ring-2 focus:ring-primary/30 focus:outline-none"
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setReturnOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={returnSubmitting || returnReason.trim().length < 5}
+                            onClick={submitReturnToLeads}
+                        >
+                            {returnSubmitting ? 'Returning...' : 'Confirm Return to Leads'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

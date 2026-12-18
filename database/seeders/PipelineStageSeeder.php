@@ -39,19 +39,30 @@ class PipelineStageSeeder extends Seeder
             );
         }
 
-        // Canonical Opportunities stages (TARGET.docx labels mapped to stable stage keys)
+        // Retain legacy rows for historical/API compatibility, but never expose them as active Kanban columns.
+        PipelineStage::query()
+            ->where('pipeline_key', 'opportunities')
+            ->whereIn('stage_key', ['new', 'scheduled', 'ongoing', 'for_approval', 'contracted', 'awaiting_insurance', 'for_disbursement', 'lost'])
+            ->update(['is_active' => false]);
+
+        // Final Opportunity workflow. The displayed column is "For Approval" (not "Approval").
         $opportunityStages = [
-            ['new', 'For Schedule', '#64748B', 1, ['scheduled', 'ongoing', 'lost']],
-            ['scheduled', 'Scheduled', '#2563EB', 2, ['ongoing', 'for_approval', 'lost']],
-            ['ongoing', 'Gather Complete Documents', '#0891B2', 3, ['for_approval', 'scheduled', 'lost']],
-            ['for_approval', 'For Approval', '#D97706', 4, ['contracted', 'ongoing', 'lost']],
-            ['contracted', 'Processing Contract', '#7C3AED', 5, ['awaiting_insurance', 'for_disbursement', 'lost']],
-            ['awaiting_insurance', 'Processing Insurance', '#EA580C', 6, ['for_disbursement', 'contracted', 'lost']],
-            ['for_disbursement', 'Disbursement', '#0D9F80', 7, ['lost']],
-            ['lost', 'Lost', '#DC2626', 8, ['new', 'ongoing']],
+            ['review', 'Review', '#64748B', 1, 'Stage 1', 'Phase A — Intake', 3, 3, ['verification', 'lost'], false],
+            ['verification', 'Verification', '#2563EB', 2, 'Stage 1', 'Phase B — Verification & Data Pull', 24, 48, ['for_schedule', 'lost'], false],
+            ['for_schedule', 'For Schedule', '#2563EB', 3, 'Stage 1', 'Phase B — Verification & Data Pull', 24, 48, ['scheduled', 'lost'], false],
+            ['scheduled', 'Scheduled', '#2563EB', 4, 'Stage 1', 'Phase B — Verification & Data Pull', 24, 48, ['analysis_compliance', 'lost'], false],
+            ['analysis_compliance', 'Analysis & Compliance', '#0891B2', 5, 'Stage 2', 'Phase C — Financial Analysis & Compliance', 48, 48, ['for_approval', 'lost'], false],
+            ['for_approval', 'For Approval', '#D97706', 6, 'Stage 2', 'Phase D — Decision & Insurance', 24, 24, ['final_requirements', 'analysis_compliance', 'lost'], false],
+            ['final_requirements', 'Final Requirements', '#D97706', 7, 'Stage 2', 'Phase D — Decision & Insurance', 24, 24, ['processing_contract', 'lost'], false],
+            ['processing_contract', 'Processing Contract', '#7C3AED', 8, 'Stage 3', 'Phase E — Documentation & Signing', 24, 48, ['processing_insurance', 'lost'], false],
+            ['processing_insurance', 'Processing Insurance', '#EA580C', 9, 'Stage 3', 'Phase F — Book & Release', 24, 48, ['disbursement', 'lost'], false],
+            ['disbursement', 'Disbursement', '#0D9F80', 10, 'Stage 3', 'Phase F — Book & Release', 24, 48, ['closeout', 'lost'], false],
+            ['closeout', 'Closeout', '#0D9F80', 11, 'Stage 3', 'Phase G — Closeout', 48, 72, ['closed', 'lost'], false],
+            ['closed', 'Closed', '#15803D', 12, 'Stage 3', 'Phase G — Closeout', 48, 72, [], true],
+            ['lost', 'Lost', '#DC2626', 13, 'Stage 3', 'Terminal Outcome', null, null, [], true],
         ];
 
-        foreach ($opportunityStages as [$key, $label, $color, $order, $transitions]) {
+        foreach ($opportunityStages as [$key, $label, $color, $order, $flscStage, $flscPhase, $minHours, $maxHours, $transitions, $isTerminal]) {
             PipelineStage::query()->updateOrCreate(
                 ['pipeline_key' => 'opportunities', 'stage_key' => $key],
                 [
@@ -60,6 +71,11 @@ class PipelineStageSeeder extends Seeder
                     'sort_order' => $order,
                     'is_active' => true,
                     'is_provisional' => false,
+                    'flsc_stage' => $flscStage,
+                    'flsc_phase' => $flscPhase,
+                    'turnaround_min_hours' => $minHours,
+                    'turnaround_max_hours' => $maxHours,
+                    'is_terminal' => $isTerminal,
                     'allowed_transitions' => $transitions,
                 ],
             );

@@ -21,7 +21,10 @@ class LoanApplication extends Model
         'requested_term_months', 'loan_purpose', 'assigned_cro_id', 'assigned_cad_id',
         'assigned_department_id', 'workflow_instance_id', 'current_phase_code',
         'current_step_code', 'status', 'opportunity_stage', 'disbursed_outcome',
-        'priority', 'next_action', 'next_activity_at', 'lost_reason',
+        'legacy_opportunity_stage', 'priority', 'next_action', 'next_activity_at', 'lost_reason',
+        'stage_entered_at', 'phase_entered_at', 'handover_at', 'physical_file_received_at',
+        'cram_stacked_at', 'ci_type', 'insurance_quote_confirmed_at',
+        'approval_notification_sent_at', 'borrower_approved_at', 'closeout_completed_at',
         'submitted_at', 'endorsed_at', 'due_at', 'version_lock', 'created_by',
     ];
 
@@ -33,6 +36,15 @@ class LoanApplication extends Model
             'endorsed_at' => 'datetime',
             'due_at' => 'datetime',
             'next_activity_at' => 'datetime',
+            'stage_entered_at' => 'datetime',
+            'phase_entered_at' => 'datetime',
+            'handover_at' => 'datetime',
+            'physical_file_received_at' => 'datetime',
+            'cram_stacked_at' => 'datetime',
+            'insurance_quote_confirmed_at' => 'datetime',
+            'approval_notification_sent_at' => 'datetime',
+            'borrower_approved_at' => 'datetime',
+            'closeout_completed_at' => 'datetime',
         ];
     }
 

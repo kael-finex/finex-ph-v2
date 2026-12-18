@@ -84,6 +84,7 @@ class ClientController extends Controller
                 'dir' => $dir,
             ],
             'canCreate' => $request->user()?->can('clients.create') ?? false,
+            'canEdit' => $request->user()?->can('clients.update') ?? false,
             'canDelete' => $request->user()?->can('clients.update') || $request->user()?->hasAnyRole(['Developer', 'Sales Manager']),
         ]);
     }
@@ -127,6 +128,29 @@ class ClientController extends Controller
         $this->authorize('view', $client);
 
         return Inertia::render('lending/clients/show', $this->buildClientWorkspacePayload($request->user(), $client, $docAuth));
+    }
+
+    public function update(Request $request, Client $client, AuditLogger $auditLogger): RedirectResponse
+    {
+        $this->authorize('update', $client);
+
+        $validated = $request->validate([
+            'display_name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'assigned_cro_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $prev = $client->only(['display_name', 'email', 'phone', 'assigned_cro_id']);
+        $client->update($validated);
+
+        if ($client->corporateClient) {
+            $client->corporateClient->update(['registered_name' => $validated['display_name']]);
+        }
+
+        $auditLogger->log('client.updated', Client::class, $client->id, $prev, $validated, $request->user());
+
+        return back()->with('status', "Contact [{$client->display_name}] updated.");
     }
 
     public function workspace(Request $request, Client $client, DocumentAuthorizationService $docAuth): JsonResponse

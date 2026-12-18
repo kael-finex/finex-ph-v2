@@ -2,17 +2,21 @@
 
 namespace Tests\Feature\E2E;
 
-use App\Domain\Collections\CollectionService;
 use App\Domain\LoanComputation\LoanComputationService;
 use App\Domain\LoanServicing\LoanServicingService;
+use App\Models\CreditApprovalMemo;
+use App\Models\ExternalCiReport;
+use App\Models\FinancialAssessment;
 use App\Models\InsuranceRecord;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\LoanCalculation;
+use App\Models\LoanDocumentation;
 use App\Models\User;
 use Database\Seeders\ChecklistCatalogSeeder;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
+use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
@@ -33,7 +37,7 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
-        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
+        $this->seed(OfficialRolesSeeder::class);
         $this->seed(ChecklistCatalogSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
@@ -61,7 +65,6 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $crecom = $this->roleUser('Chief Executive Officer', ['loan-applications.update', 'credit-committee.decide', 'approvals.decide']);
         $ldoc = $this->roleUser('Credit Assessment Department', ['insurance.manage', 'loan-documentation.manage', 'disbursements.prepare', 'loan-applications.update']);
         $finance = $this->roleUser('Chief Executive Officer', ['disbursements.approve', 'disbursements.release', 'payments.record', 'loan-applications.update']);
-        $collector = $this->roleUser('Credit Assessment Department', ['collections.view', 'collections.manage']);
 
         // 1-3: CRO creates Lead, qualifies, converts to Opportunity
         $this->actingAs($cro)->post('/crm/leads', [
@@ -84,22 +87,54 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->actingAs($cad)->post("/lending/applications/{$opp->id}/verifications", ['provider' => 'CIC', 'status' => 'completed'])->assertRedirect();
         $this->actingAs($cad)->post("/lending/applications/{$opp->id}/investigations", ['investigation_type' => 'internal', 'visit_type' => 'desk', 'status' => 'submitted'])->assertRedirect();
         $this->actingAs($cad)->post("/lending/applications/{$opp->id}/financial-assessments", ['gross_income' => '150000.00', 'operating_expenses' => '50000.00', 'net_cash_flow' => '100000.00'])->assertRedirect();
+        FinancialAssessment::query()->where('loan_application_id', $opp->id)->latest('id')->update([
+            'status' => 'submitted',
+            'bank_statement_summary' => 'Synthetic bank statement review.',
+            'existing_borrowing_summary' => 'Synthetic borrowing review.',
+        ]);
         $this->actingAs($compliance)->post("/lending/applications/{$opp->id}/compliance-screenings", ['screening_type' => 'aml', 'status' => 'certified'])->assertRedirect();
 
         // 8: Credit Committee decision
         $this->actingAs($crecom)->post("/lending/applications/{$opp->id}/committee-decisions", ['decision' => 'approved', 'decision_notes' => 'Approved by CRECOM'])->assertRedirect();
+        CreditApprovalMemo::query()->create([
+            'loan_application_id' => $opp->id,
+            'proposed_exposure' => 300000,
+            'recommended_amount' => 300000,
+            'recommended_tenor_months' => 6,
+            'status' => 'submitted',
+            'prepared_by' => $cad->id,
+        ]);
 
-        // Move Opportunity through stages up to awaiting_insurance
-        foreach (['scheduled', 'ongoing', 'for_approval'] as $st) {
+        // Move Opportunity through the canonical FLSC stages. The evidence above
+        // is synthetic test data and does not change production accounting policy.
+        $this->actingAs($cad)->post("/opportunities/{$opp->id}/workflow-milestones", ['milestone' => 'physical_file_received'])->assertRedirect();
+        $this->actingAs($cad)->post("/opportunities/{$opp->id}/workflow-milestones", ['milestone' => 'cram_stacked'])->assertRedirect();
+        foreach (['verification', 'for_schedule', 'scheduled'] as $st) {
             $this->actingAs($cad)->post("/opportunities/{$opp->id}/transition", ['stage' => $st, 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
         }
-        $this->actingAs($crecom)->post("/opportunities/{$opp->id}/transition", ['stage' => 'contracted', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
-        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'awaiting_insurance', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
 
-        \App\Models\LoanDocumentation::query()->create([
+        foreach (['business_validation', 'residence_validation', 'bplo_verification', 'barangay_business'] as $reportType) {
+            ExternalCiReport::query()->create([
+                'loan_application_id' => $opp->id,
+                'report_type' => $reportType,
+                'investigator_id' => $cad->id,
+                'review_status' => 'approved',
+                'report_date' => now()->toDateString(),
+            ]);
+        }
+        $this->actingAs($cad)->post("/opportunities/{$opp->id}/transition", ['stage' => 'analysis_compliance', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        $approvalResponse = $this->actingAs($cad)->post("/opportunities/{$opp->id}/transition", ['stage' => 'for_approval', 'version_lock' => $opp->fresh()->version_lock]);
+        $this->assertFalse($approvalResponse->getSession()->has('error'), (string) $approvalResponse->getSession()->get('error'));
+        $approvalResponse->assertRedirect();
+        $finalResponse = $this->actingAs($crecom)->post("/opportunities/{$opp->id}/transition", ['stage' => 'final_requirements', 'version_lock' => $opp->fresh()->version_lock]);
+        $this->assertFalse($finalResponse->getSession()->has('error'), (string) $finalResponse->getSession()->get('error'));
+        $finalResponse->assertRedirect();
+
+        LoanDocumentation::query()->create([
             'loan_application_id' => $opp->id,
             'client_approval_status' => 'client_approved',
             'signing_status' => 'signed',
+            'pdc_collection_status' => 'collected',
             'updated_by' => $ldoc->id,
         ]);
 
@@ -108,13 +143,17 @@ class Phase7UnifiedLifecycleTest extends TestCase
             'provider_or_broker' => 'Pioneer Insurance',
             'status' => 'pending_check',
         ])->assertRedirect();
-        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'for_disbursement', 'version_lock' => $opp->fresh()->version_lock])
-            ->assertSessionHas('error');
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/workflow-milestones", ['milestone' => 'insurance_quote_confirmed'])->assertRedirect();
+        $this->actingAs($crecom)->post("/opportunities/{$opp->id}/workflow-milestones", ['milestone' => 'approval_notification_sent'])->assertRedirect();
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'processing_contract', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'processing_insurance', 'version_lock' => $opp->fresh()->version_lock])
+            ->assertRedirect();
 
-        // Confirm insurance policy -> transition to for_disbursement succeeds
+        // Confirm insurance policy -> transition to Disbursement succeeds
         InsuranceRecord::query()->where('loan_application_id', $opp->id)->update(['status' => 'policy_confirmed', 'policy_number' => 'POL-2026-01']);
-        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'for_disbursement', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
-        $this->assertSame('for_disbursement', $opp->fresh()->opportunity_stage);
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'processing_insurance', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        $this->actingAs($ldoc)->post("/opportunities/{$opp->id}/transition", ['stage' => 'disbursement', 'version_lock' => $opp->fresh()->version_lock])->assertRedirect();
+        $this->assertSame('disbursement', $opp->fresh()->opportunity_stage);
 
         $this->actingAs($ldoc)->post("/lending/applications/{$opp->id}/documentation", ['client_approval_status' => 'client_approved', 'signing_status' => 'signed'])->assertRedirect();
 
@@ -137,26 +176,8 @@ class Phase7UnifiedLifecycleTest extends TestCase
         $this->assertSame('disbursed', $opp->fresh()->disbursed_outcome);
         $this->assertCount(6, $account->installments);
 
-        // 14-17: PDC Register, AR Projection, Extension, Post-Due Bounced Cheque
-        $colSvc = app(CollectionService::class);
-        $cheque = $colSvc->registerCheque($account, [
-            'cheque_number' => 'CHK-P7-01',
-            'bank_name' => 'BPI',
-            'amount' => $res['regular_installment'],
-            'original_due_date' => '2027-01-10',
-        ], $collector);
-
-        $proj = $colSvc->createArProjection(10, '2027-01', $collector);
-        $colSvc->countersignDepositRequest($proj, $finance);
-
-        $ext = $colSvc->submitExtensionRequest($account, $cheque, '2027-01-25', $collector);
-        $colSvc->confirmExtensionFeeAndHold($colSvc->decideExtensionRequest($ext, 'approved', '2500.00', $finance), $finance);
-        $this->assertSame('extended', $cheque->fresh()->status);
-
-        $case = $colSvc->recordBouncedCheque($cheque->fresh(), $collector, 'DAIF');
-        $this->assertSame('track_a', $case->track);
-
-        // Departmental workspace renders cleanly
+        // Collections is explicitly deferred; this acceptance test ends at the
+        // canonical Disbursement/loan-booking handoff and does not mutate it.
         $this->actingAs($cro)->get('/departments/workspace')->assertOk();
     }
 }

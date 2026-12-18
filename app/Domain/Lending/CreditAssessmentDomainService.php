@@ -166,6 +166,10 @@ class CreditAssessmentDomainService
                 'assigned_to' => $actor->id,
             ]);
 
+            if (in_array($record->status, ['quoted', 'policy_confirmed'], true) && ! $app->insurance_quote_confirmed_at) {
+                $app->update(['insurance_quote_confirmed_at' => now()]);
+            }
+
             $this->auditLogger->log('insurance_record.saved', InsuranceRecord::class, $record->id, null, ['status' => $record->status], $actor);
 
             return $record;
@@ -188,9 +192,28 @@ class CreditAssessmentDomainService
                 'notarization_status' => $data['notarization_status'] ?? $doc->notarization_status ?? 'pending',
                 'physical_custody_location' => $data['physical_custody_location'] ?? $doc->physical_custody_location,
                 'amla_cic_reported' => (bool) ($data['amla_cic_reported'] ?? $doc->amla_cic_reported),
+                'amla_reported' => (bool) ($data['amla_reported'] ?? $doc->amla_reported),
+                'cic_reported' => (bool) ($data['cic_reported'] ?? $doc->cic_reported),
                 'dst_reported' => (bool) ($data['dst_reported'] ?? $doc->dst_reported),
+                'physical_file_transferred_at' => ($data['physical_file_transferred'] ?? false) && ! $doc->physical_file_transferred_at
+                    ? now()
+                    : $doc->physical_file_transferred_at,
                 'phase6_handoff_ready' => (bool) ($data['phase6_handoff_ready'] ?? $doc->phase6_handoff_ready),
             ]);
+
+            $appUpdates = [];
+            if (($data['client_approval_status'] ?? null) === 'client_approved' && ! $app->borrower_approved_at) {
+                $appUpdates['borrower_approved_at'] = now();
+            }
+            if (($data['approval_notification_sent'] ?? false) && ! $app->approval_notification_sent_at) {
+                $appUpdates['approval_notification_sent_at'] = now();
+            }
+            if (($data['insurance_quote_confirmed'] ?? false) && ! $app->insurance_quote_confirmed_at) {
+                $appUpdates['insurance_quote_confirmed_at'] = now();
+            }
+            if ($appUpdates !== []) {
+                $app->update($appUpdates);
+            }
 
             $this->auditLogger->log('loan_documentation.updated', LoanDocumentation::class, $doc->id, null, [
                 'client_approval_status' => $doc->client_approval_status,

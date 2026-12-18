@@ -9,7 +9,7 @@ export default function AuthSplitLayout({
     description,
 }: AuthLayoutProps) {
     return (
-        <div className="flex min-h-dvh w-full bg-background">
+        <div data-workspace="auth" className="flex min-h-dvh w-full bg-background">
             {/* Left Full-Height Corporate Hero Panel */}
             <div className="relative hidden h-dvh w-1/2 shrink-0 p-[20px] lg:block">
                 <div className="relative h-full w-full overflow-hidden rounded-[25px]">
@@ -33,7 +33,7 @@ export default function AuthSplitLayout({
 
             {/* Right Authentication Panel */}
             <div className="flex min-h-dvh w-full items-center justify-center overflow-y-auto px-6 py-10 sm:px-8 lg:w-1/2 lg:px-12">
-                <div className="mx-auto flex w-full max-w-[440px] flex-col justify-center space-y-6">
+                <div className="mx-auto flex w-full max-w-[500px] flex-col justify-center space-y-6 rounded-xl border bg-card p-5 sm:p-9">
                     <Link
                         href={home()}
                         className="flex items-center justify-center"

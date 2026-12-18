@@ -5,6 +5,7 @@ namespace App\Domain\Communications;
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Notifications\RoleNotificationFeedService;
 use App\Events\WorkflowSynchronized;
+use App\Models\Client;
 use App\Models\CommunicationMessage;
 use App\Models\Conversation;
 use App\Models\IntegrationSetting;
@@ -75,6 +76,7 @@ class ImapInboxSyncService
             $fromEmail = strtolower(trim((string) ($item['from_email'] ?? '')));
             if ($fromEmail === '' || ! filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
                 $unmatched++;
+
                 continue;
             }
 
@@ -85,12 +87,14 @@ class ImapInboxSyncService
 
             if (CommunicationMessage::query()->where('provider_event_id', $providerEventId)->exists()) {
                 $skipped++;
+
                 continue;
             }
 
             $conversation = $this->resolveConversationForEmail($fromEmail, $item['from_name'] ?? null, $actor);
             if (! $conversation) {
                 $unmatched++;
+
                 continue;
             }
 
@@ -130,14 +134,18 @@ class ImapInboxSyncService
             });
 
             DB::afterCommit(function () use ($conversation): void {
-                event(new WorkflowSynchronized(
-                    $conversation->uuid,
-                    $conversation->assigned_department_id,
-                    $conversation->assigned_user_id,
-                    'conversation.email_received',
-                    $conversation->status,
-                    now()->toIso8601String(),
-                ));
+                try {
+                    event(new WorkflowSynchronized(
+                        $conversation->uuid,
+                        $conversation->assigned_department_id,
+                        $conversation->assigned_user_id,
+                        'conversation.email_received',
+                        $conversation->status,
+                        now()->toIso8601String(),
+                    ));
+                } catch (Throwable $e) {
+                    report($e);
+                }
             });
 
             if ($conversation->assigned_user_id) {
@@ -189,6 +197,21 @@ class ImapInboxSyncService
             );
         }
 
+        $client = Client::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($client) {
+            return Conversation::query()->firstOrCreate(
+                ['client_id' => $client->id],
+                [
+                    'contact_label' => $client->display_name ?: ($fromName ?: $email),
+                    'contact_email' => $email,
+                    'contact_phone' => $client->phone,
+                    'assigned_user_id' => $client->assigned_cro_id ?? $actor->id,
+                    'channel' => 'email',
+                    'status' => 'open',
+                ],
+            );
+        }
+
         return null;
     }
 
@@ -226,9 +249,9 @@ class ImapInboxSyncService
             }
             if ($oauth) {
                 $payload = base64_encode('user='.$username."\x01auth=Bearer ".$secret."\x01\x01");
-                $this->imapCommand($socket, 'S02', 'AUTHENTICATE XOAUTH2 '.$payload, $deadline);
+                $this->imapCommand($socket, 'S02', 'AUTHENTICATE XOAUTH2 '.$payload, $deadline, true);
             } else {
-                $this->imapCommand($socket, 'S02', 'LOGIN '.$this->quoted($username).' '.$this->quoted($secret), $deadline);
+                $this->imapCommand($socket, 'S02', 'LOGIN '.$this->quoted($username).' '.$this->quoted($secret), $deadline, true);
             }
 
             $selectLines = $this->imapCommand($socket, 'S03', 'EXAMINE '.$this->quoted($folder), $deadline);
@@ -276,14 +299,17 @@ class ImapInboxSyncService
                     continue;
                 }
 
+                $rawSubject = isset($subjM[1]) ? trim($subjM[1]) : '(No Subject)';
+                $decodedSubject = function_exists('mb_decode_mimeheader') ? mb_decode_mimeheader($rawSubject) : $rawSubject;
+
                 $parsed[] = [
                     'uid' => $uidM[1] ?? sha1($block),
                     'message_id' => isset($midM[1]) ? trim($midM[1]) : null,
                     'in_reply_to' => isset($irtM[1]) ? trim($irtM[1]) : null,
                     'from_email' => $fromEmail,
                     'from_name' => $fromName ?: null,
-                    'subject' => isset($subjM[1]) ? trim($subjM[1]) : '(No Subject)',
-                    'body' => trim(strip_tags(substr($block, -1200))),
+                    'subject' => $decodedSubject ?: '(No Subject)',
+                    'body' => $this->extractReadableBody($block),
                     'occurred_at' => now()->toIso8601String(),
                 ];
             }
@@ -303,7 +329,7 @@ class ImapInboxSyncService
     /**
      * @return array<int, string>
      */
-    private function imapCommand($socket, string $tag, string $command, float $deadline): array
+    private function imapCommand($socket, string $tag, string $command, float $deadline, bool $rejectContinuation = false): array
     {
         $request = $tag.' '.$command."\r\n";
         if (fwrite($socket, $request) !== strlen($request)) {
@@ -314,7 +340,7 @@ class ImapInboxSyncService
         $bytes = 0;
         while (microtime(true) < $deadline && ($line = fgets($socket, 4096)) !== false) {
             $bytes += strlen($line);
-            if (str_starts_with($line, '+')) {
+            if ($rejectContinuation && str_starts_with($line, '+')) {
                 fwrite($socket, "*\r\n");
                 throw new LogicException('IMAP authentication rejected.');
             }
@@ -328,6 +354,37 @@ class ImapInboxSyncService
         }
 
         throw new LogicException('IMAP command timed out.');
+    }
+
+    private function extractReadableBody(string $block): string
+    {
+        if (preg_match('/BODY\[TEXT\](?:<\d+>)?\s*\{\d+\}\s*(.*)$/s', $block, $m)) {
+            $body = $m[1];
+        } else {
+            $body = substr($block, -1500);
+        }
+
+        // Strip trailing IMAP fetch closing paren/tag
+        $body = preg_replace('/\)\s*(?:S\d+\s+OK.*)?$/s', '', $body) ?? $body;
+
+        // If multipart MIME, prefer text/plain section
+        if (preg_match('/Content-Type:\s*text\/plain[^\r\n]*\r?\n(?:Content-Transfer-Encoding:\s*([^\r\n]+)\r?\n)?\r?\n(.*?)(?:\r?\n--[A-Za-z0-9_=-]+|\z)/is', $body, $part)) {
+            $encoding = strtolower(trim($part[1] ?? ''));
+            $content = $part[2];
+            if ($encoding === 'quoted-printable') {
+                $content = quoted_printable_decode($content);
+            } elseif ($encoding === 'base64') {
+                $decoded = base64_decode(trim($content), true);
+                if ($decoded !== false) {
+                    $content = $decoded;
+                }
+            }
+            $body = $content;
+        }
+
+        $clean = trim(strip_tags($body));
+
+        return $clean !== '' ? mb_substr($clean, 0, 5000) : '(Empty message body)';
     }
 
     private function quoted(string $value): string

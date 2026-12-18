@@ -100,7 +100,7 @@ class OfficialRolesSeeder extends Seeder
                 'crm.view', 'clients.view', 'loan-applications.view', 'loan-applications.transition',
                 'credit-verifications.view', 'credit-investigations.view', 'financial-assessments.view',
                 'insurance.view', 'loan-documentation.view', 'loan-computations.view',
-                'disbursements.view', 'servicing.view', 'collections.view',
+                'disbursements.view', 'disbursements.approve', 'servicing.view', 'collections.view',
                 'accounting.view', 'accounting.reports.view',
                 'reports.view', 'reports.export', 'audit-logs.view',
                 'dashboards.credit-assessment', 'workflow-instances.view',
@@ -166,6 +166,16 @@ class OfficialRolesSeeder extends Seeder
                 'documents.view', 'documents.upload', 'documents.download',
                 'activities.view', 'tasks.view', 'tasks.complete', 'saved-views.manage',
             ],
+            'Accounting' => [
+                'disbursements.view', 'disbursements.prepare', 'disbursements.release',
+                'servicing.view', 'servicing.manage', 'collections.view',
+                'loan-applications.view', 'clients.view',
+                'documents.view', 'documents.download',
+                'tasks.view', 'tasks.create', 'tasks.complete',
+                'activities.view', 'activities.create',
+                'chatter.view', 'chatter.comment',
+                'reports.view', 'reports.export', 'saved-views.manage',
+            ],
         ];
 
         DB::transaction(function () use ($rolePermissions): void {
@@ -174,7 +184,15 @@ class OfficialRolesSeeder extends Seeder
                     Permission::findOrCreate($perm, 'web');
                 }
                 $role = Role::findOrCreate($roleName, 'web');
-                $role->forceFill(['is_active' => true, 'archived_at' => null])->save();
+                // Accounting is a department-compatible legacy role used by
+                // the accounting extension, not one of the nine official
+                // active roles defined by TARGET.docx. Keep its permissions
+                // and existing assignments, but keep it out of the active
+                // official role catalog.
+                $role->forceFill([
+                    'is_active' => $roleName !== 'Accounting',
+                    'archived_at' => $roleName === 'Accounting' ? ($role->archived_at ?? now()) : null,
+                ])->save();
                 $role->syncPermissions($perms);
             }
 

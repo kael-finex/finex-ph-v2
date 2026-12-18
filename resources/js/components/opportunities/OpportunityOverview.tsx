@@ -6,20 +6,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { formatDateTimeManila, formatPhp, formatStatusLabel } from '@/lib/format';
 
 const STAGE_GUIDANCE: Record<string, { title: string; summary: string; ctaLabel: string; targetTab: string }> = {
-    new: {
-        title: 'For Schedule — Assign Investigator & Book Visit',
-        summary: 'Assign a Credit Investigator and schedule the business/residence investigation appointment.',
-        ctaLabel: 'Open Investigation Workspace',
-        targetTab: 'Credit Investigation',
-    },
+    review: { title: 'Review — Confirm Handover & CRAM Stack', summary: 'Confirm the physical file, CRAM stack, and Endorsement Pack evidence.', ctaLabel: 'Open Review Workspace', targetTab: 'Requirements & Documents' },
+    verification: { title: 'Verification — Complete Credit & Compliance Checks', summary: 'Record credit bureau evidence and clear compliance screening before scheduling.', ctaLabel: 'Open Verification Workspace', targetTab: 'KYC & Compliance' },
+    for_schedule: { title: 'For Schedule — Assign Investigator & Book Visit', summary: 'Choose on-site or virtual CI, assign the officer, and confirm the visit date.', ctaLabel: 'Open Investigation Workspace', targetTab: 'Credit Investigation' },
     scheduled: {
         title: 'Scheduled — Complete Investigation & Upload Findings',
         summary: 'Conduct the scheduled investigation visit and submit field verification findings.',
         ctaLabel: 'Open Investigation Workspace',
         targetTab: 'Credit Investigation',
     },
-    ongoing: {
-        title: 'Gather Complete Documents — Complete Pack & Credit Memo',
+    analysis_compliance: {
+        title: 'Analysis & Compliance — Complete Pack & Credit Memo',
         summary: 'Collect and verify remaining Completion Pack requirements, Financial Assessment, and Credit Memo.',
         ctaLabel: 'Open Documents & Checklist',
         targetTab: 'Requirements & Documents',
@@ -30,24 +27,27 @@ const STAGE_GUIDANCE: Record<string, { title: string; summary: string; ctaLabel:
         ctaLabel: 'Open Approval Workspace',
         targetTab: 'Credit Approval',
     },
-    contracted: {
+    final_requirements: { title: 'Final Requirements — Confirm Conditions & Insurance Quote', summary: 'Complete committee conditions and verify final requirements.', ctaLabel: 'Open Requirements Workspace', targetTab: 'Requirements & Documents' },
+    processing_contract: {
         title: 'Processing Contract — Preparation, Signing & Notarization',
         summary: 'Prepare contract references (LCPS, TILA, NOA), confirm client approval, and upload signed contract.',
         ctaLabel: 'Open Contract Processing',
         targetTab: 'Loan Documentation',
     },
-    awaiting_insurance: {
+    processing_insurance: {
         title: 'Processing Insurance — Policy & Declaration',
         summary: 'Coordinate insurance application with provider and confirm policy issuance.',
         ctaLabel: 'Open Insurance Processing',
         targetTab: 'Insurance',
     },
-    for_disbursement: {
+    disbursement: {
         title: 'Disbursement — Final Readiness & Accounting Handoff',
         summary: 'Verify contract, insurance, and checklist completeness prior to authorized disbursement release.',
         ctaLabel: 'Open Disbursement Workspace',
         targetTab: 'Disbursement',
     },
+    closeout: { title: 'Closeout — Complete Regulatory and File Evidence', summary: 'Complete notarization, file transfer, AMLA, CIC, and DST evidence.', ctaLabel: 'Open Documentation Workspace', targetTab: 'Loan Documentation' },
+    closed: { title: 'Closed — Opportunity Complete', summary: 'The Opportunity is closed; the associated loan remains active in servicing.', ctaLabel: 'View Audit History', targetTab: 'History' },
     lost: {
         title: 'Lost — Terminal Outcome',
         summary: 'This opportunity was closed as Lost and preserved for audit history.',
@@ -89,7 +89,8 @@ export function OpportunityOverview({
     tasks: Array<any>;
     onSelectTab: (tab: string) => void;
 }) {
-    const guidance = STAGE_GUIDANCE[opportunity.opportunity_stage] ?? STAGE_GUIDANCE.ongoing;
+    const currentStage = opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage;
+    const guidance = STAGE_GUIDANCE[currentStage] ?? STAGE_GUIDANCE.analysis_compliance;
     const activeInvestigations = (investigations ?? []).filter((i) => i.appointment_status !== 'rescheduled');
     const openTasksCount = (tasks ?? []).filter((t) => t.status !== 'completed').length;
 
@@ -109,7 +110,7 @@ export function OpportunityOverview({
                     <p className="text-xs text-muted-foreground">{guidance.summary}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    {(opportunity.opportunity_stage === 'new' || opportunity.opportunity_stage === 'scheduled') && (
+                    {(currentStage === 'review' || currentStage === 'verification' || currentStage === 'for_schedule' || currentStage === 'scheduled') && (
                         <Link href="/workflows/activities">
                             <Button type="button" size="sm" variant="outline">Open Calendar</Button>
                         </Link>

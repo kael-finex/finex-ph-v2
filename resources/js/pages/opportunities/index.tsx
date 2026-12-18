@@ -1,3 +1,4 @@
+import { GitBranch } from 'lucide-react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AlertCircle, Search, X } from 'lucide-react';
 import { useState } from 'react';
@@ -277,15 +278,15 @@ export default function OpportunitiesIndex({
                 </div>
             )}
 
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Opportunities</h1>
+            <div className="crm-tools shrink-0">
+                <div className="crm-heading"><span><GitBranch size={21} /></span><div>
+                    <h1>Opportunities <small>{opportunities.total}</small></h1>
                     <p className="text-xs text-muted-foreground">
-                        Track loan applications across the 13 FLSC workflow stages from intake through closeout.
+                        Follow each deal from intake to closeout.
                     </p>
-                </div>
+                </div></div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="crm-filters">
                     <div className="inline-flex rounded-md border bg-background p-0.5">
                         {(['active', 'returned', 'disbursed', 'all'] as const).map((outcome) => (
                             <Button

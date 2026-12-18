@@ -7,13 +7,18 @@ import { Input } from '@/components/ui/input';
 import { formatDateTimeManila, formatStatusLabel } from '@/lib/format';
 
 const STAGE_NEXT_ACTION: Record<string, { action: string; owner: string }> = {
-    new: { action: 'Schedule investigation appointment', owner: 'CAD / Credit Investigator' },
+    review: { action: 'Confirm handover and Endorsement Pack', owner: 'CAD' },
+    verification: { action: 'Complete verification and compliance screening', owner: 'CAD / Compliance' },
+    for_schedule: { action: 'Schedule investigation appointment', owner: 'CAD / Credit Investigator' },
     scheduled: { action: 'Complete investigation & upload report', owner: 'Credit Investigator' },
-    ongoing: { action: 'Verify docs, Financial Assessment & Credit Memo', owner: 'CAD' },
+    analysis_compliance: { action: 'Verify docs, Financial Assessment & Credit Memo', owner: 'CAD' },
     for_approval: { action: 'Review Credit Memo & LTR decision', owner: 'CEO / COO' },
-    contracted: { action: 'Prepare & sign loan contract', owner: 'CAD' },
-    awaiting_insurance: { action: 'Confirm insurance policy issuance', owner: 'HR / CAD' },
-    for_disbursement: { action: 'Complete disbursement readiness', owner: 'CAD / Accounting' },
+    final_requirements: { action: 'Collect final requirements and confirm quote', owner: 'CAD / Administration' },
+    processing_contract: { action: 'Prepare & sign loan contract', owner: 'CAD' },
+    processing_insurance: { action: 'Confirm insurance policy issuance', owner: 'HR / CAD' },
+    disbursement: { action: 'Complete disbursement readiness', owner: 'CAD / Accounting' },
+    closeout: { action: 'Complete closeout evidence', owner: 'CAD / Documentation' },
+    closed: { action: 'Closed', owner: 'Audit Archived' },
     lost: { action: 'Closed (Terminal Lost)', owner: 'Audit Archived' },
 };
 
@@ -55,7 +60,8 @@ export function OpportunityActivityPanel({
         summary: '',
     });
 
-    const next = STAGE_NEXT_ACTION[opportunity.opportunity_stage] ?? { action: 'Review application', owner: 'Assigned Owner' };
+    const currentStage = opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage;
+    const next = STAGE_NEXT_ACTION[currentStage] ?? { action: 'Review application', owner: 'Assigned Owner' };
 
     const timeline = useMemo(() => {
         const items: Array<{ id: string; kind: 'workflow' | 'tasks' | 'comms'; title: string; actor: string; timestamp: string }> = [];

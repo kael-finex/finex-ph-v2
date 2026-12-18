@@ -3,8 +3,6 @@
 namespace Database\Seeders;
 
 use App\Domain\Lending\IndustryChecklistService;
-use App\Models\AccountingJournal;
-use App\Models\AccountingPeriod;
 use App\Models\ChartOfAccount;
 use App\Models\Client;
 use App\Models\CollectionCase;
@@ -35,7 +33,6 @@ use App\Models\WorkflowInstance;
 use App\Models\WorkflowTask;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class SyntheticDemoDataSeeder extends Seeder
 {
@@ -179,16 +176,22 @@ class SyntheticDemoDataSeeder extends Seeder
             }
         }
 
-        // 3. Synthetic Opportunities across all 8 stages + Disbursed
+        // 3. Synthetic Opportunities across the revised Opportunity workflow + Disbursed
         $oppSpecs = [
-            ['no' => 'APP-DEMO-001', 'stage' => 'new', 'amount' => 2500000, 'client' => $createdClients[0]],
+            ['no' => 'APP-DEMO-001', 'stage' => 'review', 'amount' => 2500000, 'client' => $createdClients[0]],
+            ['no' => 'APP-DEMO-009', 'stage' => 'verification', 'amount' => 2250000, 'client' => $createdClients[3]],
+            ['no' => 'APP-DEMO-010', 'stage' => 'for_schedule', 'amount' => 1850000, 'client' => $createdClients[0]],
             ['no' => 'APP-DEMO-002', 'stage' => 'scheduled', 'amount' => 3200000, 'client' => $createdClients[1]],
-            ['no' => 'APP-DEMO-003', 'stage' => 'ongoing', 'amount' => 1750000, 'client' => $createdClients[2]],
+            ['no' => 'APP-DEMO-003', 'stage' => 'analysis_compliance', 'amount' => 1750000, 'client' => $createdClients[2]],
             ['no' => 'APP-DEMO-004', 'stage' => 'for_approval', 'amount' => 4500000, 'client' => $createdClients[0]],
-            ['no' => 'APP-DEMO-005', 'stage' => 'contracted', 'amount' => 2800000, 'client' => $createdClients[1]],
-            ['no' => 'APP-DEMO-006', 'stage' => 'awaiting_insurance', 'amount' => 1950000, 'client' => $createdClients[2]],
-            ['no' => 'APP-DEMO-007', 'stage' => 'for_disbursement', 'amount' => 3000000, 'client' => $createdClients[3]],
-            ['no' => 'APP-DEMO-008', 'stage' => 'for_disbursement', 'amount' => 2100000, 'client' => $createdClients[0], 'disbursed' => true],
+            ['no' => 'APP-DEMO-011', 'stage' => 'final_requirements', 'amount' => 4100000, 'client' => $createdClients[2]],
+            ['no' => 'APP-DEMO-005', 'stage' => 'processing_contract', 'amount' => 2800000, 'client' => $createdClients[1]],
+            ['no' => 'APP-DEMO-006', 'stage' => 'processing_insurance', 'amount' => 1950000, 'client' => $createdClients[2]],
+            ['no' => 'APP-DEMO-007', 'stage' => 'disbursement', 'amount' => 3000000, 'client' => $createdClients[3]],
+            ['no' => 'APP-DEMO-012', 'stage' => 'closeout', 'amount' => 1600000, 'client' => $createdClients[1]],
+            ['no' => 'APP-DEMO-013', 'stage' => 'closed', 'amount' => 1250000, 'client' => $createdClients[2]],
+            ['no' => 'APP-DEMO-014', 'stage' => 'lost', 'amount' => 900000, 'client' => $createdClients[3]],
+            ['no' => 'APP-DEMO-008', 'stage' => 'disbursement', 'amount' => 2100000, 'client' => $createdClients[0], 'disbursed' => true],
         ];
 
         $demoApps = [];
@@ -214,7 +217,7 @@ class SyntheticDemoDataSeeder extends Seeder
             );
             $demoApps[] = $app;
 
-            if (in_array($spec['stage'], ['scheduled', 'ongoing'], true)) {
+            if (in_array($spec['stage'], ['for_schedule', 'scheduled'], true)) {
                 CreditInvestigation::query()->firstOrCreate(
                     ['loan_application_id' => $app->id],
                     [
@@ -227,13 +230,13 @@ class SyntheticDemoDataSeeder extends Seeder
                         'end_time' => '11:30:00',
                         'location' => 'Metro Manila Client Site',
                         'appointment_status' => 'scheduled',
-                        'status' => $spec['stage'] === 'scheduled' ? 'scheduled' : 'in_progress',
+                        'status' => $spec['stage'] === 'scheduled' ? 'scheduled' : 'pending',
                         'notes' => 'Synthetic field investigation appointment.',
                     ],
                 );
             }
 
-            if (in_array($spec['stage'], ['for_approval', 'contracted', 'awaiting_insurance', 'for_disbursement'], true)) {
+            if (in_array($spec['stage'], ['analysis_compliance', 'for_approval', 'final_requirements', 'processing_contract', 'processing_insurance', 'disbursement', 'closeout', 'closed'], true)) {
                 CreditApprovalMemo::query()->firstOrCreate(
                     ['loan_application_id' => $app->id],
                     [
@@ -241,34 +244,34 @@ class SyntheticDemoDataSeeder extends Seeder
                         'recommended_amount' => $spec['amount'],
                         'proposed_exposure' => $spec['amount'],
                         'recommended_tenor_months' => 12,
-                        'status' => $spec['stage'] === 'for_approval' ? 'pending_decision' : 'approved',
+                        'status' => in_array($spec['stage'], ['analysis_compliance', 'for_approval'], true) ? 'pending_decision' : 'approved',
                         'prepared_by' => $cad?->id ?? 1,
                         'approved_by' => $spec['stage'] === 'for_approval' ? null : $ceo?->id,
                     ],
                 );
             }
 
-            if (in_array($spec['stage'], ['contracted', 'awaiting_insurance', 'for_disbursement'], true)) {
+            if (in_array($spec['stage'], ['processing_contract', 'processing_insurance', 'disbursement', 'closeout', 'closed'], true)) {
                 LoanDocumentation::query()->firstOrCreate(
                     ['loan_application_id' => $app->id],
                     [
                         'lcps_reference' => 'LCPS-'.$app->application_no,
                         'tila_reference' => 'TILA-'.$app->application_no,
-                        'client_approval_status' => $spec['stage'] === 'contracted' ? 'pending' : 'client_approved',
-                        'signing_status' => $spec['stage'] === 'contracted' ? 'for_signing' : 'signed',
-                        'notarization_status' => $spec['stage'] === 'for_disbursement' ? 'notarized' : 'pending',
+                        'client_approval_status' => $spec['stage'] === 'processing_contract' ? 'pending' : 'client_approved',
+                        'signing_status' => $spec['stage'] === 'processing_contract' ? 'for_signing' : 'signed',
+                        'notarization_status' => in_array($spec['stage'], ['closeout', 'closed'], true) ? 'notarized' : 'pending',
                     ],
                 );
             }
 
-            if (in_array($spec['stage'], ['awaiting_insurance', 'for_disbursement'], true)) {
+            if (in_array($spec['stage'], ['processing_insurance', 'disbursement', 'closeout', 'closed'], true)) {
                 InsuranceRecord::query()->firstOrCreate(
                     ['loan_application_id' => $app->id],
                     [
                         'provider_or_broker' => 'Pioneer Life Insurance',
                         'application_reference' => 'INS-'.$app->application_no,
-                        'status' => $spec['stage'] === 'for_disbursement' ? 'issued' : 'applied',
-                        'policy_number' => $spec['stage'] === 'for_disbursement' ? 'POL-2026-'.$app->id : null,
+                        'status' => in_array($spec['stage'], ['disbursement', 'closeout', 'closed'], true) ? 'issued' : 'applied',
+                        'policy_number' => in_array($spec['stage'], ['disbursement', 'closeout', 'closed'], true) ? 'POL-2026-'.$app->id : null,
                         'expiry_date' => now()->addYear()->toDateString(),
                         'assigned_to' => $hr?->id,
                     ],

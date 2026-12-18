@@ -1,0 +1,149 @@
+/* Keep the navigation rail and excluded modules outside the workspace palette. */
+:is([data-workspace], body:has([data-workspace]) [data-slot="dialog-content"]) {
+    --canvas: #f2f6f6;
+    --ink: #172f36;
+    --line: #dae5e5;
+    --muted-foreground: #576e76;
+    --primary: #087e68;
+    --primary-subtle: #def4ed;
+    --background: var(--canvas);
+    --foreground: var(--ink);
+    --card-foreground: var(--ink);
+    --border: var(--line);
+    --input: var(--line);
+    --lift: 0 2px 4px #143d3810, 0 8px 22px #143d3805;
+    background-color: var(--canvas);
+    color: var(--ink);
+    min-width: 0;
+
+    &:is(.dark *) {
+        --canvas: #101b20;
+        --ink: #edf8f6;
+        --card: #19282e;
+        --line: #314349;
+        --muted-foreground: #abc1c4;
+        --primary: #0d9f80;
+        --primary-subtle: #173c36;
+    }
+    & :is([data-slot="card"], .rounded-xl.bg-card, .crm-tools) {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: var(--lift);
+    }
+    & :is(h1, .workspace-heading h2, [data-slot="dialog-title"]) {
+        letter-spacing: -.035em;
+        line-height: 1.25;
+    }
+    & .workspace-heading {
+        padding: 4px 0 4px 15px;
+        border-left: 4px solid var(--primary);
+    }
+    & .workspace-metric {
+        background: linear-gradient(115deg, var(--card) 60%, var(--primary-subtle));
+        gap: .5rem;
+        font-variant-numeric: tabular-nums;
+    }
+    & :is([data-slot="card-title"], h3.font-semibold) { letter-spacing: -.015em; }
+    & :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="range"],[type="file"]), textarea, select).border {
+        background-color: var(--card);
+        border-radius: 9px;
+        box-shadow: 0 1px 2px #143d3808;
+        &:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 22%, transparent); }
+    }
+    & button.bg-primary { box-shadow: 0 2px 4px #06594920; }
+    & table { font-size: 13px; }
+    & th {
+        background: color-mix(in srgb, var(--canvas) 66%, var(--card));
+        font-size: 11px;
+        letter-spacing: .055em;
+        color: var(--muted-foreground);
+        padding-block: 13px;
+    }
+    & td { padding-block: 14px; }
+    & tbody tr:hover { background-color: color-mix(in srgb, var(--primary-subtle) 50%, transparent); }
+    & .crm-tools { background: var(--card); padding: 16px 18px; }
+    & .crm-heading { display: flex; align-items: center; gap: 13px; }
+    & .crm-heading h1 { font-size: 22px; font-weight: 700; }
+    & .crm-heading small {
+        vertical-align: middle;
+        padding: 3px 9px;
+        border-radius: 20px;
+        font: 600 12px var(--font-sans);
+    }
+    & :is(.crm-heading > span, .contact-monogram, .crm-heading small) {
+        background: var(--primary-subtle);
+        color: var(--primary-hover);
+    }
+    & :is(.crm-heading > span, .contact-monogram) {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+        flex-shrink: 0;
+    }
+    & .contact-monogram { float: left; margin-right: 12px; height: 36px; width: 36px; font-weight: 600; }
+    & .crm-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        & > * { max-width: 100%; }
+        & > :is(form, select, .w-52) { flex: 1 1 145px; min-width: 0; }
+        & > form { flex-basis: 190px; }
+        & > div.inline-flex { flex-wrap: wrap; background: var(--canvas); border-radius: 10px; }
+        & > div.inline-flex > button:is(.bg-background,.bg-secondary) { background: var(--card); color: var(--primary-hover); box-shadow: var(--lift); }
+    }
+    & [data-testid^="kanban-col-"][data-slot="card"] {
+        padding-block: 0;
+        gap: 0;
+        background: color-mix(in srgb, var(--line) 48%, var(--canvas));
+        box-shadow: none;
+        & > [data-slot="card-header"] { background: var(--card); padding: 13px; }
+        & [data-slot="card-title"] { text-transform: capitalize; font-size: 13px; }
+        & [data-slot="card-title"] > span { white-space: normal; line-height: 1.35; }
+        & [data-slot="badge"].bg-secondary { background: var(--canvas); font: 600 12px var(--font-sans); }
+        & .border-dashed:not([role="link"]) { background-color: color-mix(in srgb, var(--card) 55%, transparent); border-color: var(--muted-foreground); }
+    }
+    & [data-testid^="kanban-card-"] {
+        border-radius: 13px;
+        box-shadow: var(--lift);
+        padding: 16px;
+        & > p { font-size: 15px; }
+        & > .rounded { background: var(--canvas); padding: 10px; border-radius: 9px; font-size: 11px; }
+        & .h-1 { height: 6px; background: var(--line); }
+        & button.w-full { background: var(--primary-subtle); color: var(--primary-hover); min-height: 32px; border: none; font-size: 12px; }
+        & button.w-full:hover { background: var(--primary); color: white; }
+    }
+    & .contact-inbox {
+        & > div:nth-child(2) { background: var(--canvas); border-radius: 12px; padding: 14px; }
+        & > form { padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+        & textarea { text-transform: none; }
+    }
+    & [aria-label="Record details"] {
+        & nav { background: var(--card); }
+        & nav button { padding-block: 12px; }
+        & nav button span { white-space: normal; }
+        & nav + div { overscroll-behavior: contain; }
+    }
+    & [aria-label="Collaboration panel"] { background: var(--card); }
+    & [data-slot="dialog-header"] { background: var(--card); }
+}
+
+body:has([data-workspace]) [data-slot="dialog-content"] {
+    border-radius: 18px;
+    box-shadow: 0 24px 90px #021b2460;
+    &:not(:has([aria-label="Record details"])) { background: var(--card); }
+    &:has([aria-label="Record details"]) { overflow: clip; }
+}
+body:has([data-workspace]) [data-slot="dialog-overlay"] { background: #061c26a6; }
+@media (max-width: 767px) {
+    [data-workspace] .crm-tools { padding: 12px; }
+    [data-workspace] .crm-filters > form { flex-basis: 100%; }
+}
+@media print {
+    [data-workspace] { --canvas: white; --lift: none; }
+}

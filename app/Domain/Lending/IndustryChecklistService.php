@@ -19,10 +19,15 @@ use LogicException;
 class IndustryChecklistService
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_RECEIVED = 'received';
+
     public const STATUS_VERIFIED = 'verified';
+
     public const STATUS_NOT_APPLICABLE = 'not_applicable';
+
     public const STATUS_REJECTED = 'rejected';
+
     public const STATUS_RESUBMISSION_REQUIRED = 'resubmission_required';
 
     public const ALL_STATUSES = [
@@ -435,6 +440,54 @@ class IndustryChecklistService
             ['lead_id' => $lead->id, 'carried_items' => $leadItems->count()],
             $actor,
         );
+    }
+
+    /**
+     * Sync CAD review statuses, remarks, and reviewer metadata from Opportunity back to Lead checklist.
+     */
+    public function syncOpportunityChecklistBackToLead(LoanApplication $opportunity, Lead $lead): void
+    {
+        $appItems = ApplicationChecklistItem::query()
+            ->where('loan_application_id', $opportunity->id)
+            ->get()
+            ->keyBy('requirement_catalog_item_id');
+
+        if ($appItems->isEmpty()) {
+            return;
+        }
+
+        $leadItems = LeadChecklistItem::query()
+            ->where('lead_id', $lead->id)
+            ->where('is_superseded', false)
+            ->get();
+
+        foreach ($leadItems as $leadItem) {
+            if (! $leadItem->requirement_catalog_item_id) {
+                continue;
+            }
+            $appItem = $appItems->get($leadItem->requirement_catalog_item_id);
+            if (! $appItem) {
+                continue;
+            }
+
+            $mappedLeadStatus = match ($appItem->status) {
+                'verified' => self::STATUS_VERIFIED,
+                'submitted' => self::STATUS_RECEIVED,
+                'not_applicable' => self::STATUS_NOT_APPLICABLE,
+                'rejected' => self::STATUS_REJECTED,
+                'resubmission_required' => self::STATUS_RESUBMISSION_REQUIRED,
+                default => self::STATUS_PENDING,
+            };
+
+            $leadItem->update([
+                'status' => $mappedLeadStatus,
+                'remarks' => $appItem->notes !== null && trim((string) $appItem->notes) !== ''
+                    ? $appItem->notes
+                    : $leadItem->remarks,
+                'verified_by' => $appItem->reviewed_by ?? $leadItem->verified_by,
+                'verified_at' => $appItem->reviewed_at ?? $leadItem->verified_at,
+            ]);
+        }
     }
 
     /**

@@ -5,13 +5,18 @@ import { Button } from '@/components/ui/button';
 import { formatDateTimeManila, formatPhp, formatStatusLabel } from '@/lib/format';
 
 const NEXT_ACTION_BY_STAGE: Record<string, string> = {
-    new: 'Schedule Investigation',
+    review: 'Review physical file & CRAM stack',
+    verification: 'Complete verification evidence',
+    for_schedule: 'Schedule Credit Investigation',
     scheduled: 'Complete Investigation',
-    ongoing: 'Verify Docs & Credit Memo',
+    analysis_compliance: 'Verify analysis & compliance',
     for_approval: 'Executive Review',
-    contracted: 'Contract & Signing',
-    awaiting_insurance: 'Confirm Insurance Policy',
-    for_disbursement: 'Disbursement Readiness',
+    final_requirements: 'Collect final requirements',
+    processing_contract: 'Contract & Signing',
+    processing_insurance: 'Confirm Insurance Policy',
+    disbursement: 'Disbursement Readiness',
+    closeout: 'Complete closeout evidence',
+    closed: 'Closed',
     lost: 'Closed (Lost)',
 };
 
@@ -24,12 +29,13 @@ export function OpportunityRecordHeader({
 }: {
     opportunity: any;
     stages: Array<any>;
-    progress: { time_in_stage_hours?: number };
+    progress: { time_in_stage_hours?: number; turnaround_label?: string; is_overdue?: boolean };
     activityOpen: boolean;
     onToggleActivity: () => void;
 }) {
-    const currentStageObj = stages.find((s) => s.stage_key === opportunity.opportunity_stage);
-    const stageLabel = currentStageObj?.label ?? formatStatusLabel(opportunity.opportunity_stage);
+    const currentStage = opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage;
+    const currentStageObj = stages.find((s) => s.stage_key === currentStage);
+    const stageLabel = currentStageObj?.label ?? formatStatusLabel(currentStage);
 
     return (
         <div className="space-y-3">
@@ -73,9 +79,14 @@ export function OpportunityRecordHeader({
                                 <h1 className="truncate text-lg font-bold tracking-tight sm:text-xl">
                                     {opportunity.primary_client?.display_name ?? 'Opportunity'}
                                 </h1>
-                                <Badge variant={opportunity.opportunity_stage === 'lost' ? 'destructive' : 'secondary'}>
+                                <Badge variant={currentStage === 'lost' ? 'destructive' : 'secondary'}>
                                     {stageLabel}
                                 </Badge>
+                                {opportunity.status === 'returned_to_cro' && (
+                                    <Badge variant="outline" className="border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                        Returned to Leads
+                                    </Badge>
+                                )}
                                 {opportunity.disbursed_outcome && (
                                     <Badge variant="default">{formatStatusLabel(opportunity.disbursed_outcome)}</Badge>
                                 )}
@@ -107,7 +118,7 @@ export function OpportunityRecordHeader({
                         </Link>
                         <select
                             aria-label="Transition stage"
-                            value={opportunity.opportunity_stage}
+                            value={currentStage}
                             onChange={(e) =>
                                 router.post(`/opportunities/${opportunity.id}/transition`, {
                                     stage: e.target.value,
@@ -144,11 +155,14 @@ export function OpportunityRecordHeader({
                         <p className="mt-0.5 text-sm font-semibold tabular-nums">
                             {progress?.time_in_stage_hours !== undefined ? `${progress.time_in_stage_hours}h` : 'Not Available'}
                         </p>
+                        <p className={progress?.is_overdue ? 'text-[10px] font-medium text-destructive' : 'text-[10px] text-muted-foreground'}>
+                            SLA: {progress?.turnaround_label ?? 'Not configured'}{progress?.is_overdue ? ' • Overdue' : ''}
+                        </p>
                     </div>
                     <div>
                         <p className="text-muted-foreground">Next Action</p>
                         <p className="mt-0.5 text-sm font-semibold text-primary">
-                            {NEXT_ACTION_BY_STAGE[opportunity.opportunity_stage] ?? 'Review'}
+                            {NEXT_ACTION_BY_STAGE[currentStage] ?? 'Review'}
                         </p>
                     </div>
                 </div>

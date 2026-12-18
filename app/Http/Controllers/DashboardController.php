@@ -75,7 +75,7 @@ class DashboardController extends Controller
             : '0';
 
         $insuranceCount = $user->can('insurance.view')
-            ? LoanApplication::query()->where('opportunity_stage', 'awaiting_insurance')->count()
+            ? LoanApplication::query()->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])->count()
             : 0;
 
         $myTasksQuery = WorkflowTask::query()
@@ -131,20 +131,26 @@ class DashboardController extends Controller
                 ->pluck('total', 'opportunity_stage');
 
             foreach ([
-                'new' => 'For Schedule',
+                'review' => 'Review',
+                'verification' => 'Verification',
+                'for_schedule' => 'For Schedule',
                 'scheduled' => 'Scheduled',
-                'ongoing' => 'Gather Docs',
+                'analysis_compliance' => 'Analysis & Compliance',
                 'for_approval' => 'For Approval',
-                'contracted' => 'Contract',
-                'awaiting_insurance' => 'Insurance',
-                'for_disbursement' => 'Disbursement',
+                'final_requirements' => 'Final Requirements',
+                'processing_contract' => 'Processing Contract',
+                'processing_insurance' => 'Processing Insurance',
+                'disbursement' => 'Disbursement',
+                'closeout' => 'Closeout',
+                'closed' => 'Closed',
+                'lost' => 'Lost',
             ] as $key => $label) {
                 $stageBreakdown[] = ['key' => $key, 'label' => $label, 'count' => (int) ($counts[$key] ?? 0)];
             }
 
             $queueItems = (clone $oppsQuery)
                 ->with(['primaryClient:id,display_name', 'assignedCro:id,name'])
-                ->when($roleKey === 'hr', fn ($q) => $q->whereIn('opportunity_stage', ['awaiting_insurance', 'contracted', 'for_disbursement']))
+                ->when($roleKey === 'hr', fn ($q) => $q->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance', 'processing_contract', 'contracted', 'disbursement', 'for_disbursement']))
                 ->latest('updated_at')
                 ->limit(15)
                 ->get(['id', 'application_no', 'primary_client_id', 'opportunity_stage', 'requested_amount', 'assigned_cro_id', 'updated_at'])

@@ -35,7 +35,9 @@ export function LeadActivityPanel({
     const [submitting, setSubmitting] = useState(false);
     const [noteError, setNoteError] = useState<string | null>(null);
 
-    const nextAction = NEXT_ACTION_MAP[lead.stage] ?? NEXT_ACTION_MAP.new;
+    const nextAction = lead.converted_opportunity?.status === 'returned_to_cro'
+        ? { title: 'Correct returned requirements and resubmit to Opportunity', owner: 'Assigned CRO / CAD', section: 'Requirements & Documents' }
+        : (NEXT_ACTION_MAP[lead.stage] ?? NEXT_ACTION_MAP.new);
 
     const parsedNotes = useMemo(() => {
         const raw = String(lead.first_call_notes ?? '').trim();

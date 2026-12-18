@@ -11,11 +11,14 @@ use App\Models\CommunicationLog;
 use App\Models\CreditApprovalMemo;
 use App\Models\CreditCommitteeReview;
 use App\Models\Department;
+use App\Models\DepartmentHandoff;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\PipelineStage;
+use App\Models\RecordActivity;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 
 class PipelineTransitionService
@@ -111,14 +114,25 @@ class PipelineTransitionService
         });
     }
 
-    public function convertLeadToOpportunity(Lead $lead, User $actor): LoanApplication
+    public function convertLeadToOpportunity(Lead $lead, User $actor, ?string $requirementOverrideReason = null): LoanApplication
     {
         if (! $actor->can('crm.convert')) {
-            throw new LogicException('Unauthorized to convert leads.');
+            if (! $this->canOverrideIncompleteRequirements($actor)) {
+                throw new LogicException('Unauthorized to convert leads.');
+            }
         }
 
-        return DB::transaction(function () use ($lead, $actor) {
+        $requirementOverrideReason = trim((string) $requirementOverrideReason);
+        if ($requirementOverrideReason !== '' && ! $this->canOverrideIncompleteRequirements($actor)) {
+            throw new LogicException('Only the CEO or COO may approve conversion while required initial requirements remain incomplete.');
+        }
+
+        return DB::transaction(function () use ($lead, $actor, $requirementOverrideReason) {
             $locked = Lead::query()->whereKey($lead->id)->lockForUpdate()->firstOrFail();
+
+            $missingEndorsementRequirements = $this->endorsementPackMissing($locked);
+            $hasRequirementOverride = $requirementOverrideReason !== '';
+            $canConvertBeforeComplete = $hasRequirementOverride && $locked->stage === 'requirements_collected';
 
             if (
                 $actor->hasRole('User')
@@ -128,16 +142,76 @@ class PipelineTransitionService
                 throw new LogicException('User role may only transition Leads assigned to them.');
             }
 
-            // Idempotent check: return existing converted opportunity if already converted
+            // Idempotent check or resubmission after CAD returned Opportunity to Leads
             if ($locked->converted_opportunity_id) {
-                return LoanApplication::query()->findOrFail($locked->converted_opportunity_id);
+                $existingOpp = LoanApplication::query()->whereKey($locked->converted_opportunity_id)->lockForUpdate()->firstOrFail();
+
+                if ($existingOpp->status === 'returned_to_cro') {
+                    if ($locked->stage !== 'complete' && ! $canConvertBeforeComplete) {
+                        throw new LogicException('Lead must be in the Initial Requirements Completed stage before re-submitting to Opportunity.');
+                    }
+
+                    if ($missingEndorsementRequirements > 0 && ! $hasRequirementOverride) {
+                        $this->assertEndorsementPackCollected($locked);
+                    }
+                    $this->industryChecklistService->carryOverChecklistToOpportunity($locked, $existingOpp, $actor);
+
+                    $existingOpp->update([
+                        'status' => 'in_assessment',
+                        'opportunity_stage' => 'review',
+                        'current_phase_code' => 'PHASE-A',
+                        'current_step_code' => 'REVIEW',
+                        'stage_entered_at' => now(),
+                        'phase_entered_at' => now(),
+                        'handover_at' => now(),
+                        'version_lock' => (int) $existingOpp->version_lock + 1,
+                    ]);
+
+                    $locked->update([
+                        'stage' => 'converted',
+                        'stage_entered_at' => now(),
+                        'version_lock' => (int) $locked->version_lock + 1,
+                    ]);
+
+                    RecordActivity::query()->create([
+                        'activitable_type' => LoanApplication::class,
+                        'activitable_id' => $existingOpp->id,
+                        'assigned_to' => $existingOpp->assigned_cad_id ?? $existingOpp->assigned_cro_id ?? $actor->id,
+                        'created_by' => $actor->id,
+                        'activity_type' => 'workflow',
+                        'summary' => Str::limit("Lead {$locked->lead_code} re-submitted collected requirements back to Opportunity.", 190),
+                        'scheduled_date' => now('Asia/Manila')->toDateString(),
+                        'status' => 'completed',
+                        'completed_at' => now(),
+                    ]);
+
+                    $this->auditLogger->log('crm_lead.resubmitted_to_opportunity', Lead::class, $locked->id, null, [
+                        'opportunity_id' => $existingOpp->id,
+                        'application_no' => $existingOpp->application_no,
+                    ], $actor);
+
+                    DB::afterCommit(function () use ($existingOpp, $actor) {
+                        event(new WorkflowSynchronized(
+                            instanceUuid: (string) $existingOpp->uuid,
+                            departmentId: $existingOpp->assigned_department_id,
+                            assignedUserId: $existingOpp->assigned_cad_id ?? $existingOpp->assigned_cro_id ?? $actor->id,
+                            eventType: 'opportunity.resubmitted_from_lead',
+                            stageCode: $existingOpp->opportunity_stage,
+                            timestamp: now()->toIso8601String(),
+                        ));
+                    });
+                }
+
+                return $existingOpp->fresh();
             }
 
-            if ($locked->stage !== 'complete') {
+            if ($locked->stage !== 'complete' && ! $canConvertBeforeComplete) {
                 throw new LogicException('Lead must be in the Complete stage before converting to an Opportunity.');
             }
 
-            $this->assertEndorsementPackCollected($locked);
+            if ($missingEndorsementRequirements > 0 && ! $hasRequirementOverride) {
+                $this->assertEndorsementPackCollected($locked);
+            }
 
             if (trim((string) $locked->company_or_name) === '') {
                 throw new LogicException('Lead name or company is required before conversion.');
@@ -150,6 +224,7 @@ class PipelineTransitionService
                     'client_type' => 'corporate',
                     'registered_name' => $locked->company_or_name,
                     'email' => $locked->email,
+                    'phone' => $locked->phone,
                     'mobile_number' => $locked->phone,
                     'primary_address' => $locked->business_address,
                     'industry_id' => $locked->industry_id,
@@ -168,11 +243,15 @@ class PipelineTransitionService
                 'loan_purpose' => $locked->loan_purpose ?: ($locked->first_call_notes ?: 'Business Financing'),
                 'assigned_cro_id' => $locked->assigned_cro_id ?? $actor->id,
                 'assigned_department_id' => $locked->assigned_department_id ?? $salesDept?->id,
-                'current_phase_code' => 'A',
-                'current_step_code' => 'STEP_01',
+                'current_phase_code' => 'PHASE-A',
+                'current_step_code' => 'REVIEW',
                 'status' => 'intake',
-                'opportunity_stage' => 'new',
+                'opportunity_stage' => 'review',
                 'priority' => $locked->priority ?? 'normal',
+                'stage_entered_at' => now(),
+                'phase_entered_at' => now(),
+                'handover_at' => now(),
+                'endorsed_at' => now(),
                 'created_by' => $actor->id,
             ]);
 
@@ -202,11 +281,45 @@ class PipelineTransitionService
                 'version_lock' => (int) $locked->version_lock + 1,
             ]);
 
+            $fromDepartment = $locked->assigned_department_id
+                ?? Department::query()->where('code', 'DEPT-CR')->value('id');
+            $toDepartment = Department::query()->where('code', 'DEPT-CAD')->value('id');
+            if ($fromDepartment && $toDepartment) {
+                DepartmentHandoff::query()->create([
+                    'loan_application_id' => $opportunity->id,
+                    'from_department_id' => $fromDepartment,
+                    'to_department_id' => $toDepartment,
+                    'initiated_by' => $actor->id,
+                    'status' => 'pending',
+                    'notes' => 'Electronic and physical file handover to Credit Assessment for Review.',
+                    'handed_off_at' => now(),
+                ]);
+            }
+
             $this->auditLogger->log('crm_lead.converted_to_opportunity', Lead::class, $locked->id, null, [
                 'client_id' => $client->id,
                 'opportunity_id' => $opportunity->id,
                 'application_no' => $opportunity->application_no,
+                'initial_requirements_override' => $hasRequirementOverride,
+                'missing_endorsement_requirements' => $missingEndorsementRequirements,
+                'override_reason' => $hasRequirementOverride ? $requirementOverrideReason : null,
             ], $actor);
+
+            if ($hasRequirementOverride) {
+                RecordActivity::query()->create([
+                    'activitable_type' => LoanApplication::class,
+                    'activitable_id' => $opportunity->id,
+                    'assigned_to' => $opportunity->assigned_cro_id ?? $actor->id,
+                    'created_by' => $actor->id,
+                    'activity_type' => 'workflow',
+                    'summary' => 'Executive exception: Opportunity created before all initial requirements were collected.',
+                    'description' => $requirementOverrideReason,
+                    'scheduled_date' => now('Asia/Manila')->toDateString(),
+                    'status' => 'completed',
+                    'completed_at' => now(),
+                    'outcome_notes' => "{$missingEndorsementRequirements} endorsement requirement(s) remained incomplete at conversion.",
+                ]);
+            }
 
             DB::afterCommit(function () use ($opportunity, $actor) {
                 event(new WorkflowSynchronized(
@@ -237,6 +350,12 @@ class PipelineTransitionService
         return DB::transaction(function () use ($opportunity, $targetStage, $actor, $expectedVersionLock, $lostReason) {
             $locked = LoanApplication::query()->whereKey($opportunity->id)->lockForUpdate()->firstOrFail();
 
+            $currentStage = OpportunityWorkflowDefinition::canonicalStage($locked->opportunity_stage);
+            $requestedStage = trim($targetStage);
+            $targetStage = OpportunityWorkflowDefinition::canonicalStage($requestedStage);
+            $legacyMode = OpportunityWorkflowDefinition::isLegacyStage($locked->opportunity_stage)
+                || OpportunityWorkflowDefinition::isLegacyStage($requestedStage);
+
             if ($expectedVersionLock !== null && (int) $locked->version_lock !== $expectedVersionLock) {
                 throw new LogicException('Opportunity was modified by another user. Refresh and retry.');
             }
@@ -245,11 +364,11 @@ class PipelineTransitionService
                 throw new LogicException('Disbursed opportunities cannot be marked as Lost.');
             }
 
-            $this->assertOpportunityStageRole($locked->opportunity_stage, $targetStage, $actor);
+            $this->assertOpportunityStageRole($currentStage, $targetStage, $actor);
 
             $currentStageDef = PipelineStage::query()
                 ->where('pipeline_key', 'opportunities')
-                ->where('stage_key', $locked->opportunity_stage)
+                ->where('stage_key', $currentStage)
                 ->first();
 
             $targetStageDef = PipelineStage::query()
@@ -258,35 +377,81 @@ class PipelineTransitionService
                 ->where('is_active', true)
                 ->firstOrFail();
 
-            if ($currentStageDef && is_array($currentStageDef->allowed_transitions) && $currentStageDef->stage_key !== $targetStage) {
+            $legacyTransitions = [
+                'new' => ['scheduled', 'ongoing', 'lost'],
+                'scheduled' => ['ongoing', 'for_approval', 'lost'],
+                'ongoing' => ['for_approval', 'scheduled', 'lost'],
+                'for_approval' => ['contracted', 'ongoing', 'lost'],
+                'contracted' => ['awaiting_insurance', 'for_disbursement', 'lost'],
+                'awaiting_insurance' => ['for_disbursement', 'contracted', 'lost'],
+                'for_disbursement' => ['lost'],
+                'lost' => ['new', 'ongoing'],
+            ];
+            $legacyTransitionAllowed = $legacyMode
+                && isset($legacyTransitions[$locked->opportunity_stage])
+                && in_array($requestedStage, $legacyTransitions[$locked->opportunity_stage], true);
+
+            if (! $legacyTransitionAllowed && $currentStageDef && is_array($currentStageDef->allowed_transitions) && $currentStage !== $targetStage) {
                 if (! in_array($targetStage, $currentStageDef->allowed_transitions, true)) {
                     throw new LogicException("Transition from [{$currentStageDef->label}] to [{$targetStageDef->label}] is not permitted.");
                 }
             }
 
-            // Enforce backend business & approval gates
-            if ($targetStage === 'for_approval' && $locked->status === 'returned_to_cro') {
+            if (! $legacyMode && $targetStage === 'review' && $currentStage !== 'review') {
+                throw new LogicException('Only a new Lead handover may start an Opportunity at Review.');
+            }
+
+            // Enforce the approved FLSC gates at the server boundary.
+            if (! $legacyMode && $targetStage === 'verification') {
+                $this->assertReviewReadyForVerification($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'for_schedule') {
+                $this->assertVerificationReadyForSchedule($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'analysis_compliance') {
+                $this->assertInvestigationReadyForAnalysis($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'for_approval' && $locked->status === 'returned_to_cro') {
                 throw new LogicException('Cannot move to For approval while application is returned to CRO for missing documents.');
             }
 
-            if ($targetStage === 'contracted') {
-                $hasApprovalPerm = $actor->can('approvals.decide') || $actor->can('credit-committee.decide');
-                $hasApprovedDecision = CreditCommitteeReview::query()
-                    ->where('loan_application_id', $locked->id)
-                    ->whereIn('decision', ['approved', 'conditionally_approved'])
-                    ->exists()
-                    || CreditApprovalMemo::query()
-                        ->where('loan_application_id', $locked->id)
-                        ->where('status', 'approved')
-                        ->exists();
+            if (! $legacyMode && $targetStage === 'for_approval') {
+                $incompleteRequired = $locked->checklistItems()
+                    ->where('is_required_for_approval', true)
+                    ->whereNotIn('status', ['submitted', 'verified'])
+                    ->count();
 
-                if (! $hasApprovalPerm || ! $hasApprovedDecision) {
-                    throw new LogicException('Moving to Contracted requires both approval authority and a recorded approved Credit Committee decision or Credit Approval Memo.');
+                if ($incompleteRequired > 0) {
+                    throw new LogicException("Cannot move to For Approval while {$incompleteRequired} CAD-required file(s) remain incomplete. Collect the missing files or return to Leads.");
                 }
+
+                $this->assertAnalysisReadyForApproval($locked);
             }
 
-            if ($targetStage === 'for_disbursement') {
+            if (! $legacyMode && $targetStage === 'final_requirements') {
+                $this->assertApprovedForFinalRequirements($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'processing_contract') {
+                $this->assertFinalRequirementsReadyForContract($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'processing_insurance') {
+                $this->assertContractReadyForInsurance($locked);
+            }
+
+            // Financial release gates are invariant even for legacy stage aliases. Compatibility
+            // mapping must never allow an old `for_disbursement` request to bypass approval,
+            // signed-document, insurance, and checklist controls.
+            if ($targetStage === 'disbursement') {
                 $this->assertDisbursementReadiness($locked);
+            }
+
+            if (! $legacyMode && $targetStage === 'closed') {
+                $this->assertCloseoutReady($locked);
             }
 
             if ($targetStage === 'lost' && trim((string) $lostReason) === '') {
@@ -294,10 +459,19 @@ class PipelineTransitionService
             }
 
             $prev = $locked->opportunity_stage;
+            $storedStage = $legacyMode && OpportunityWorkflowDefinition::isLegacyStage($requestedStage)
+                ? $requestedStage
+                : $targetStage;
+            $previousPhase = OpportunityWorkflowDefinition::phaseFor($prev);
+            $nextPhase = OpportunityWorkflowDefinition::phaseFor($targetStage);
             $locked->update([
-                'opportunity_stage' => $targetStage,
+                'opportunity_stage' => $storedStage,
                 'lost_reason' => $targetStage === 'lost' ? trim((string) $lostReason) : $locked->lost_reason,
-                'status' => $targetStage === 'lost' ? 'rejected' : $locked->status,
+                'status' => $targetStage === 'lost' ? 'rejected' : ($targetStage === 'closed' ? 'closed' : $locked->status),
+                'current_phase_code' => 'PHASE-'.$nextPhase,
+                'current_step_code' => strtoupper($targetStage),
+                'stage_entered_at' => $currentStage !== $targetStage ? now() : $locked->stage_entered_at,
+                'phase_entered_at' => $previousPhase !== $nextPhase ? now() : $locked->phase_entered_at,
                 'version_lock' => (int) $locked->version_lock + 1,
             ]);
 
@@ -318,22 +492,285 @@ class PipelineTransitionService
         });
     }
 
-    private function assertEndorsementPackCollected(Lead $lead): void
+    public function returnOpportunityToLeads(LoanApplication $opportunity, string $reason, User $actor): LoanApplication
     {
-        if (! $lead->checklistItems()->where('is_superseded', false)->exists()) {
-            return;
+        $trimmedReason = trim($reason);
+        if ($trimmedReason === '') {
+            throw new LogicException('A reason is required when returning an Opportunity to Leads.');
         }
 
-        $missing = $lead->checklistItems()
+        if ($actor->hasRole('Developer') && ! $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department', 'Sales Manager'])) {
+            throw new LogicException('Developer technical role cannot return operational Opportunities to Leads.');
+        }
+
+        if (! $actor->hasAnyRole(['Credit Assessment Department', 'Chief Executive Officer', 'Chief Operating Officer', 'Sales Manager'])) {
+            throw new LogicException('Only CAD, Sales Manager, CEO, or COO may return an Opportunity to Leads to collect requirements.');
+        }
+
+        return DB::transaction(function () use ($opportunity, $trimmedReason, $actor): LoanApplication {
+            $locked = LoanApplication::query()->whereKey($opportunity->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->disbursed_outcome !== null) {
+                throw new LogicException('Disbursed opportunities cannot be returned to Leads.');
+            }
+
+            $lead = $locked->lead_id
+                ? Lead::query()->whereKey($locked->lead_id)->lockForUpdate()->first()
+                : Lead::query()->where('converted_opportunity_id', $locked->id)->lockForUpdate()->first();
+
+            if (! $lead) {
+                throw new LogicException('This Opportunity is not linked to a Lead record.');
+            }
+
+            $incompleteTitles = $locked->checklistItems()
+                ->where('is_required_for_approval', true)
+                ->whereNotIn('status', ['submitted', 'verified'])
+                ->with('catalogItem:id,item_code,title')
+                ->get()
+                ->map(fn ($item) => trim(($item->catalogItem?->item_code ? $item->catalogItem->item_code.' ' : '').($item->catalogItem?->title ?? 'Requirement')))
+                ->values()
+                ->all();
+
+            $prevStatus = $locked->status;
+            $prevLeadStage = $lead->stage;
+
+            $locked->update([
+                'status' => 'returned_to_cro',
+                'version_lock' => (int) $locked->version_lock + 1,
+            ]);
+
+            $this->industryChecklistService->syncOpportunityChecklistBackToLead($locked, $lead);
+
+            $lead->update([
+                'stage' => 'requirements_collected',
+                'stage_entered_at' => now(),
+                'version_lock' => (int) $lead->version_lock + 1,
+            ]);
+
+            $missingSummary = count($incompleteTitles) > 0
+                ? ' Missing CAD-required files: '.implode(', ', $incompleteTitles).'.'
+                : '';
+
+            RecordActivity::query()->create([
+                'activitable_type' => LoanApplication::class,
+                'activitable_id' => $locked->id,
+                'assigned_to' => $locked->assigned_cro_id ?? $actor->id,
+                'created_by' => $actor->id,
+                'activity_type' => 'workflow',
+                'summary' => Str::limit("Returned to Leads (Collect Requirements): {$trimmedReason}", 190),
+                'description' => "Returned to Leads (Collect Requirements): {$trimmedReason}.{$missingSummary}",
+                'scheduled_date' => now('Asia/Manila')->toDateString(),
+                'status' => 'completed',
+                'completed_at' => now(),
+            ]);
+
+            RecordActivity::query()->create([
+                'activitable_type' => Lead::class,
+                'activitable_id' => $lead->id,
+                'assigned_to' => $lead->assigned_cro_id ?? $actor->id,
+                'created_by' => $actor->id,
+                'activity_type' => 'workflow',
+                'summary' => Str::limit("Returned from Opportunity {$locked->application_no}: {$trimmedReason}", 190),
+                'description' => "Returned from Opportunity {$locked->application_no} for requirement collection: {$trimmedReason}.{$missingSummary}",
+                'scheduled_date' => now('Asia/Manila')->toDateString(),
+                'status' => 'pending',
+            ]);
+
+            $this->auditLogger->log(
+                'opportunity.returned_to_leads',
+                LoanApplication::class,
+                $locked->id,
+                ['status' => $prevStatus, 'lead_stage' => $prevLeadStage],
+                ['status' => 'returned_to_cro', 'lead_id' => $lead->id, 'lead_stage' => 'requirements_collected', 'reason' => $trimmedReason, 'incomplete_required_files' => $incompleteTitles],
+                $actor,
+            );
+
+            DB::afterCommit(function () use ($locked, $lead, $actor) {
+                event(new WorkflowSynchronized(
+                    instanceUuid: (string) $locked->uuid,
+                    departmentId: $locked->assigned_department_id,
+                    assignedUserId: $locked->assigned_cro_id ?? $actor->id,
+                    eventType: 'opportunity.returned_to_leads',
+                    stageCode: $locked->opportunity_stage,
+                    timestamp: now()->toIso8601String(),
+                ));
+                event(new WorkflowSynchronized(
+                    instanceUuid: (string) $lead->uuid,
+                    departmentId: $lead->assigned_department_id,
+                    assignedUserId: $lead->assigned_cro_id ?? $actor->id,
+                    eventType: 'crm_lead.returned_for_requirements',
+                    stageCode: 'requirements_collected',
+                    timestamp: now()->toIso8601String(),
+                ));
+            });
+
+            return $locked->fresh();
+        });
+    }
+
+    private function assertEndorsementPackCollected(Lead $lead): void
+    {
+        $missing = $this->endorsementPackMissing($lead);
+
+        if ($missing > 0) {
+            throw new LogicException("{$missing} mandatory Endorsement Pack requirement(s) must be collected or marked Not Applicable before advancing.");
+        }
+    }
+
+    private function endorsementPackMissing(Lead $lead): int
+    {
+        if (! $lead->checklistItems()->where('is_superseded', false)->exists()) {
+            return 0;
+        }
+
+        return $lead->checklistItems()
             ->where('is_superseded', false)
             ->where('pack_group', 'endorsement')
             ->where('requirement_level', 'required')
             ->whereNotIn('status', ['received', 'verified', 'not_applicable'])
             ->count();
+    }
 
-        if ($missing > 0) {
-            throw new LogicException("{$missing} mandatory Endorsement Pack requirement(s) must be collected or marked Not Applicable before advancing.");
+    private function assertReviewReadyForVerification(LoanApplication $locked): void
+    {
+        if ($locked->physical_file_received_at === null || $locked->cram_stacked_at === null) {
+            throw new LogicException('Cannot move to Verification until physical file receipt and CRAM stacking are recorded.');
         }
+
+        $required = $locked->checklistItems()
+            ->with('catalogItem:id,item_code,title')
+            ->where('requirement_level', 'required')
+            ->where(function ($query): void {
+                $query->whereHas('catalogItem', fn ($catalog) => $catalog->where('pack_group', 'endorsement'))
+                    ->orWhereHas('catalogItem', fn ($catalog) => $catalog->whereIn('item_code', ['E26', 'C16']));
+            })
+            ->get();
+
+        $missing = $required->filter(fn ($item) => $item->status !== 'verified')->count();
+        if ($missing > 0) {
+            throw new LogicException("Cannot move to Verification while {$missing} required Endorsement Pack file(s) are not Verified.");
+        }
+    }
+
+    private function assertVerificationReadyForSchedule(LoanApplication $locked): void
+    {
+        $verificationCount = $locked->verifications()->count();
+        $incompleteVerifications = $locked->verifications()->where('status', '!=', 'completed')->count();
+        if ($verificationCount === 0 || $incompleteVerifications > 0) {
+            throw new LogicException('Cannot move to For Schedule until all recorded credit verification activities are completed.');
+        }
+
+        $screeningCount = $locked->complianceScreenings()->count();
+        $blockedScreenings = $locked->complianceScreenings()->whereNotIn('status', ['clear', 'certified'])->count();
+        if ($screeningCount === 0 || $blockedScreenings > 0) {
+            throw new LogicException('Cannot move to For Schedule while compliance screening is pending or flagged.');
+        }
+    }
+
+    private function assertInvestigationReadyForAnalysis(LoanApplication $locked): void
+    {
+        $investigation = $locked->investigations()->latest('id')->first();
+        if (! $investigation || ! in_array($investigation->status, ['submitted', 'reviewed'], true)) {
+            throw new LogicException('Cannot move to Analysis & Compliance until the assigned Credit Investigation is submitted.');
+        }
+
+        $ciType = $locked->ci_type ?: ($investigation->visit_type === 'virtual' ? 'virtual' : 'on_site');
+        $approvedReports = $locked->externalCiReports()->whereIn('review_status', ['submitted', 'approved']);
+        $requiredTypes = $ciType === 'virtual'
+            ? ['business_validation', 'residence_validation']
+            : ['business_validation', 'residence_validation', 'bplo_verification', 'barangay_business'];
+        $missing = collect($requiredTypes)->reject(fn ($type) => (clone $approvedReports)->where('report_type', $type)->exists());
+
+        if ($missing->isNotEmpty()) {
+            throw new LogicException('Cannot move to Analysis & Compliance until the required '.$ciType.' investigation reports are saved.');
+        }
+    }
+
+    private function assertAnalysisReadyForApproval(LoanApplication $locked): void
+    {
+        $assessment = $locked->financialAssessments()
+            ->whereIn('status', ['submitted', 'approved'])
+            ->latest('version_no')
+            ->first();
+
+        if (! $assessment || blank($assessment->bank_statement_summary) || blank($assessment->existing_borrowing_summary)) {
+            throw new LogicException('Cannot move to For Approval until bank statement, borrowing, and financial analysis are saved.');
+        }
+
+        if (! $locked->complianceScreenings()->whereIn('status', ['clear', 'certified'])->exists()
+            || $locked->complianceScreenings()->whereNotIn('status', ['clear', 'certified'])->exists()) {
+            throw new LogicException('Cannot move to For Approval until compliance screening is Cleared and certified where required.');
+        }
+
+        $hasMemo = $locked->creditMemos()->whereIn('status', ['submitted', 'approved', 'conditionally_approved'])->exists();
+        if (! $hasMemo) {
+            throw new LogicException('Cannot move to For Approval until the Credit Memorandum is saved.');
+        }
+    }
+
+    private function assertApprovedForFinalRequirements(LoanApplication $locked): void
+    {
+        $approved = $locked->committeeReviews()
+            ->whereIn('decision', ['approved', 'conditionally_approved'])
+            ->whereNotNull('decided_at')
+            ->exists()
+            || $locked->creditMemos()->whereIn('status', ['approved', 'conditionally_approved'])->exists();
+
+        if (! $approved) {
+            throw new LogicException('Only an approved or conditionally approved Credit Committee decision may enter Final Requirements.');
+        }
+    }
+
+    private function assertFinalRequirementsReadyForContract(LoanApplication $locked): void
+    {
+        $quoteConfirmed = $locked->insurance_quote_confirmed_at !== null
+            || $locked->insuranceRecords()->whereIn('status', ['quoted', 'policy_confirmed'])->exists();
+        if (! $quoteConfirmed) {
+            throw new LogicException('Cannot move to Processing Contract until the insurance quote is confirmed.');
+        }
+
+        if ($locked->approval_notification_sent_at === null) {
+            throw new LogicException('Cannot move to Processing Contract until the internal approval notification is recorded.');
+        }
+
+        $missingFinal = $locked->checklistItems()
+            ->where('requirement_level', 'required')
+            ->whereNotIn('status', ['verified', 'not_applicable'])
+            ->count();
+        if ($missingFinal > 0) {
+            throw new LogicException("Cannot move to Processing Contract while {$missingFinal} final requirement(s) remain unverified.");
+        }
+    }
+
+    private function assertContractReadyForInsurance(LoanApplication $locked): void
+    {
+        $documentation = $locked->documentation()->first();
+        if (! $documentation
+            || $documentation->client_approval_status !== 'client_approved'
+            || $documentation->signing_status !== 'signed'
+            || ! in_array($documentation->pdc_collection_status, ['collected', 'encoded'], true)) {
+            throw new LogicException('Cannot move to Processing Insurance until the borrower approval, signed documents, and PDC collection are recorded.');
+        }
+    }
+
+    private function assertCloseoutReady(LoanApplication $locked): void
+    {
+        $documentation = $locked->documentation()->first();
+        if (! $documentation
+            || $documentation->notarization_status !== 'uploaded'
+            || blank($documentation->physical_custody_location)
+            || $documentation->physical_file_transferred_at === null
+            || ! $documentation->amla_reported
+            || ! $documentation->cic_reported
+            || ! $documentation->dst_reported) {
+            throw new LogicException('Cannot close the Opportunity until notarization, physical file transfer, AMLA, CIC, and DST evidence are complete.');
+        }
+    }
+
+    private function canOverrideIncompleteRequirements(User $actor): bool
+    {
+        return $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer'])
+            && $actor->can('approvals.decide');
     }
 
     private function assertOpportunityStageRole(string $currentStage, string $targetStage, User $actor): void
@@ -343,47 +780,34 @@ class PipelineTransitionService
             throw new LogicException('Developer technical role cannot perform operational Opportunity stage transitions.');
         }
 
-        $isOfficialOppRole = $actor->hasAnyRole([
+        if (! $actor->hasAnyRole([
             'Credit Assessment Department',
             'Credit Investigator',
             'Chief Executive Officer',
             'Chief Operating Officer',
             'Human Resources',
-        ]);
-
-        if (! $isOfficialOppRole) {
+            'Sales Manager',
+            'Client Relations Officer',
+        ])) {
             return;
         }
 
-        if (in_array($currentStage, ['new', 'scheduled', 'ongoing'], true) && in_array($targetStage, ['scheduled', 'ongoing', 'for_approval'], true)) {
+        if (in_array($targetStage, ['verification', 'for_schedule', 'scheduled', 'analysis_compliance'], true)) {
             if (! $actor->hasAnyRole(['Credit Assessment Department', 'Credit Investigator'])) {
-                throw new LogicException('Only CAD or Credit Investigator may transition For Schedule, Scheduled, or Gather complete documents.');
+                throw new LogicException('Only the Credit Assessment Department or assigned Credit Investigator may advance the Verification and Investigation phases.');
             }
         }
 
-        if ($currentStage === 'for_approval' && in_array($targetStage, ['contracted', 'ongoing', 'lost'], true)) {
-            if (! $actor->hasAnyRole(['Chief Executive Officer', 'Chief Operating Officer'])) {
-                throw new LogicException('Only CEO or COO may decide For Approval transitions.');
+        if ($targetStage === 'final_requirements' && ! $actor->can('credit-committee.decide') && ! $actor->can('approvals.decide')) {
+            throw new LogicException('Only an authorized Credit Committee or approval decision-maker may advance an approved Opportunity.');
+        }
+
+        if (in_array($targetStage, ['processing_contract', 'processing_insurance', 'disbursement', 'closeout', 'closed'], true)) {
+            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources', 'Chief Executive Officer', 'Chief Operating Officer'])) {
+                throw new LogicException('Only the authorized Credit, Administration, or executive role may advance this operational stage.');
             }
         }
 
-        if ($currentStage === 'contracted' && in_array($targetStage, ['awaiting_insurance', 'lost'], true)) {
-            if (! $actor->hasRole('Credit Assessment Department')) {
-                throw new LogicException('Only CAD may transition Processing Contract.');
-            }
-        }
-
-        if ($targetStage === 'for_disbursement') {
-            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources'])) {
-                throw new LogicException('Only CAD or HR may transition an application to Disbursement.');
-            }
-        }
-
-        if ($currentStage === 'awaiting_insurance' && in_array($targetStage, ['for_disbursement', 'lost'], true)) {
-            if (! $actor->hasAnyRole(['Credit Assessment Department', 'Human Resources'])) {
-                throw new LogicException('Only CAD or HR may transition Processing Insurance.');
-            }
-        }
     }
 
     private function assertDisbursementReadiness(LoanApplication $locked): void

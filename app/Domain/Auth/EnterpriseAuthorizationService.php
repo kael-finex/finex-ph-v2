@@ -21,6 +21,7 @@ class EnterpriseAuthorizationService
         'Credit Assessment Department' => '/opportunities',
         'Credit Investigator' => '/opportunities',
         'Human Resources' => '/opportunities',
+        'Accounting' => '/accounting/dashboard',
         // Archived legacy role fallbacks
         'System Administrator' => '/admin',
         'Security Administrator' => '/admin/security-events',
@@ -56,6 +57,7 @@ class EnterpriseAuthorizationService
         'Credit Assessment Department' => 'DEPT-CAD',
         'Credit Investigator' => 'DEPT-CAD',
         'Human Resources' => 'DEPT-HR',
+        'Accounting' => 'DEPT-ACC',
         // Archived legacy role fallbacks
         'System Administrator' => 'DEPT-IT',
         'Security Administrator' => 'DEPT-IT',

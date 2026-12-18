@@ -12,7 +12,7 @@ class LoanDocumentation extends Model
         'client_approval_status', 'client_approved_at', 'signing_schedule_at',
         'signing_status', 'pdc_collection_status', 'notarization_status',
         'physical_custody_location', 'amla_cic_reported', 'dst_reported',
-        'phase6_handoff_ready',
+        'amla_reported', 'cic_reported', 'physical_file_transferred_at', 'phase6_handoff_ready',
     ];
 
     protected function casts(): array
@@ -21,6 +21,9 @@ class LoanDocumentation extends Model
             'client_approved_at' => 'datetime',
             'signing_schedule_at' => 'datetime',
             'amla_cic_reported' => 'boolean',
+            'amla_reported' => 'boolean',
+            'cic_reported' => 'boolean',
+            'physical_file_transferred_at' => 'datetime',
             'dst_reported' => 'boolean',
             'phase6_handoff_ready' => 'boolean',
         ];

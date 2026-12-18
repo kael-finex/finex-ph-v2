@@ -33,6 +33,7 @@ export interface RequirementCardModel {
     status: string;
     isDraft?: boolean;
     isOptional?: boolean;
+    isRequiredForApproval?: boolean;
     isSuperseded?: boolean;
     remarks?: string | null;
     documentId?: number | null;
@@ -106,6 +107,8 @@ export function DocumentRequirementCard({
     onPreview,
     onSaveRemarks,
     onReviewStatus,
+    canToggleApprovalRequired = false,
+    onToggleApprovalRequired,
 }: {
     item: RequirementCardModel;
     canUpload?: boolean;
@@ -116,6 +119,8 @@ export function DocumentRequirementCard({
     onPreview?: () => void;
     onSaveRemarks?: (remarks: string) => void;
     onReviewStatus?: (status: string, remarks?: string) => void;
+    canToggleApprovalRequired?: boolean;
+    onToggleApprovalRequired?: (required: boolean) => void;
 }) {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -194,6 +199,11 @@ export function DocumentRequirementCard({
                                     {item.isOptional && (
                                         <Badge variant="outline" className="h-4 px-1.5 text-[9px]">
                                             Optional
+                                        </Badge>
+                                    )}
+                                    {item.isRequiredForApproval && (
+                                        <Badge className="h-4 border-amber-500/40 bg-amber-500/15 px-1.5 text-[9px] text-amber-700 dark:text-amber-300" variant="outline">
+                                            Required for Approval
                                         </Badge>
                                     )}
                                 </div>
@@ -322,6 +332,23 @@ export function DocumentRequirementCard({
                     </div>
 
                     <div className="flex items-center gap-1">
+                        {canToggleApprovalRequired && onToggleApprovalRequired && !item.isSuperseded && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={item.isRequiredForApproval ? 'secondary' : 'outline'}
+                                className={`h-7 gap-1 px-2 text-[10px] ${
+                                    item.isRequiredForApproval
+                                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200'
+                                        : ''
+                                }`}
+                                data-testid={`toggle-approval-req-${item.id}`}
+                                onClick={() => onToggleApprovalRequired(!item.isRequiredForApproval)}
+                            >
+                                <CheckCircle2 className="h-3 w-3" />
+                                {item.isRequiredForApproval ? 'Approval Req' : 'Require'}
+                            </Button>
+                        )}
                         {(hasRemarks || onSaveRemarks) && (
                             <Button
                                 type="button"

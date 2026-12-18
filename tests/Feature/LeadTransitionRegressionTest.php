@@ -13,7 +13,6 @@ use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use LogicException;
 use Tests\TestCase;
 
 class LeadTransitionRegressionTest extends TestCase
@@ -229,7 +228,8 @@ class LeadTransitionRegressionTest extends TestCase
 
         $this->assertSame($opp1->id, $opp2->id);
         $this->assertSame('converted', $lead->fresh()->stage);
-        $this->assertSame('new', $opp1->opportunity_stage); // For Schedule
+        // The approved Opportunity revision starts every handover at Review.
+        $this->assertSame('review', $opp1->opportunity_stage);
         $this->assertGreaterThan(0, AuditLog::query()->where('resource_id', $lead->id)->count());
     }
 }

@@ -114,6 +114,12 @@ class AccountingEnterpriseSeeder extends Seeder
             ]);
         }
 
+        // Accounting: Full Accounting & Financial Management operations
+        $accountingRole = Role::query()->where('name', 'Accounting')->first();
+        if ($accountingRole) {
+            $accountingRole->givePermissionTo($allPermissions);
+        }
+
         // 3. Fiscal Year & Monthly Periods (FY-2026)
         $fy = FiscalYear::query()->updateOrCreate(
             ['code' => 'FY-2026'],

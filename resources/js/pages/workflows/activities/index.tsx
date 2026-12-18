@@ -281,18 +281,24 @@ export default function ActivitiesIndex({
 
     const renderEventContent = (arg: any) => {
         const { startHm, endHm, investigatorName, visitType, status, statusLabel } = arg.event.extendedProps as any;
+        const palette = STATUS_COLORS[status] ?? STATUS_COLORS.scheduled;
         const isCancelled = status === 'cancelled';
         return (
             <div
-                className={`finex-cal-event w-full overflow-hidden leading-tight ${isCancelled ? 'opacity-75' : ''}`}
+                className={`finex-cal-event w-full overflow-hidden rounded-md border leading-tight ${isCancelled ? 'opacity-80' : ''}`}
+                style={{
+                    backgroundColor: palette.bg,
+                    borderColor: palette.border,
+                    color: palette.text,
+                }}
                 title={`${startHm}–${endHm} • ${arg.event.title} (${visitType}) • ${investigatorName} [${statusLabel}]`}
             >
                 <div className="flex items-center justify-between gap-1 truncate text-[11px] font-semibold">
-                    <span className="truncate">
+                    <span className={`truncate ${isCancelled ? 'line-through' : ''}`}>
                         <span className="font-mono">{startHm}</span> {arg.event.title}
                     </span>
                     {isCancelled && (
-                        <span className="shrink-0 rounded bg-black/20 px-1 text-[9px] uppercase">Cancelled</span>
+                        <span className="shrink-0 rounded bg-black/25 px-1 text-[9px] uppercase">Cancelled</span>
                     )}
                 </div>
                 <div className="truncate text-[10px] opacity-90">
@@ -562,6 +568,7 @@ export default function ActivitiesIndex({
                         selectable={canScheduleInvestigations && opportunitiesForScheduling.length > 0}
                         editable={canScheduleInvestigations}
                         events={calendarEvents}
+                        eventDisplay="block"
                         eventContent={renderEventContent}
                         dateClick={handleDateClick}
                         select={handleSelectSlot}

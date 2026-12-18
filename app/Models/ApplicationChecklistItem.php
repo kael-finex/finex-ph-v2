@@ -9,12 +9,15 @@ class ApplicationChecklistItem extends Model
 {
     protected $fillable = [
         'loan_application_id', 'requirement_catalog_item_id', 'requirement_level',
-        'status', 'document_id', 'reviewed_by', 'reviewed_at', 'notes',
+        'is_required_for_approval', 'status', 'document_id', 'reviewed_by', 'reviewed_at', 'notes',
     ];
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        return [
+            'is_required_for_approval' => 'boolean',
+            'reviewed_at' => 'datetime',
+        ];
     }
 
     public function catalogItem(): BelongsTo

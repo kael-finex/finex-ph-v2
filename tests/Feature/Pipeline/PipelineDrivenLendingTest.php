@@ -3,12 +3,20 @@
 namespace Tests\Feature\Pipeline;
 
 use App\Events\WorkflowSynchronized;
+use App\Models\ComplianceScreening;
+use App\Models\CreditApprovalMemo;
+use App\Models\CreditCommitteeReview;
+use App\Models\CreditInvestigation;
+use App\Models\CreditVerification;
+use App\Models\ExternalCiReport;
+use App\Models\FinancialAssessment;
 use App\Models\Lead;
 use App\Models\LoanApplication;
 use App\Models\PipelineStage;
 use App\Models\User;
 use Database\Seeders\DepartmentSeeder;
 use Database\Seeders\EnterpriseOrgAndRbacSeeder;
+use Database\Seeders\OfficialRolesSeeder;
 use Database\Seeders\Phase4PermissionSeeder;
 use Database\Seeders\Phase5PermissionSeeder;
 use Database\Seeders\PipelineStageSeeder;
@@ -30,7 +38,7 @@ class PipelineDrivenLendingTest extends TestCase
         $this->seed(Phase4PermissionSeeder::class);
         $this->seed(Phase5PermissionSeeder::class);
         $this->seed(EnterpriseOrgAndRbacSeeder::class);
-        $this->seed(\Database\Seeders\OfficialRolesSeeder::class);
+        $this->seed(OfficialRolesSeeder::class);
         $this->seed(PipelineStageSeeder::class);
     }
 
@@ -52,7 +60,9 @@ class PipelineDrivenLendingTest extends TestCase
         $cadMgr = $this->userWithRole('Credit Assessment Department');
 
         $this->assertSame(6, PipelineStage::query()->where('pipeline_key', 'leads_provisional')->where('is_active', true)->where('stage_key', '!=', 'lost')->count());
-        $this->assertSame(8, PipelineStage::query()->where('pipeline_key', 'opportunities')->count());
+        // The approved Opportunity revision has thirteen canonical active columns;
+        // legacy aliases remain stored for historical/API compatibility only.
+        $this->assertSame(13, PipelineStage::query()->where('pipeline_key', 'opportunities')->where('is_active', true)->count());
 
         // Create Lead
         $this->actingAs($cro)->post('/crm/leads', [
@@ -92,15 +102,18 @@ class PipelineDrivenLendingTest extends TestCase
 
         $this->assertSame(1, LoanApplication::query()->where('lead_id', $lead->id)->count());
         $opportunity = LoanApplication::query()->where('lead_id', $lead->id)->firstOrFail();
-        $this->assertSame('new', $opportunity->opportunity_stage);
+        $this->assertSame('review', $opportunity->opportunity_stage);
         $this->assertSame('converted', $lead->fresh()->stage);
 
         // View Opportunities Kanban & Detail Workspace
         $this->actingAs($cro)->get('/opportunities')->assertOk();
         $this->actingAs($cro)->get("/opportunities/{$opportunity->id}")->assertOk();
 
-        // Transition Opportunity: new -> scheduled -> ongoing -> for_approval
-        foreach (['scheduled', 'ongoing', 'for_approval'] as $nextStage) {
+        // Move through the canonical FLSC stages. Evidence is explicitly synthetic
+        // and test-only; production policy configuration is not changed by this test.
+        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/workflow-milestones", ['milestone' => 'physical_file_received'])->assertRedirect();
+        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/workflow-milestones", ['milestone' => 'cram_stacked'])->assertRedirect();
+        foreach (['verification'] as $nextStage) {
             $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
                 'stage' => $nextStage,
                 'version_lock' => $opportunity->fresh()->version_lock,
@@ -108,24 +121,96 @@ class PipelineDrivenLendingTest extends TestCase
             $this->assertSame($nextStage, $opportunity->fresh()->opportunity_stage);
         }
 
+        CreditVerification::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'provider' => 'CIC',
+            'status' => 'completed',
+            'completed_at' => now(),
+            'assigned_to' => $cadMgr->id,
+        ]);
+        ComplianceScreening::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'screening_type' => 'aml',
+            'status' => 'certified',
+            'screened_by' => $cadMgr->id,
+            'screened_at' => now(),
+            'certified_by' => $cadMgr->id,
+            'certified_at' => now(),
+        ]);
+
+        foreach (['for_schedule', 'scheduled'] as $nextStage) {
+            $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+                'stage' => $nextStage,
+                'version_lock' => $opportunity->fresh()->version_lock,
+            ])->assertRedirect();
+            $this->assertSame($nextStage, $opportunity->fresh()->opportunity_stage);
+        }
+
+        CreditInvestigation::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'investigation_type' => 'internal',
+            'visit_type' => 'on_site',
+            'status' => 'submitted',
+            'assigned_investigator_id' => $cadMgr->id,
+        ]);
+        foreach (['business_validation', 'residence_validation', 'bplo_verification', 'barangay_business'] as $reportType) {
+            ExternalCiReport::query()->create([
+                'loan_application_id' => $opportunity->id,
+                'report_type' => $reportType,
+                'investigator_id' => $cadMgr->id,
+                'review_status' => 'approved',
+                'report_date' => now()->toDateString(),
+            ]);
+        }
+        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+            'stage' => 'analysis_compliance',
+            'version_lock' => $opportunity->fresh()->version_lock,
+        ])->assertRedirect();
+        $this->assertSame('analysis_compliance', $opportunity->fresh()->opportunity_stage);
+
+        FinancialAssessment::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'version_no' => 1,
+            'analyst_id' => $cadMgr->id,
+            'status' => 'submitted',
+            'gross_income' => 100000,
+            'operating_expenses' => 40000,
+            'net_cash_flow' => 60000,
+            'bank_statement_summary' => 'Synthetic bank statement review.',
+            'existing_borrowing_summary' => 'Synthetic borrowing review.',
+        ]);
+        CreditApprovalMemo::query()->create([
+            'loan_application_id' => $opportunity->id,
+            'proposed_exposure' => 500000,
+            'recommended_amount' => 500000,
+            'recommended_tenor_months' => 12,
+            'status' => 'submitted',
+            'prepared_by' => $cadMgr->id,
+        ]);
+        $this->actingAs($cadMgr)->post("/opportunities/{$opportunity->id}/transition", [
+            'stage' => 'for_approval',
+            'version_lock' => $opportunity->fresh()->version_lock,
+        ])->assertRedirect();
+        $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
+
         // Gate: CRO without approval authority cannot move opportunity to 'contracted'
         $this->actingAs($cro)->post("/opportunities/{$opportunity->id}/transition", [
-            'stage' => 'contracted',
+            'stage' => 'processing_contract',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertForbidden();
         $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
 
         $ceo = $this->userWithRole('Chief Executive Officer');
 
-        // Gate: CEO cannot move to 'contracted' without an actual recorded approval decision
+        // A decision is required before leaving For Approval.
         $this->actingAs($ceo)->post("/opportunities/{$opportunity->id}/transition", [
-            'stage' => 'contracted',
+            'stage' => 'final_requirements',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertSessionHas('error');
         $this->assertSame('for_approval', $opportunity->fresh()->opportunity_stage);
 
         // Record actual Credit Committee approval decision, then transition succeeds
-        \App\Models\CreditCommitteeReview::query()->create([
+        CreditCommitteeReview::query()->create([
             'loan_application_id' => $opportunity->id,
             'decision' => 'approved',
             'decided_by' => $ceo->id,
@@ -133,10 +218,10 @@ class PipelineDrivenLendingTest extends TestCase
         ]);
 
         $this->actingAs($ceo)->post("/opportunities/{$opportunity->id}/transition", [
-            'stage' => 'contracted',
+            'stage' => 'final_requirements',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertRedirect();
-        $this->assertSame('contracted', $opportunity->fresh()->opportunity_stage);
+        $this->assertSame('final_requirements', $opportunity->fresh()->opportunity_stage);
 
         // Disbursed opportunity cannot be marked Lost
         $opportunity->update(['disbursed_outcome' => 'disbursed']);
@@ -145,6 +230,6 @@ class PipelineDrivenLendingTest extends TestCase
             'lost_reason' => 'Test invalid lost',
             'version_lock' => $opportunity->fresh()->version_lock,
         ])->assertSessionHas('error');
-        $this->assertSame('contracted', $opportunity->fresh()->opportunity_stage);
+        $this->assertSame('final_requirements', $opportunity->fresh()->opportunity_stage);
     }
 }

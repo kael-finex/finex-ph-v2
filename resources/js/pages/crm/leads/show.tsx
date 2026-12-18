@@ -1,7 +1,8 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowRightCircle, CalendarClock, CheckCircle2, History, MessageSquare, PhoneCall, Save } from 'lucide-react';
+import { AlertCircle, ArrowRightCircle, CalendarClock, CheckCircle2, History, MessageSquare, PhoneCall, Save } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LeadActivityPanel } from '@/components/crm/leads/LeadActivityPanel';
+import { LeadConversionDialog } from '@/components/crm/leads/LeadConversionDialog';
 import { LeadDocumentWorkspace } from '@/components/crm/leads/LeadDocumentWorkspace';
 import { LeadLifecycleStepper } from '@/components/crm/leads/LeadLifecycleStepper';
 import { LeadOverview } from '@/components/crm/leads/LeadOverview';
@@ -30,6 +31,8 @@ export default function CrmLeadShow({
     checklistSummary,
     endorsementMissingCount = 0,
     canVerifyChecklist = false,
+    canOverrideIncompleteConversion = false,
+    approvalRequiredCatalogItemIds = [],
 }: {
     lead: any;
     stages: Array<any>;
@@ -42,6 +45,8 @@ export default function CrmLeadShow({
     checklistSummary?: any;
     endorsementMissingCount?: number;
     canVerifyChecklist?: boolean;
+    canOverrideIncompleteConversion?: boolean;
+    approvalRequiredCatalogItemIds?: number[];
 }) {
     const [activeTab, setActiveTab] = useState<string>('Overview');
     const [activityOpen, setActivityOpen] = useState<boolean>(true);
@@ -50,6 +55,8 @@ export default function CrmLeadShow({
     const [lostReason, setLostReason] = useState<string>('');
     const [previewOpen, setPreviewOpen] = useState<boolean>(false);
     const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+    const [conversionOverrideOpen, setConversionOverrideOpen] = useState<boolean>(false);
+    const [conversionOverrideReason, setConversionOverrideReason] = useState<string>('');
 
     const [commChannel, setCommChannel] = useState<'phone' | 'sms' | 'email' | 'field_visit' | 'letter'>('phone');
     const [commDirection, setCommDirection] = useState<'outbound' | 'inbound'>('outbound');
@@ -94,6 +101,30 @@ export default function CrmLeadShow({
 
     const activeItems = useMemo(() => checklistItems.filter((item) => !item.superseded_at), [checklistItems]);
     const industryChanged = String(form.data.industry_id || '') !== String(lead.industry_id || '');
+
+    const requestOpportunityConversion = () => {
+        if (!['requirements_collected', 'complete'].includes(lead.stage)) {
+            router.post(`/crm/leads/${lead.id}/convert-opportunity`);
+            return;
+        }
+
+        if (endorsementMissingCount > 0 || lead.stage === 'requirements_collected') {
+            setConversionOverrideReason('');
+            setConversionOverrideOpen(true);
+            return;
+        }
+
+        router.post(`/crm/leads/${lead.id}/convert-opportunity`);
+    };
+
+    const confirmOpportunityConversion = () => {
+        router.post(`/crm/leads/${lead.id}/convert-opportunity`, {
+            allow_incomplete_requirements: true,
+            requirement_override_reason: conversionOverrideReason.trim(),
+        }, {
+            onFinish: () => setConversionOverrideOpen(false),
+        });
+    };
 
     const submitLeadUpdate = (skipConfirm = false) => {
         if (!skipConfirm && industryChanged && activeItems.length > 0) {
@@ -195,6 +226,7 @@ export default function CrmLeadShow({
                 activityOpen={activityOpen}
                 onToggleActivity={() => setActivityOpen((prev) => !prev)}
                 onOpenLostModal={() => setLostModalOpen(true)}
+                onConvertToOpportunity={requestOpportunityConversion}
             />
 
             <LeadLifecycleStepper stages={stages} currentStage={lead.stage} onSelectSection={selectTab} />
@@ -214,6 +246,7 @@ export default function CrmLeadShow({
                             matchingClients={matchingClients}
                             onSelectSection={selectTab}
                             onOpenLostModal={() => setLostModalOpen(true)}
+                            onConvertToOpportunity={requestOpportunityConversion}
                         />
                     )}
 
@@ -447,6 +480,7 @@ export default function CrmLeadShow({
                             checklistItems={checklistItems}
                             checklistSummary={checklistSummary}
                             canVerifyChecklist={canVerifyChecklist}
+                            approvalRequiredCatalogItemIds={approvalRequiredCatalogItemIds}
                             onPreviewItem={(item) => {
                                 setPreviewDocId(item.document?.id ?? null);
                                 setPreviewOpen(true);
@@ -480,7 +514,7 @@ export default function CrmLeadShow({
                                     </div>
                                 </div>
 
-                                {lead.converted_opportunity_id ? (
+                                {lead.converted_opportunity_id && lead.converted_opportunity?.status !== 'returned_to_cro' ? (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
                                         <div className="flex items-center gap-2.5 text-sm font-medium">
                                             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
@@ -493,6 +527,14 @@ export default function CrmLeadShow({
                                             </Link>
                                         </Button>
                                     </div>
+                                ) : lead.converted_opportunity?.status === 'returned_to_cro' ? (
+                                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+                                        <div className="flex items-center gap-2.5 text-sm font-medium">
+                                            <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                                            Returned from Opportunity — collect corrections and resubmit from Leads.
+                                        </div>
+                                        <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-300">Returned to CRO</Badge>
+                                    </div>
                                 ) : (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 p-4">
                                         <p className="text-xs text-muted-foreground">
@@ -501,7 +543,7 @@ export default function CrmLeadShow({
                                         <Button
                                             type="button"
                                             size="sm"
-                                            onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                            onClick={requestOpportunityConversion}
                                         >
                                             Convert to Opportunity
                                         </Button>
@@ -603,6 +645,17 @@ export default function CrmLeadShow({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <LeadConversionDialog
+                open={conversionOverrideOpen}
+                onOpenChange={setConversionOverrideOpen}
+                leadName={lead.company_or_name}
+                missingCount={endorsementMissingCount}
+                canOverride={canOverrideIncompleteConversion}
+                reason={conversionOverrideReason}
+                onReasonChange={setConversionOverrideReason}
+                onConfirm={confirmOpportunityConversion}
+            />
 
             {/* Mark Lost Modal */}
             <Dialog open={lostModalOpen} onOpenChange={setLostModalOpen}>

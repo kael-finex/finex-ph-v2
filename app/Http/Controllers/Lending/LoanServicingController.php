@@ -112,11 +112,58 @@ class LoanServicingController extends Controller
         return back()->with('status', 'Payment posted.');
     }
 
+    public function prepareDisbursement(
+        Request $request,
+        LoanApplication $loanApplication,
+        LoanServicingService $service,
+    ): RedirectResponse {
+        abort_unless($request->user()?->can('disbursements.prepare'), 403);
+
+        $validated = $request->validate([
+            'loan_calculation_id' => ['required', 'integer', 'exists:loan_calculations,id'],
+            'idempotency_key' => ['required', 'string', 'max:80'],
+        ]);
+        $calculation = LoanCalculation::query()
+            ->whereKey($validated['loan_calculation_id'])
+            ->where('loan_application_id', $loanApplication->id)
+            ->firstOrFail();
+
+        try {
+            $service->prepareDisbursement($loanApplication, $calculation, $validated['idempotency_key'], $request->user());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Disbursement request prepared for separate approval.');
+    }
+
     public function approveDisbursement(Request $request, DisbursementRequest $disbursementRequest, LoanServicingService $service): RedirectResponse
     {
         abort_unless($request->user()?->can('disbursements.approve'), 403);
         $service->approveDisbursement($disbursementRequest, $request->user());
 
         return back()->with('status', 'Disbursement request approved.');
+    }
+
+    public function releaseDisbursement(Request $request, DisbursementRequest $disbursementRequest, LoanServicingService $service): RedirectResponse
+    {
+        abort_unless($request->user()?->can('disbursements.release'), 403);
+
+        $validated = $request->validate([
+            'loan_calculation_id' => ['required', 'integer', 'exists:loan_calculations,id'],
+            'payment_reference' => ['required', 'string', 'max:120'],
+        ]);
+        $calculation = LoanCalculation::query()
+            ->whereKey($validated['loan_calculation_id'])
+            ->where('loan_application_id', $disbursementRequest->loan_application_id)
+            ->firstOrFail();
+
+        try {
+            $service->releaseAndBookLoan($disbursementRequest, $calculation, $validated['payment_reference'], $request->user());
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('status', 'Disbursement released and the canonical Loan record was booked.');
     }
 }

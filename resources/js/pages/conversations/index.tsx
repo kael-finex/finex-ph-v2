@@ -59,6 +59,7 @@ export default function UnifiedConversationsPage({
             {
                 conversation_id: activeConversation.id,
                 channel,
+                expected_recipient: channel === 'email' ? activeConversation.recipient_email : undefined,
                 subject: channel === 'email' ? subject.trim() || 'FINEX Update' : null,
                 body: body.trim(),
             },
@@ -178,7 +179,7 @@ export default function UnifiedConversationsPage({
                                         {activeConversation.contact_label || activeConversation.client?.display_name || 'Conversation'}
                                     </h2>
                                     <p className="text-[11px] text-muted-foreground">
-                                        {activeConversation.contact_phone ?? 'No phone'} • {activeConversation.contact_email ?? 'No email'}
+                                        {activeConversation.contact_phone ?? 'No phone'} • <span data-preserve-case>{activeConversation.recipient_email ?? 'No email'}</span>
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
@@ -275,7 +276,10 @@ export default function UnifiedConversationsPage({
                                         )}
                                     </div>
                                     {channel === 'email' && (
+                                        <>
+                                            <p className="text-xs">To <strong data-preserve-case>{activeConversation.recipient_email || 'No current email address'}</strong></p>
                                         <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Email subject..." className="h-8 text-xs" />
+                                        </>
                                     )}
                                     <div className="flex items-end gap-2">
                                         <textarea
@@ -285,7 +289,7 @@ export default function UnifiedConversationsPage({
                                             placeholder="Type message or internal note..."
                                             className="flex-1 rounded-md border border-input bg-background p-2 text-xs"
                                         />
-                                        <Button type="submit" size="sm" disabled={sending || !body.trim()} className="h-9 gap-1.5">
+                                        <Button type="submit" size="sm" disabled={sending || !body.trim() || (channel === 'email' && !activeConversation.recipient_email)} className="h-9 gap-1.5">
                                             <Send className="h-3.5 w-3.5" />
                                             Send
                                         </Button>

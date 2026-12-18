@@ -105,7 +105,7 @@ class DocumentAuthorizationService
         if ($user->hasRole('Human Resources')) {
             $appIds = LoanApplication::query()
                 ->where(fn ($q) => $q
-                    ->where('opportunity_stage', 'awaiting_insurance')
+                    ->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])
                     ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)))
                 ->pluck('id');
 

@@ -3,8 +3,11 @@
 namespace Tests\Feature;
 
 use App\Domain\Communications\EmailConnectionTester;
+use App\Domain\Communications\EmailTransportFactory;
 use App\Domain\Communications\MicrosoftMailOAuth;
 use App\Models\Client;
+use App\Models\CommunicationMessage;
+use App\Models\Conversation;
 use App\Models\IntegrationSetting;
 use App\Models\User;
 use Database\Seeders\OfficialRolesSeeder;
@@ -132,6 +135,38 @@ class EmailIntegrationSettingsTest extends TestCase
         $credentials = IntegrationSetting::query()->firstOrFail()->encrypted_config;
         $this->assertSame(' synthetic-smtp ', $credentials['smtp_password']);
         $this->assertSame(' synthetic-imap ', $credentials['imap_password']);
+    }
+
+    public function test_email_uses_current_contact_and_confirms_changed_replies_before_transport(): void
+    {
+        $cro = $this->actor('Client Relations Officer');
+        $client = Client::create(['client_type' => 'corporate', 'display_name' => 'Synthetic', 'assigned_cro_id' => $cro->id, 'email' => 'new@business.test']);
+        $thread = Conversation::create(['client_id' => $client->id, 'assigned_user_id' => $cro->id, 'contact_label' => 'Synthetic', 'channel' => 'email', 'contact_email' => 'old@example.test']);
+        $parent = $thread->messages()->create(['channel' => 'email', 'direction' => 'inbound', 'body' => 'Question', 'status' => 'received', 'metadata' => ['from_email' => 'old@example.test'], 'occurred_at' => now()]);
+        IntegrationSetting::updateOrCreate(['provider_key' => 'email_smtp_imap'], ['display_name' => 'Synthetic', 'is_enabled' => true, 'public_metadata' => ['smtp_host' => 'smtp.example.test', 'smtp_port' => 587, 'from_address' => 'sender@example.test']]);
+        $addresses = [];
+        $transport = $this->createMock(\Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport::class);
+        $transport->expects($this->exactly(2))->method('send')->willReturnCallback(function ($message, $envelope) use (&$addresses) {
+            $addresses[] = $message->getTo()[0]->getAddress();
+
+            return new \Symfony\Component\Mailer\SentMessage($message, $envelope);
+        });
+        $this->mock(EmailTransportFactory::class)->shouldReceive('smtp')->twice()->andReturn($transport);
+        $data = ['client_id' => $client->id, 'channel' => 'email', 'body' => 'Synthetic', 'expected_recipient' => $client->email];
+        $this->actingAs($this->actor('Client Relations Officer'))->post('/conversations/send', $data)->assertForbidden();
+        $this->actingAs($cro)->post('/conversations/send', $data)->assertSessionHasNoErrors();
+        $reply = $data + ['reply_to_message_id' => $parent->id, 'action_mode' => 'reply'];
+        $this->post('/conversations/send', $reply)->assertSessionHasErrors('expected_recipient');
+        $reply['confirm_recipient_change'] = true;
+        $this->post('/conversations/send', $reply)->assertSessionHasNoErrors();
+        $this->assertSame(['new@business.test', 'new@business.test'], $addresses);
+        $last = CommunicationMessage::latest('id')->firstOrFail();
+        $this->assertSame('sent', $last->status);
+        $this->assertSame($client->email, $last->metadata['recipient_email']);
+        $this->assertSame('old@example.test', $thread->refresh()->contact_email);
+        $client->update(['email' => 'changed@example.test']);
+        $this->post('/conversations/send', $reply)->assertSessionHasErrors('expected_recipient');
+        $this->assertSame(3, $thread->messages()->count());
     }
 
     public function test_disabled_email_is_never_recorded_as_successfully_sent(): void

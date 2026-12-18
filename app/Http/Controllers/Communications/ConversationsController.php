@@ -24,9 +24,12 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConversationsController extends Controller
 {
@@ -99,6 +102,9 @@ class ConversationsController extends Controller
                 ->find($firstId);
         }
 
+        if ($activeConversation) {
+            $activeConversation->recipient_email = $this->recipientEmail($activeConversation, $user);
+        }
         $canCommunicate = $user->can('crm.update') || $user->can('chatter.comment');
 
         return Inertia::render('conversations/index', [
@@ -114,6 +120,21 @@ class ConversationsController extends Controller
             'agents' => User::query()->where('account_status', 'active')->orderBy('name')->get(['id', 'name']),
             'canCommunicate' => $canCommunicate,
         ]);
+    }
+
+    private function recipientEmail(Conversation $conversation, User $user): ?string
+    {
+        if (! $conversation->client_id) {
+            return $conversation->contact_email;
+        }
+
+        // A loaded conversation may carry only a partial client projection.
+        $client = $conversation->client()->first();
+        if (! $client || ! $user->can('view', $client)) {
+            return null;
+        }
+
+        return $client->email ?? $client->individualBorrower?->email ?? $client->corporateClient?->email;
     }
 
     public function send(Request $request, AuditLogger $auditLogger): RedirectResponse
@@ -133,6 +154,8 @@ class ConversationsController extends Controller
             'bcc' => ['nullable', 'string', 'max:1000'],
             'reply_to_message_id' => ['nullable', 'integer', 'exists:communication_messages,id'],
             'action_mode' => ['nullable', 'in:compose,reply,reply_all,forward'],
+            'expected_recipient' => ['nullable', 'email', 'max:254'],
+            'confirm_recipient_change' => ['nullable', 'boolean'],
             'attachments' => ['nullable', 'array', 'max:5'],
             'attachments.*' => ['file', 'max:10240'],
             'idempotency_key' => ['nullable', 'string', 'max:120'],
@@ -150,17 +173,28 @@ class ConversationsController extends Controller
             $conversation = $this->scopedConversations($user)->findOrFail((int) $validated['conversation_id']);
         } elseif (! empty($validated['client_id'])) {
             $client = Client::query()->with(['individualBorrower', 'corporateClient'])->findOrFail((int) $validated['client_id']);
+            if ($validated['channel'] === 'email') {
+                abort_unless($user->can('view', $client), 403);
+            }
+            $resolvedPhone = $client->phone ?? $client->individualBorrower?->phone ?? $client->corporateClient?->phone;
+            $resolvedEmail = $client->email ?? $client->individualBorrower?->email ?? $client->corporateClient?->email;
             $conversation = Conversation::query()->firstOrCreate(
                 ['client_id' => $client->id],
                 [
                     'contact_label' => $client->display_name,
-                    'contact_phone' => $client->individualBorrower?->phone ?? $client->corporateClient?->phone,
-                    'contact_email' => $client->individualBorrower?->email ?? $client->corporateClient?->email,
+                    'contact_phone' => $resolvedPhone,
+                    'contact_email' => $resolvedEmail,
                     'assigned_user_id' => $client->assigned_cro_id ?? $user->id,
                     'channel' => $validated['channel'],
                     'status' => 'open',
                 ],
             );
+            if ((! $conversation->contact_email && $resolvedEmail) || (! $conversation->contact_phone && $resolvedPhone)) {
+                $conversation->update([
+                    'contact_email' => $conversation->contact_email ?: $resolvedEmail,
+                    'contact_phone' => $conversation->contact_phone ?: $resolvedPhone,
+                ]);
+            }
         } elseif (! empty($validated['lead_id'])) {
             $lead = Lead::query()->findOrFail((int) $validated['lead_id']);
             $conversation = Conversation::query()->firstOrCreate(
@@ -200,6 +234,26 @@ class ConversationsController extends Controller
         $replyParent = ! empty($validated['reply_to_message_id'])
             ? CommunicationMessage::query()->where('conversation_id', $conversation->id)->find((int) $validated['reply_to_message_id'])
             : null;
+        $recipient = null;
+        if ($validated['channel'] === 'email') {
+            $recipient = $this->recipientEmail($conversation, $user);
+            if (array_key_exists('expected_recipient', $validated) && $validated['expected_recipient'] !== $recipient) {
+                throw ValidationException::withMessages(['expected_recipient' => 'The contact email changed. Refresh and review the recipient before sending.']);
+            }
+            if ($recipient && ! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                throw ValidationException::withMessages(['expected_recipient' => 'Correct the email address on this contact before sending.']);
+            }
+            if ($replyParent || ! empty($validated['reply_to_message_id']) || ($validated['action_mode'] ?? 'compose') !== 'compose') {
+                if (! $replyParent || $replyParent->channel !== 'email') {
+                    throw ValidationException::withMessages(['reply_to_message_id' => 'This email is outside the selected conversation.']);
+                }
+                $original = $replyParent->metadata['from_email'] ?? $replyParent->metadata['recipient_email'] ?? $conversation->contact_email;
+                if ($recipient && strcasecmp((string) $original, $recipient) !== 0
+                    && (! $request->boolean('confirm_recipient_change') || empty($validated['expected_recipient']))) {
+                    throw ValidationException::withMessages(['expected_recipient' => 'Confirm the changed email recipient before sending this reply.']);
+                }
+            }
+        }
         $storedAttachments = [];
         $attachmentPaths = [];
 
@@ -219,16 +273,16 @@ class ConversationsController extends Controller
         if ($validated['channel'] === 'email') {
             $emailSetting = IntegrationSetting::query()->where('provider_key', 'email_smtp_imap')->first();
             $emailMessageId = '<finex-'.Str::uuid().'@finex.ph>';
-            if ($emailSetting && $emailSetting->is_enabled && ! empty($conversation->contact_email)) {
+            if ($emailSetting && $emailSetting->is_enabled && ! empty($recipient)) {
                 try {
                     $meta = $emailSetting->public_metadata ?? [];
                     $transport = app(EmailTransportFactory::class)->smtp($emailSetting);
                     $mailer = Mail::build(['transport' => 'smtp', 'host' => $meta['smtp_host'], 'port' => (int) $meta['smtp_port']]);
                     $mailer->setSymfonyTransport($transport);
-                    $mailer->raw($validated['body'], function ($m) use ($conversation, $validated, $meta, $ccList, $bccList, $replyParent, $emailMessageId, $attachmentPaths) {
+                    $mailer->raw($validated['body'], function ($m) use ($recipient, $validated, $meta, $ccList, $bccList, $replyParent, $emailMessageId, $attachmentPaths) {
                         $m->from($meta['from_address'] ?? config('mail.from.address'), $meta['account_name'] ?? 'FINEX.PH')
-                            ->to($conversation->contact_email)
-                            ->subject($validated['subject'] ?: 'FINEX.PH Update');
+                            ->to($recipient)
+                            ->subject(($validated['subject'] ?? null) ?: 'FINEX.PH Update');
                         if ($ccList !== []) {
                             $m->cc($ccList);
                         }
@@ -261,6 +315,7 @@ class ConversationsController extends Controller
         }
 
         $metadata = array_filter([
+            'recipient_email' => $recipient,
             'action_mode' => $validated['action_mode'] ?? 'compose',
             'cc' => $ccList ?: null,
             'bcc' => $bccList ?: null,
@@ -322,7 +377,13 @@ class ConversationsController extends Controller
             );
         });
 
-        DB::afterCommit(fn () => event(new WorkflowSynchronized($conversation->uuid, $conversation->assigned_department_id, $conversation->assigned_user_id, 'conversation.message_created', $conversation->status, now()->toIso8601String())));
+        DB::afterCommit(function () use ($conversation): void {
+            try {
+                event(new WorkflowSynchronized($conversation->uuid, $conversation->assigned_department_id, $conversation->assigned_user_id, 'conversation.message_created', $conversation->status, now()->toIso8601String()));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
 
         if ($conversation->assigned_user_id) {
             app(RoleNotificationFeedService::class)->notifyUsers([$conversation->assigned_user_id], 'communication.message_created');
@@ -343,6 +404,35 @@ class ConversationsController extends Controller
         } catch (\Throwable $e) {
             return back()->withErrors(['sync' => $e->getMessage()]);
         }
+    }
+
+    public function viewAttachment(Request $request, CommunicationMessage $message, int $index): StreamedResponse
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->can('crm.view') || $user->can('clients.view') || $user->can('chatter.view')), 403);
+        abort_unless(
+            $this->scopedConversations($user)->whereKey($message->conversation_id)->exists(),
+            403,
+            'Unauthorized to access this conversation attachment.',
+        );
+
+        $attachments = $message->metadata['attachments'] ?? [];
+        $att = is_array($attachments) ? ($attachments[$index] ?? null) : null;
+        abort_unless(is_array($att) && ! empty($att['path']), 404);
+
+        $path = str_replace('\\', '/', (string) $att['path']);
+        abort_unless(str_starts_with($path, 'communication_attachments/') && ! str_contains($path, '..'), 404);
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        $filename = basename((string) ($att['name'] ?? 'attachment'));
+        $mime = (string) ($att['mime'] ?? 'application/octet-stream');
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return Storage::disk('local')->response($path, $filename, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => "{$disposition}; filename=\"{$filename}\"",
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     /**
@@ -464,7 +554,7 @@ class ConversationsController extends Controller
         }
 
         if ($user->hasRole('Human Resources')) {
-            $appIds = LoanApplication::query()->where('opportunity_stage', 'awaiting_insurance')->pluck('id');
+            $appIds = LoanApplication::query()->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])->pluck('id');
 
             return $query->whereIn('loan_application_id', $appIds);
         }

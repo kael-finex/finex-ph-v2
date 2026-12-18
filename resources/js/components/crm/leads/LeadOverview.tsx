@@ -64,6 +64,7 @@ export function LeadOverview({
     matchingClients,
     onSelectSection,
     onOpenLostModal,
+    onConvertToOpportunity,
 }: {
     lead: any;
     stages: Array<any>;
@@ -73,17 +74,25 @@ export function LeadOverview({
     matchingClients: Array<any>;
     onSelectSection: (section: string) => void;
     onOpenLostModal: () => void;
+    onConvertToOpportunity: () => void;
 }) {
-    const stageMeta = NEXT_STAGE_ACTION[lead.stage] ?? NEXT_STAGE_ACTION.new;
+    const isReturned = lead.converted_opportunity?.status === 'returned_to_cro';
+    const stageMeta = isReturned
+        ? {
+              nextStage: undefined,
+              label: 'Review Returned Requirements',
+              section: 'Requirements & Documents',
+              guidance: 'This Lead was returned from Opportunity review. Correct the required files before resubmitting.',
+          }
+        : (NEXT_STAGE_ACTION[lead.stage] ?? NEXT_STAGE_ACTION.new);
     const currentStageObj = stages.find((s) => s.stage_key === lead.stage);
     const overall = checklistSummary?.overall ?? { collected: 0, verified: 0, total: 0, percent: 0 };
     const endorsement = checklistSummary?.endorsement ?? { collected: 0, verified: 0, total: 0, percent: 0 };
     const completion = checklistSummary?.completion ?? { collected: 0, verified: 0, total: 0, percent: 0 };
-
     return (
         <div className="space-y-4">
             {/* Converted Banner */}
-            {lead.stage === 'converted' && (
+            {lead.stage === 'converted' && !isReturned && (
                 <div
                     data-testid="lead-converted-banner"
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4"
@@ -173,7 +182,7 @@ export function LeadOverview({
                             <Button
                                 type="button"
                                 size="sm"
-                                onClick={() => router.post(`/crm/leads/${lead.id}/convert-opportunity`)}
+                                onClick={onConvertToOpportunity}
                             >
                                 Convert to Opportunity
                             </Button>

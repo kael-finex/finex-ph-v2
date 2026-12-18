@@ -79,25 +79,43 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
                     },
                 });
             }}
-            className="max-w-3xl space-y-5 rounded-xl border border-border bg-card p-4"
+            className="w-full space-y-6 rounded-xl border border-border bg-card p-6"
         >
-            <div>
-                <h2 className="text-sm font-semibold">Company Email (SMTP / IMAP)</h2>
-                <p className="mt-1 text-xs text-muted-foreground">Usernames remain visible. Passwords are encrypted and never returned to this page; leave them blank to keep the saved values.</p>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+                <div>
+                    <h2 className="text-base font-semibold">Company Email (SMTP / IMAP)</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Usernames remain visible. Passwords are encrypted and never returned to this page; leave them blank to keep the saved values.
+                    </p>
+                </div>
             </div>
-            <div className="space-y-2">
-                <Label htmlFor="email-authentication">Authentication</Label>
-                <select id="email-authentication" disabled={busy} value={form.data.authentication_method} className={selectClass} onChange={(e) => {
-                    const method = e.target.value;
-                    form.setData((data) => ({ ...data, authentication_method: method, ...(method === 'microsoft' ? {
-                        smtp_host: data.microsoft_tenant === 'organizations' ? 'smtp.office365.com' : 'smtp-mail.outlook.com', smtp_port: '587', smtp_encryption: 'tls',
-                        imap_host: 'outlook.office365.com', imap_port: '993', imap_encryption: 'ssl', imap_username: data.imap_username || data.smtp_username,
-                    } : {}) }));
-                }}>
-                    <option value="password">Username and password</option>
-                    <option value="microsoft">Microsoft OAuth2 — Outlook / Microsoft 365</option>
-                </select>
-                <InputError message={form.errors.authentication_method} />
+            <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
+                <div className="space-y-1.5">
+                    <Label htmlFor="email-authentication">Authentication</Label>
+                    <select id="email-authentication" disabled={busy} value={form.data.authentication_method} className={selectClass} onChange={(e) => {
+                        const method = e.target.value;
+                        form.setData((data) => ({ ...data, authentication_method: method, ...(method === 'microsoft' ? {
+                            smtp_host: data.microsoft_tenant === 'organizations' ? 'smtp.office365.com' : 'smtp-mail.outlook.com', smtp_port: '587', smtp_encryption: 'tls',
+                            imap_host: 'outlook.office365.com', imap_port: '993', imap_encryption: 'ssl', imap_username: data.imap_username || data.smtp_username,
+                        } : {}) }));
+                    }}>
+                        <option value="password">Username and password</option>
+                        <option value="microsoft">Microsoft OAuth2 — Outlook / Microsoft 365</option>
+                    </select>
+                    <InputError message={form.errors.authentication_method} />
+                </div>
+                <div className="space-y-1.5">
+                    <Label htmlFor="mail-account-name">Account name</Label>
+                    <Input id="mail-account-name" disabled={busy} value={form.data.account_name} onChange={(e) => form.setData('account_name', e.target.value)} />
+                    <InputError message={form.errors.account_name} />
+                </div>
+                <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-muted-foreground">Status</span>
+                    <label htmlFor="email-enabled" className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+                        <Checkbox id="email-enabled" disabled={busy} checked={form.data.is_enabled} onCheckedChange={(value) => form.setData('is_enabled', value === true)} />
+                        <span>Enable email integration</span>
+                    </label>
+                </div>
             </div>
             {microsoft && (
                 <fieldset disabled={busy} className="space-y-3 rounded-md border border-border p-3">
@@ -157,96 +175,92 @@ export function EmailSettingsForm({ provider, account, notice, testResult }: {
             )}
             {testError && <p role="alert" className="text-sm text-destructive">{testError}</p>}
             {Object.keys(form.errors).length > 0 && <p role="alert" className="text-sm text-destructive">Settings were not saved. Check the highlighted fields below.</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                    <Label htmlFor="mail-account-name">Account name</Label>
-                    <Input id="mail-account-name" disabled={busy} value={form.data.account_name} onChange={(e) => form.setData('account_name', e.target.value)} />
-                    <InputError message={form.errors.account_name} />
-                </div>
-                <div className="flex items-center gap-2">
-                    <Checkbox id="email-enabled" disabled={busy} checked={form.data.is_enabled} onCheckedChange={(value) => form.setData('is_enabled', value === true)} />
-                    <Label htmlFor="email-enabled">Enable email integration</Label>
-                </div>
+            <div className="grid gap-6 xl:grid-cols-2">
+                <fieldset disabled={busy} className="space-y-4 rounded-lg border border-border/80 bg-muted/15 p-4">
+                    <div className="border-b border-border/60 pb-2">
+                        <h3 className="text-sm font-semibold">Outgoing mail — SMTP</h3>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Used when sending emails from Contact conversations.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="smtp-host">SMTP host</Label>
+                            <Input id="smtp-host" value={form.data.smtp_host} onChange={(e) => form.setData('smtp_host', e.target.value)} placeholder="smtp.example.com" required />
+                            <InputError message={form.errors.smtp_host} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="smtp-port">SMTP port</Label>
+                            <Input id="smtp-port" type="number" min={1} max={65535} value={form.data.smtp_port} onChange={(e) => form.setData('smtp_port', e.target.value)} required />
+                            <InputError message={form.errors.smtp_port} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="smtp-security">SMTP encryption</Label>
+                            <select id="smtp-security" value={form.data.smtp_encryption} onChange={(e) => form.setData('smtp_encryption', e.target.value)} className={selectClass}>
+                                <option value="tls">STARTTLS (usually port 587)</option>
+                                <option value="ssl">SSL/TLS (usually port 465)</option>
+                            </select>
+                            <InputError message={form.errors.smtp_encryption} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="smtp-username">SMTP username / email</Label>
+                            <Input id="smtp-username" autoComplete="off" value={form.data.smtp_username} onChange={(e) => form.setData('smtp_username', e.target.value)} required />
+                            <InputError message={form.errors.smtp_username} />
+                        </div>
+                        {!microsoft && <div className="space-y-1">
+                            <Label htmlFor="smtp-password">SMTP password</Label>
+                            <Input id="smtp-password" type="password" autoComplete="new-password" value={form.data.smtp_password} onChange={(e) => form.setData('smtp_password', e.target.value)} placeholder={account.smtp_password_saved ? 'Saved — leave blank to keep' : 'Enter password'} />
+                            <p className="text-xs text-muted-foreground">{account.smtp_password_saved ? 'A password is saved securely.' : 'No SMTP password saved.'}</p>
+                            <InputError message={form.errors.smtp_password} />
+                        </div>}
+                        <div className="space-y-1">
+                            <Label htmlFor="mail-from">From address</Label>
+                            <Input id="mail-from" type="email" value={form.data.from_address} onChange={(e) => form.setData('from_address', e.target.value)} required />
+                            <InputError message={form.errors.from_address} />
+                        </div>
+                    </div>
+                </fieldset>
+                <fieldset disabled={busy} className="space-y-4 rounded-lg border border-border/80 bg-muted/15 p-4">
+                    <div className="border-b border-border/60 pb-2">
+                        <h3 className="text-sm font-semibold">Incoming mail — IMAP</h3>
+                        <p className="mt-0.5 text-xs text-muted-foreground">Leave the IMAP host empty if you only need outgoing email.</p>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1">
+                            <Label htmlFor="imap-host">IMAP host</Label>
+                            <Input id="imap-host" value={form.data.imap_host} onChange={(e) => form.setData('imap_host', e.target.value)} placeholder="imap.example.com" />
+                            <InputError message={form.errors.imap_host} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="imap-port">IMAP port</Label>
+                            <Input id="imap-port" type="number" min={1} max={65535} value={form.data.imap_port} onChange={(e) => form.setData('imap_port', e.target.value)} required={Boolean(form.data.imap_host)} />
+                            <InputError message={form.errors.imap_port} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="imap-security">IMAP encryption</Label>
+                            <select id="imap-security" value={form.data.imap_encryption} onChange={(e) => form.setData('imap_encryption', e.target.value)} className={selectClass}>
+                                <option value="ssl">SSL/TLS (usually port 993)</option>
+                                <option value="tls">STARTTLS (usually port 143)</option>
+                            </select>
+                            <InputError message={form.errors.imap_encryption} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="imap-username">IMAP username / email</Label>
+                            <Input id="imap-username" autoComplete="off" value={form.data.imap_username} onChange={(e) => form.setData('imap_username', e.target.value)} />
+                            <InputError message={form.errors.imap_username} />
+                        </div>
+                        {!microsoft && <div className="space-y-1">
+                            <Label htmlFor="imap-password">IMAP password</Label>
+                            <Input id="imap-password" type="password" autoComplete="new-password" value={form.data.imap_password} onChange={(e) => form.setData('imap_password', e.target.value)} placeholder={account.imap_password_saved ? 'Saved — leave blank to keep' : 'Enter IMAP password'} />
+                            <p className="text-xs text-muted-foreground">{account.imap_password_saved ? 'A password is saved securely.' : 'No IMAP password saved.'}</p>
+                            <InputError message={form.errors.imap_password} />
+                        </div>}
+                        <div className="space-y-1">
+                            <Label htmlFor="imap-folder">IMAP mailbox / folder</Label>
+                            <Input id="imap-folder" value={form.data.imap_folder} onChange={(e) => form.setData('imap_folder', e.target.value)} placeholder="INBOX" />
+                            <InputError message={form.errors.imap_folder} />
+                        </div>
+                    </div>
+                </fieldset>
             </div>
-            <fieldset disabled={busy} className="space-y-3 border-t border-border pt-3">
-                <legend className="px-1 text-sm font-semibold">Outgoing mail — SMTP</legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                        <Label htmlFor="smtp-host">SMTP host</Label>
-                        <Input id="smtp-host" value={form.data.smtp_host} onChange={(e) => form.setData('smtp_host', e.target.value)} placeholder="smtp.example.com" required />
-                        <InputError message={form.errors.smtp_host} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="smtp-port">SMTP port</Label>
-                        <Input id="smtp-port" type="number" min={1} max={65535} value={form.data.smtp_port} onChange={(e) => form.setData('smtp_port', e.target.value)} required />
-                        <InputError message={form.errors.smtp_port} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="smtp-security">SMTP encryption</Label>
-                        <select id="smtp-security" value={form.data.smtp_encryption} onChange={(e) => form.setData('smtp_encryption', e.target.value)} className={selectClass}>
-                            <option value="tls">STARTTLS (usually port 587)</option>
-                            <option value="ssl">SSL/TLS (usually port 465)</option>
-                        </select>
-                        <InputError message={form.errors.smtp_encryption} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="smtp-username">SMTP username / email</Label>
-                        <Input id="smtp-username" autoComplete="off" value={form.data.smtp_username} onChange={(e) => form.setData('smtp_username', e.target.value)} required />
-                        <InputError message={form.errors.smtp_username} />
-                    </div>
-                    {!microsoft && <div className="space-y-1">
-                        <Label htmlFor="smtp-password">SMTP password</Label>
-                        <Input id="smtp-password" type="password" autoComplete="new-password" value={form.data.smtp_password} onChange={(e) => form.setData('smtp_password', e.target.value)} placeholder={account.smtp_password_saved ? 'Saved — leave blank to keep' : 'Enter password'} />
-                        <p className="text-xs text-muted-foreground">{account.smtp_password_saved ? 'A password is saved securely.' : 'No SMTP password saved.'}</p>
-                        <InputError message={form.errors.smtp_password} />
-                    </div>}
-                    <div className="space-y-1">
-                        <Label htmlFor="mail-from">From address</Label>
-                        <Input id="mail-from" type="email" value={form.data.from_address} onChange={(e) => form.setData('from_address', e.target.value)} required />
-                        <InputError message={form.errors.from_address} />
-                    </div>
-                </div>
-            </fieldset>
-            <fieldset disabled={busy} className="space-y-3 border-t border-border pt-3">
-                <legend className="px-1 text-sm font-semibold">Incoming mail — IMAP</legend>
-                <p className="text-xs text-muted-foreground">Leave the IMAP host empty if you only need outgoing email. Use your mailbox provider’s incoming-mail credentials.</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                        <Label htmlFor="imap-host">IMAP host</Label>
-                        <Input id="imap-host" value={form.data.imap_host} onChange={(e) => form.setData('imap_host', e.target.value)} placeholder="imap.example.com" />
-                        <InputError message={form.errors.imap_host} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="imap-port">IMAP port</Label>
-                        <Input id="imap-port" type="number" min={1} max={65535} value={form.data.imap_port} onChange={(e) => form.setData('imap_port', e.target.value)} required={Boolean(form.data.imap_host)} />
-                        <InputError message={form.errors.imap_port} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="imap-security">IMAP encryption</Label>
-                        <select id="imap-security" value={form.data.imap_encryption} onChange={(e) => form.setData('imap_encryption', e.target.value)} className={selectClass}>
-                            <option value="ssl">SSL/TLS (usually port 993)</option>
-                            <option value="tls">STARTTLS (usually port 143)</option>
-                        </select>
-                        <InputError message={form.errors.imap_encryption} />
-                    </div>
-                    <div className="space-y-1">
-                        <Label htmlFor="imap-username">IMAP username / email</Label>
-                        <Input id="imap-username" autoComplete="off" value={form.data.imap_username} onChange={(e) => form.setData('imap_username', e.target.value)} />
-                        <InputError message={form.errors.imap_username} />
-                    </div>
-                    {!microsoft && <div className="space-y-1">
-                        <Label htmlFor="imap-password">IMAP password</Label>
-                        <Input id="imap-password" type="password" autoComplete="new-password" value={form.data.imap_password} onChange={(e) => form.setData('imap_password', e.target.value)} placeholder={account.imap_password_saved ? 'Saved — leave blank to keep' : 'Enter IMAP password'} />
-                        <p className="text-xs text-muted-foreground">{account.imap_password_saved ? 'A password is saved securely.' : 'No IMAP password saved.'}</p>
-                        <InputError message={form.errors.imap_password} />
-                    </div>}
-                    <div className="space-y-1">
-                        <Label htmlFor="imap-folder">IMAP mailbox / folder</Label>
-                        <Input id="imap-folder" value={form.data.imap_folder} onChange={(e) => form.setData('imap_folder', e.target.value)} placeholder="INBOX" />
-                        <InputError message={form.errors.imap_folder} />
-                    </div>
-                </div>
-            </fieldset>
             <div className="space-y-1 rounded-md bg-muted p-3 text-xs text-muted-foreground">
                 <p>Outlook.com requires Microsoft OAuth2. Select that authentication method and connect Microsoft; a mailbox password alone is insufficient.</p>
                 <p>IMAP testing checks login and read-only folder access. Automatic incoming-mail synchronization is not active.</p>

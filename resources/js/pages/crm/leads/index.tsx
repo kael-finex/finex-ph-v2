@@ -1,3 +1,4 @@
+import { BriefcaseBusiness } from 'lucide-react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AlertCircle, ArrowRightCircle, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -310,15 +311,15 @@ export default function CrmLeadsIndex({
                 </div>
             )}
 
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">Leads Pipeline</h1>
+            <div className="crm-tools shrink-0">
+                <div className="crm-heading"><span><BriefcaseBusiness size={21} /></span><div>
+                    <h1>Leads Pipeline <small>{leads.total}</small></h1>
                     <p className="text-xs text-muted-foreground">
-                        Manage leads, collect requirements, and convert qualified clients into opportunities.
+                        Track leads, requirements and conversions.
                     </p>
-                </div>
+                </div></div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="crm-filters">
                     <div className="inline-flex rounded-md border border-border bg-muted/30 p-0.5 text-xs">
                         {([
                             { key: 'active', label: 'Active' },

@@ -119,7 +119,7 @@ export default function OperationalDashboard({
                         label="Processing Insurance"
                         value={metrics.insurance_count}
                         subtitle="Awaiting policy confirmation"
-                        href="/opportunities?stage=awaiting_insurance"
+                        href="/opportunities?stage=processing_insurance"
                     />
                 )}
                 {(can('credit-investigations.view') || can('activities.view')) && (

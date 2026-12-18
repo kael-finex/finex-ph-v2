@@ -113,7 +113,11 @@ class RoleNotificationFeedService
             $now = now()->toIso8601String();
             foreach ($ids as $userId) {
                 $this->invalidateUserCache($userId);
-                event(new NotificationFeedUpdated($userId, $eventType, $now));
+                try {
+                    event(new NotificationFeedUpdated($userId, $eventType, $now));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             }
         });
     }
@@ -223,7 +227,7 @@ class RoleNotificationFeedService
                     $appsQuery->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id));
                 } elseif ($isHr) {
                     $appsQuery->where(fn ($q) => $q
-                        ->where('opportunity_stage', 'awaiting_insurance')
+                        ->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])
                         ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)));
                 } else {
                     $appsQuery->where('assigned_cro_id', $user->id);
@@ -238,9 +242,9 @@ class RoleNotificationFeedService
                 $clientName = $app->primaryClient?->display_name ?? $app->application_no;
                 $stageText = Str::of((string) ($app->opportunity_stage ?: $app->status))->replace('_', ' ')->title();
                 $badge = match ($app->opportunity_stage) {
-                    'contracted' => 'Contract',
-                    'awaiting_insurance' => 'Insurance',
-                    'for_disbursement' => 'Disbursement',
+                    'processing_contract', 'contracted' => 'Contract',
+                    'processing_insurance', 'awaiting_insurance' => 'Insurance',
+                    'disbursement', 'for_disbursement' => 'Disbursement',
                     default => 'Opportunity',
                 };
                 $key = 'opp-'.$app->id;

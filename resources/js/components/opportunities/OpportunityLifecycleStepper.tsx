@@ -1,13 +1,18 @@
 import { Check } from 'lucide-react';
 
 const STAGE_TO_TAB: Record<string, string> = {
-    new: 'Credit Investigation',
+    review: 'Requirements & Documents',
+    verification: 'KYC & Compliance',
+    for_schedule: 'Credit Investigation',
     scheduled: 'Credit Investigation',
-    ongoing: 'Requirements & Documents',
+    analysis_compliance: 'Financial Assessment',
     for_approval: 'Credit Approval',
-    contracted: 'Loan Documentation',
-    awaiting_insurance: 'Insurance',
-    for_disbursement: 'Disbursement',
+    final_requirements: 'Requirements & Documents',
+    processing_contract: 'Loan Documentation',
+    processing_insurance: 'Insurance',
+    disbursement: 'Disbursement',
+    closeout: 'Loan Documentation',
+    closed: 'Overview',
     lost: 'Overview',
 };
 

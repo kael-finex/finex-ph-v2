@@ -4,9 +4,10 @@ namespace App\Domain\Lending;
 
 use App\Domain\Audit\AuditLogger;
 use App\Domain\Documents\PrivateDocumentService;
+use App\Domain\Pipeline\OpportunityWorkflowDefinition;
 use App\Domain\Pipeline\PipelineTransitionService;
-use App\Events\WorkflowSynchronized;
 use App\Enums\AccountStatus;
+use App\Events\WorkflowSynchronized;
 use App\Models\CreditInvestigation;
 use App\Models\DocumentType;
 use App\Models\LoanApplication;
@@ -72,7 +73,8 @@ class InvestigationSchedulingService
                 'status' => 'scheduled',
             ]);
 
-            if ($opportunity->opportunity_stage === 'new') {
+            if ($opportunity->opportunity_stage === 'new' || OpportunityWorkflowDefinition::canonicalStage($opportunity->opportunity_stage) === 'for_schedule') {
+                $opportunity->update(['ci_type' => $data['ci_type'] ?? ($data['visit_type'] === 'virtual' ? 'virtual' : 'on_site')]);
                 $this->pipelineTransitionService->transitionOpportunity(
                     $opportunity,
                     'scheduled',

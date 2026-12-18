@@ -105,7 +105,7 @@ class LoanServicingService
 
             $app->update([
                 'disbursed_outcome' => 'disbursed',
-                'opportunity_stage' => 'for_disbursement',
+                'opportunity_stage' => 'disbursement',
             ]);
 
             $account = LoanAccount::query()->create([
@@ -273,7 +273,7 @@ class LoanServicingService
                     $actor,
                     PaymentReceipt::class,
                     $receipt->id,
-                    ['principal' => '-' . $prinDec],
+                    ['principal' => '-'.$prinDec],
                 );
             }
             if ($totalInterestPaid > 0) {
@@ -286,7 +286,7 @@ class LoanServicingService
                     $actor,
                     PaymentReceipt::class,
                     $receipt->id,
-                    ['interest' => '-' . $intDec],
+                    ['interest' => '-'.$intDec],
                 );
             }
 

@@ -6,11 +6,13 @@ import { OpportunityDocumentWorkspace } from '@/components/opportunities/Opportu
 import { OpportunityLifecycleStepper } from '@/components/opportunities/OpportunityLifecycleStepper';
 import { OpportunityOverview } from '@/components/opportunities/OpportunityOverview';
 import { OpportunityRecordHeader } from '@/components/opportunities/OpportunityRecordHeader';
+import { OpportunityWorkflowMilestones } from '@/components/opportunities/OpportunityWorkflowMilestones';
 import { OpportunityWorkspaceNavigation } from '@/components/opportunities/OpportunityWorkspaceNavigation';
 import { PageContainer } from '@/components/page-container';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTimeManila, formatPhp, formatStatusLabel } from '@/lib/format';
@@ -37,6 +39,7 @@ type OpportunityTab = (typeof TABS)[number];
 
 export default function OpportunityShow({
     opportunity,
+    linkedLead = null,
     stages,
     progress,
     checklist,
@@ -64,13 +67,18 @@ export default function OpportunityShow({
     capabilities,
 }: any) {
     const STAGE_DEFAULT_TAB: Record<string, OpportunityTab> = {
-        new: 'Credit Investigation',
+        review: 'Overview',
+        verification: 'KYC & Compliance',
+        for_schedule: 'Credit Investigation',
         scheduled: 'Credit Investigation',
-        ongoing: 'Requirements & Documents',
+        analysis_compliance: 'Financial Assessment',
         for_approval: 'Credit Approval',
-        contracted: 'Loan Documentation',
-        awaiting_insurance: 'Insurance',
-        for_disbursement: 'Disbursement',
+        final_requirements: 'Requirements & Documents',
+        processing_contract: 'Loan Documentation',
+        processing_insurance: 'Insurance',
+        disbursement: 'Disbursement',
+        closeout: 'Loan Documentation',
+        closed: 'Overview',
         lost: 'Overview',
     };
 
@@ -89,7 +97,7 @@ export default function OpportunityShow({
         } catch {
             // ignore storage errors
         }
-        return STAGE_DEFAULT_TAB[opportunity.opportunity_stage] ?? 'Overview';
+        return STAGE_DEFAULT_TAB[opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage] ?? 'Overview';
     };
 
     const [activeTab, setActiveTabState] = useState<OpportunityTab>(resolveInitialTab);
@@ -188,7 +196,15 @@ export default function OpportunityShow({
         noa_reference: string;
         client_approval_status: string;
         signing_status: string;
+        pdc_collection_status: string;
         notarization_status: string;
+        physical_custody_location: string;
+        physical_file_transferred: boolean;
+        amla_reported: boolean;
+        cic_reported: boolean;
+        dst_reported: boolean;
+        approval_notification_sent: boolean;
+        insurance_quote_confirmed: boolean;
         contract_stage: string;
         contract_file: File | null;
     }>({
@@ -197,7 +213,15 @@ export default function OpportunityShow({
         noa_reference: documentations[0]?.noa_reference ?? '',
         client_approval_status: documentations[0]?.client_approval_status ?? 'pending',
         signing_status: documentations[0]?.signing_status ?? 'pending',
+        pdc_collection_status: documentations[0]?.pdc_collection_status ?? 'pending',
         notarization_status: documentations[0]?.notarization_status ?? 'pending',
+        physical_custody_location: documentations[0]?.physical_custody_location ?? '',
+        physical_file_transferred: Boolean(documentations[0]?.physical_file_transferred_at),
+        amla_reported: Boolean(documentations[0]?.amla_reported),
+        cic_reported: Boolean(documentations[0]?.cic_reported),
+        dst_reported: Boolean(documentations[0]?.dst_reported),
+        approval_notification_sent: Boolean(opportunity.approval_notification_sent_at),
+        insurance_quote_confirmed: Boolean(opportunity.insurance_quote_confirmed_at),
         contract_stage: 'draft_contract',
         contract_file: null,
     });
@@ -217,9 +241,11 @@ export default function OpportunityShow({
 
             <OpportunityLifecycleStepper
                 stages={stages}
-                currentStage={opportunity.opportunity_stage}
+                currentStage={opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage}
                 onSelectSection={setActiveTab}
             />
+
+            <OpportunityWorkflowMilestones opportunity={opportunity} canRecord={Boolean(capabilities?.record_milestone)} />
 
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
                 <OpportunityWorkspaceNavigation
@@ -285,9 +311,15 @@ export default function OpportunityShow({
 
                     {activeTab === 'Requirements & Documents' && (
                         <OpportunityDocumentWorkspace
+                            opportunityId={opportunity.id}
+                            opportunityStatus={opportunity.status}
+                            returnSummary={opportunity.return_summary ?? null}
+                            linkedLead={linkedLead}
                             checklist={checklist}
                             checklistGroupSummary={checklistGroupSummary}
                             galleryItems={galleryItems}
+                            canSelectApprovalRequirements={Boolean(capabilities?.select_approval_requirements)}
+                            canReturnToLeads={Boolean(capabilities?.return_to_leads)}
                             onOpenPreview={(docId) => {
                                 setPreviewDocId(docId);
                                 setPreviewOpen(true);
@@ -476,12 +508,12 @@ export default function OpportunityShow({
                                     <CardTitle className="text-sm">Contract &amp; Loan Documentation ({documentations.length})</CardTitle>
                                     <CardDescription>Prepare contract references, record client confirmation &amp; signing, and attach draft/signed contracts.</CardDescription>
                                 </div>
-                                {capabilities.documentation && opportunity.opportunity_stage === 'contracted' && (
+                                {capabilities.documentation && (opportunity.canonical_opportunity_stage ?? opportunity.opportunity_stage) === 'processing_contract' && (
                                     <Button
                                         type="button"
                                         size="sm"
                                         variant="secondary"
-                                        onClick={() => router.post(`/opportunities/${opportunity.id}/transition`, { stage: 'awaiting_insurance', version_lock: opportunity.version_lock })}
+                                        onClick={() => router.post(`/opportunities/${opportunity.id}/transition`, { stage: 'processing_insurance', version_lock: opportunity.version_lock })}
                                     >
                                         Proceed to Processing Insurance
                                     </Button>
@@ -523,6 +555,26 @@ export default function OpportunityShow({
                                                 <option value="notarized">Notarized</option>
                                                 <option value="uploaded">Uploaded</option>
                                             </select>
+                                        </div>
+                                        <div>
+                                            <Label className="text-xs">PDC Collection</Label>
+                                            <select value={docForm.data.pdc_collection_status} onChange={(e) => docForm.setData('pdc_collection_status', e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                                                <option value="pending">Pending</option>
+                                                <option value="collected">Collected</option>
+                                                <option value="encoded">Encoded</option>
+                                            </select>
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <Label className="text-xs">Physical Custody Location</Label>
+                                            <Input value={docForm.data.physical_custody_location} onChange={(e) => docForm.setData('physical_custody_location', e.target.value)} placeholder="Vault / file room reference" />
+                                        </div>
+                                        <div className="sm:col-span-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.physical_file_transferred} onCheckedChange={(v) => docForm.setData('physical_file_transferred', v === true)} /> Physical file transferred</label>
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.amla_reported} onCheckedChange={(v) => docForm.setData('amla_reported', v === true)} /> AMLA reported</label>
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.cic_reported} onCheckedChange={(v) => docForm.setData('cic_reported', v === true)} /> CIC reported</label>
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.dst_reported} onCheckedChange={(v) => docForm.setData('dst_reported', v === true)} /> DST reported</label>
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.approval_notification_sent} onCheckedChange={(v) => docForm.setData('approval_notification_sent', v === true)} /> Approval notice sent</label>
+                                            <label className="flex items-center gap-2 text-xs"><Checkbox checked={docForm.data.insurance_quote_confirmed} onCheckedChange={(v) => docForm.setData('insurance_quote_confirmed', v === true)} /> Insurance quote confirmed</label>
                                         </div>
                                         <div>
                                             <Label className="text-xs">Contract Attachment Type</Label>

@@ -2,11 +2,13 @@ import { Link, router } from '@inertiajs/react';
 import {
     Briefcase,
     Building2,
+    Download,
     ExternalLink,
     FileText,
     Forward,
     GitBranch,
     History,
+    Image as ImageIcon,
     Landmark,
     Mail,
     MessageSquare,
@@ -21,10 +23,11 @@ import {
     User,
     X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DocumentPreviewModal, type GalleryDocumentItem } from '@/components/documents/DocumentPreviewModal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatDateTimeManila, formatPhp, formatStatusLabel } from '@/lib/format';
 
@@ -73,13 +76,14 @@ export function Contact360Workspace({
     const [bcc, setBcc] = useState('');
     const [showCcBcc, setShowCcBcc] = useState(false);
     const [attachments, setAttachments] = useState<File[]>([]);
-    const [replyTarget, setReplyTarget] = useState<{ id: number; mode: 'reply' | 'reply_all' | 'forward'; label: string } | null>(null);
+    const [replyTarget, setReplyTarget] = useState<{ id: number; mode: 'reply' | 'reply_all' | 'forward'; label: string; originalEmail: string } | null>(null);
     const [syncingEmail, setSyncingEmail] = useState(false);
     const [body, setBody] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+    const [attachmentPreview, setAttachmentPreview] = useState<{ url: string; name: string; mime: string; size?: number } | null>(null);
 
     useEffect(() => {
         if (initialAction === 'sms' || initialAction === 'email' || initialAction === 'note') {
@@ -91,15 +95,20 @@ export function Contact360Workspace({
         const msgs: Array<any> = [];
         for (const conv of conversations) {
             for (const m of conv.messages ?? []) {
-                msgs.push({ ...m, conversation_uuid: conv.uuid });
+                msgs.push({ ...m, thread_email: conv.contact_email, conversation_uuid: conv.uuid });
             }
         }
         const q = inboxSearch.trim().toLowerCase();
         return msgs
             .filter((m) => commFilter === 'all' || m.channel === commFilter)
             .filter((m) => !q || String(m.body ?? '').toLowerCase().includes(q) || String(m.subject ?? '').toLowerCase().includes(q))
-            .sort((a, b) => String(b.occurred_at ?? '').localeCompare(String(a.occurred_at ?? '')));
+            .sort((a, b) => String(a.occurred_at ?? '').localeCompare(String(b.occurred_at ?? '')) || Number(a.id) - Number(b.id));
     }, [conversations, commFilter, inboxSearch]);
+
+    const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, [allMessages.length]);
 
     const galleryItems = useMemo<GalleryDocumentItem[]>(() => {
         return documents.map((d) => ({
@@ -116,6 +125,9 @@ export function Contact360Workspace({
     const handleSend = (e: React.FormEvent) => {
         e.preventDefault();
         if (!body.trim() || !canCommunicate) return;
+        const isEmail = channel === 'email';
+        if (isEmail && !contactEmail) return;
+        if (changedRecipient && !window.confirm(`The original email address differs from the current contact. Send this message to ${contactEmail}? Review all copies before confirming.`)) return;
         setSending(true);
         setSendError(null);
 
@@ -124,11 +136,13 @@ export function Contact360Workspace({
             {
                 client_id: client.id,
                 channel,
+                expected_recipient: isEmail ? contactEmail : undefined,
+                confirm_recipient_change: changedRecipient,
                 subject: channel === 'email' ? subject.trim() || `Message regarding ${client.display_name}` : null,
                 cc: channel === 'email' && cc.trim() ? cc.trim() : null,
                 bcc: channel === 'email' && bcc.trim() ? bcc.trim() : null,
-                reply_to_message_id: replyTarget?.id ?? null,
-                action_mode: replyTarget?.mode ?? 'compose',
+                reply_to_message_id: isEmail ? replyTarget?.id ?? null : null,
+                action_mode: isEmail ? replyTarget?.mode ?? 'compose' : 'compose',
                 attachments: channel === 'email' && attachments.length > 0 ? attachments : undefined,
                 body: body.trim(),
             },
@@ -155,7 +169,9 @@ export function Contact360Workspace({
 
     const startEmailAction = (msg: any, mode: 'reply' | 'reply_all' | 'forward') => {
         setChannel('email');
-        setReplyTarget({ id: msg.id, mode, label: msg.subject || 'Email thread' });
+        setCc('');
+        setBcc('');
+        setReplyTarget({ id: msg.id, originalEmail: msg.metadata?.from_email ?? msg.thread_email ?? '', mode, label: msg.subject || 'Email thread' });
         const baseSubj = String(msg.subject || 'Message').replace(/^(Re:|Fwd:)\s*/i, '');
         setSubject(mode === 'forward' ? `Fwd: ${baseSubj}` : `Re: ${baseSubj}`);
         if (mode === 'reply_all' && Array.isArray(msg.metadata?.cc)) {
@@ -175,8 +191,9 @@ export function Contact360Workspace({
         });
     };
 
-    const contactPhone = client.individual_borrower?.phone ?? client.corporate_client?.phone ?? null;
-    const contactEmail = client.individual_borrower?.email ?? client.corporate_client?.email ?? null;
+    const contactPhone = client.phone ?? client.individual_borrower?.phone ?? client.corporate_client?.phone ?? null;
+    const contactEmail = client.email ?? client.individual_borrower?.email ?? client.corporate_client?.email ?? null;
+    const changedRecipient = channel === 'email' && !!replyTarget && replyTarget.originalEmail.toLowerCase() !== contactEmail?.toLowerCase();
     const initials = String(client.display_name || 'C')
         .split(' ')
         .slice(0, 2)
@@ -206,7 +223,7 @@ export function Contact360Workspace({
                             <p className="text-xs text-muted-foreground">
                                 CRO: {client.assigned_cro?.name ?? 'Unassigned'}
                                 {contactPhone ? ` • ${contactPhone}` : ''}
-                                {contactEmail ? ` • ${contactEmail}` : ''}
+                                {contactEmail && <span data-preserve-case> • {contactEmail}</span>}
                             </p>
                         </div>
                     </div>
@@ -428,7 +445,7 @@ export function Contact360Workspace({
                 </aside>
 
                 {/* Center Panel — Unified Conversations */}
-                <main className={`flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-4 ${fullHeight ? 'min-h-[420px] xl:h-full' : ''}`}>
+                <main className={`contact-inbox flex min-w-0 flex-1 flex-col rounded-xl border border-border bg-card p-4 ${fullHeight ? 'min-h-[420px] xl:h-full' : ''}`}>
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                         <div className="flex items-center gap-2">
                             <MessageSquare className="h-4 w-4 text-primary" />
@@ -471,76 +488,106 @@ export function Contact360Workspace({
                         </div>
                     </div>
 
-                    <div className={fullHeight ? 'min-h-[220px] flex-1 space-y-2.5 overflow-y-auto pr-1' : 'max-h-96 min-h-[220px] flex-1 space-y-2.5 overflow-y-auto pr-1'}>
+                    <div className={fullHeight ? 'min-h-[220px] flex-1 space-y-3 overflow-y-auto px-1 py-1' : 'max-h-96 min-h-[220px] flex-1 space-y-3 overflow-y-auto px-1 py-1'}>
                         {allMessages.length === 0 ? (
-                            <div className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-                                No communications recorded for this contact yet.
+                            <div className="flex min-h-44 h-full flex-col items-center justify-center gap-2 text-center text-xs text-muted-foreground">
+                                <MessageSquare className="mb-1 size-12 rounded-2xl bg-primary-subtle p-3 text-primary" />
+                                <strong className="text-sm text-foreground">No conversations yet</strong>
+                                <span>Messages, calls and notes will appear here.</span>
                             </div>
                         ) : (
-                            allMessages.map((msg) => {
-                                const isNote = msg.channel === 'note';
-                                const isInbound = msg.direction === 'inbound';
-                                return (
-                                    <div
-                                        key={msg.id}
-                                        className={`rounded-xl border p-3 text-xs ${
-                                            isNote
-                                                ? 'border-amber-500/30 bg-amber-500/10'
-                                                : isInbound
-                                                  ? 'border-border bg-muted/40'
-                                                  : 'border-primary/25 bg-primary-subtle/30'
-                                        }`}
-                                    >
-                                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                                            <div className="flex items-center gap-1.5">
-                                                <Badge variant="outline" className="text-[10px]">
-                                                    {msg.channel.toUpperCase()}
-                                                </Badge>
-                                                <span className="font-semibold text-foreground">
-                                                    {msg.sender?.name ?? (isInbound ? client.display_name : 'System')}
-                                                </span>
+                            <>
+                                {allMessages.map((msg) => {
+                                    const isNote = msg.channel === 'note';
+                                    const isInbound = msg.direction === 'inbound';
+                                    const alignClass = isNote ? 'justify-center' : isInbound ? 'justify-start' : 'justify-end';
+                                    const bubbleClass = isNote
+                                        ? 'w-fit max-w-[85%] rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5'
+                                        : isInbound
+                                          ? 'w-fit max-w-[78%] sm:max-w-[70%] rounded-2xl rounded-bl-sm border border-border bg-muted/60 px-3.5 py-2.5 shadow-2xs'
+                                          : 'w-fit max-w-[78%] sm:max-w-[70%] rounded-2xl rounded-br-sm border border-primary/25 bg-primary/15 px-3.5 py-2.5 shadow-2xs';
+                                    return (
+                                        <div key={msg.id} className={`flex ${alignClass}`}>
+                                            <div className={`${bubbleClass} text-xs`}>
+                                                <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Badge variant="outline" className="text-[10px]">
+                                                            {msg.channel.toUpperCase()}
+                                                        </Badge>
+                                                        <span className="font-semibold text-foreground">
+                                                            {msg.sender?.name ?? (isInbound ? client.display_name : 'System')}
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[10px] text-muted-foreground">
+                                                        {msg.occurred_at ? formatDateTimeManila(msg.occurred_at) : ''} • {msg.channel === 'email' && msg.status === 'sent' ? 'Accepted by SMTP' : formatStatusLabel(msg.status)}
+                                                    </span>
+                                                </div>
+                                                {msg.subject && <p className="mb-1 font-semibold text-foreground">{msg.subject}</p>}
+                                                {msg.metadata?.recipient_email && <p className="text-xs">To <span data-preserve-case>{msg.metadata.recipient_email}</span></p>}
+                                                <p data-preserve-case className="whitespace-pre-wrap break-words text-foreground">{msg.body}</p>
+                                                {msg.metadata?.cc?.length > 0 && (
+                                                    <p className="mt-1 text-[10px] text-muted-foreground">CC: {msg.metadata.cc.join(', ')}</p>
+                                                )}
+                                                {msg.metadata?.attachments?.length > 0 && (
+                                                    <div className="mt-2 flex flex-wrap gap-2">
+                                                        {msg.metadata.attachments.map((att: any, idx: number) => {
+                                                            const url = `/conversations/messages/${msg.id}/attachments/${idx}`;
+                                                            const isImg = String(att.mime ?? '').startsWith('image/');
+                                                            const sizeLabel = typeof att.size === 'number'
+                                                                ? att.size >= 1024 * 1024
+                                                                    ? `${(att.size / (1024 * 1024)).toFixed(1)} MB`
+                                                                    : `${Math.max(1, Math.round(att.size / 1024))} KB`
+                                                                : '';
+                                                            return (
+                                                                <button
+                                                                    key={idx}
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setAttachmentPreview({
+                                                                            url,
+                                                                            name: att.name || 'Attachment',
+                                                                            mime: String(att.mime ?? ''),
+                                                                            size: att.size,
+                                                                        })
+                                                                    }
+                                                                    className="group flex max-w-[220px] items-center gap-2 rounded-lg border border-border bg-background/90 px-2.5 py-1.5 text-left text-[11px] shadow-2xs transition hover:border-primary/60 hover:bg-background"
+                                                                >
+                                                                    {isImg ? (
+                                                                        <ImageIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                                                    ) : (
+                                                                        <Paperclip className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                                                    )}
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <p className="truncate font-medium text-foreground group-hover:text-primary">{att.name}</p>
+                                                                        {sizeLabel && <p className="text-[10px] text-muted-foreground">{sizeLabel}</p>}
+                                                                    </div>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                                {msg.failure_reason && (
+                                                    <p className="mt-1 text-[10px] text-destructive">{msg.failure_reason}</p>
+                                                )}
+                                                {canCommunicate && msg.channel === 'email' && isInbound && (
+                                                    <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-1.5">
+                                                        <button type="button" onClick={() => startEmailAction(msg, 'reply')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                            <Reply className="h-3 w-3" /> Reply
+                                                        </button>
+                                                        <button type="button" onClick={() => startEmailAction(msg, 'reply_all')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                            <ReplyAll className="h-3 w-3" /> Reply All
+                                                        </button>
+                                                        <button type="button" onClick={() => startEmailAction(msg, 'forward')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
+                                                            <Forward className="h-3 w-3" /> Forward
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
-                                            <span className="text-[10px] text-muted-foreground">
-                                                {msg.occurred_at ? formatDateTimeManila(msg.occurred_at) : ''} • {formatStatusLabel(msg.status)}
-                                            </span>
                                         </div>
-                                        {msg.subject && <p className="mb-1 font-semibold text-foreground">{msg.subject}</p>}
-                                        <p className="whitespace-pre-wrap text-foreground">{msg.body}</p>
-                                        {msg.metadata?.cc?.length > 0 && (
-                                            <p className="mt-1 text-[10px] text-muted-foreground">CC: {msg.metadata.cc.join(', ')}</p>
-                                        )}
-                                        {msg.metadata?.attachments?.length > 0 && (
-                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                {msg.metadata.attachments.map((att: any, idx: number) => (
-                                                    <Badge key={idx} variant="secondary" className="gap-1 text-[10px]">
-                                                        <Paperclip className="h-2.5 w-2.5" />
-                                                        {att.name}
-                                                    </Badge>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {msg.failure_reason && (
-                                            <p className="mt-1 text-[10px] text-destructive">{msg.failure_reason}</p>
-                                        )}
-                                        {msg.metadata?.delivery_note && (
-                                            <p className="mt-1 text-[10px] text-muted-foreground">{msg.metadata.delivery_note}</p>
-                                        )}
-                                        {canCommunicate && msg.channel === 'email' && (
-                                            <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/50 pt-1.5">
-                                                <button type="button" onClick={() => startEmailAction(msg, 'reply')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-                                                    <Reply className="h-3 w-3" /> Reply
-                                                </button>
-                                                <button type="button" onClick={() => startEmailAction(msg, 'reply_all')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-                                                    <ReplyAll className="h-3 w-3" /> Reply All
-                                                </button>
-                                                <button type="button" onClick={() => startEmailAction(msg, 'forward')} className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-                                                    <Forward className="h-3 w-3" /> Forward
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })
+                                    );
+                                })}
+                                <div ref={messagesEndRef} />
+                            </>
                         )}
                     </div>
 
@@ -584,6 +631,10 @@ export function Contact360Workspace({
                             </div>
                             {channel === 'email' && (
                                 <div className="space-y-1.5">
+                                    <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+                                        To <strong data-preserve-case className="break-all">{contactEmail || 'Add an email to this contact first'}</strong>
+                                        {changedRecipient && <p role="alert" className="mt-1 text-amber-700 dark:text-amber-300">The original sender differs. Check the recipient and any copies before sending.</p>}
+                                    </div>
                                     {replyTarget && (
                                         <div className="flex items-center justify-between rounded bg-muted/60 px-2.5 py-1 text-[11px]">
                                             <span>
@@ -631,7 +682,7 @@ export function Contact360Workspace({
                                     placeholder={channel === 'note' ? 'Add internal note...' : `Compose ${channel.toUpperCase()}...`}
                                     className="flex-1 rounded-md border border-input bg-background p-2 text-xs"
                                 />
-                                <Button type="submit" size="sm" disabled={sending || !body.trim()} className="h-9 gap-1.5">
+                                <Button type="submit" size="sm" disabled={sending || !body.trim() || (channel === 'email' && !contactEmail)} className="h-9 gap-1.5">
                                     <Send className="h-3.5 w-3.5" />
                                     Send
                                 </Button>
@@ -681,6 +732,50 @@ export function Contact360Workspace({
             </div>
 
             <DocumentPreviewModal open={previewOpen} onOpenChange={setPreviewOpen} initialDocumentId={previewDocId} items={galleryItems} />
+
+            <Dialog open={!!attachmentPreview} onOpenChange={(o) => !o && setAttachmentPreview(null)}>
+                <DialogContent className="max-w-4xl">
+                    <DialogHeader className="flex flex-row items-center justify-between gap-2 pr-6">
+                        <DialogTitle className="truncate text-sm">{attachmentPreview?.name}</DialogTitle>
+                        {attachmentPreview && (
+                            <a
+                                href={`${attachmentPreview.url}?download=1`}
+                                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted"
+                            >
+                                <Download className="h-3.5 w-3.5" /> Download
+                            </a>
+                        )}
+                    </DialogHeader>
+                    {attachmentPreview && (
+                        <div className="flex min-h-[300px] items-center justify-center overflow-hidden rounded-lg border border-border bg-muted/20 p-2">
+                            {attachmentPreview.mime.startsWith('image/') ? (
+                                <img
+                                    src={attachmentPreview.url}
+                                    alt={attachmentPreview.name}
+                                    className="max-h-[72dvh] max-w-full rounded object-contain"
+                                />
+                            ) : attachmentPreview.mime === 'application/pdf' || attachmentPreview.name.toLowerCase().endsWith('.pdf') ? (
+                                <iframe
+                                    src={attachmentPreview.url}
+                                    title={attachmentPreview.name}
+                                    className="h-[72dvh] w-full rounded border-0 bg-background"
+                                />
+                            ) : (
+                                <div className="space-y-2 p-6 text-center text-xs text-muted-foreground">
+                                    <FileText className="mx-auto h-8 w-8 text-muted-foreground/70" />
+                                    <p>Inline preview is not available for this file type ({attachmentPreview.mime || 'unknown'}).</p>
+                                    <a
+                                        href={`${attachmentPreview.url}?download=1`}
+                                        className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
+                                    >
+                                        <Download className="h-3.5 w-3.5" /> Download {attachmentPreview.name}
+                                    </a>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

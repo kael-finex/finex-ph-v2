@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\LoanApplication;
+use App\Models\LoanCalculation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ class LendingWorkspaceController extends Controller
         $signingStatus = trim((string) $request->query('signing_status', ''));
 
         $query = $this->scopedApplications($request->user())
-            ->where('opportunity_stage', 'contracted')
+            ->whereIn('opportunity_stage', ['processing_contract', 'contracted'])
             ->whereNull('disbursed_outcome')
             ->with([
                 'primaryClient:id,client_code,display_name',
@@ -104,7 +105,7 @@ class LendingWorkspaceController extends Controller
             && ! $user->hasAnyRole(['Developer', 'Chief Executive Officer', 'Chief Operating Officer', 'Credit Assessment Department']);
 
         $query = $this->scopedApplications($user)
-            ->where('opportunity_stage', 'awaiting_insurance')
+            ->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])
             ->whereNull('disbursed_outcome')
             ->with([
                 'primaryClient:id,client_code,display_name',
@@ -170,7 +171,7 @@ class LendingWorkspaceController extends Controller
                 if ($outcome === 'disbursed') {
                     $q->whereNotNull('disbursed_outcome');
                 } else {
-                    $q->where('opportunity_stage', 'for_disbursement')->whereNull('disbursed_outcome');
+                    $q->whereIn('opportunity_stage', ['disbursement', 'for_disbursement'])->whereNull('disbursed_outcome');
                 }
             })
             ->with([
@@ -204,6 +205,10 @@ class LendingWorkspaceController extends Controller
             : collect();
 
         $applications->getCollection()->transform(function (LoanApplication $app) {
+            $latestCalculation = LoanCalculation::query()
+                ->where('loan_application_id', $app->id)
+                ->latest('version_no')
+                ->first();
             $contractReady = $app->documentation?->signing_status === 'signed'
                 && $app->documentation?->client_approval_status === 'client_approved';
             $signatureEvidence = (bool) $app->documentation?->signed_contract_document_id;
@@ -232,6 +237,7 @@ class LendingWorkspaceController extends Controller
                 'insurance_ready' => $insuranceReady,
                 'approval_ready' => $approvalReady,
                 'latest_disbursement' => $latestDisb,
+                'latest_calculation' => $latestCalculation,
                 'missing_prerequisites' => $missing,
                 'is_ready' => count($missing) === 0,
             ]);
@@ -245,6 +251,7 @@ class LendingWorkspaceController extends Controller
             'filters' => ['search' => $search, 'outcome' => $outcome],
             'canPrepare' => $request->user()?->can('disbursements.prepare') ?? false,
             'canApprove' => $request->user()?->can('disbursements.approve') ?? false,
+            'canRelease' => $request->user()?->can('disbursements.release') ?? false,
         ]);
     }
 
@@ -257,7 +264,7 @@ class LendingWorkspaceController extends Controller
 
         $query = $this->scopedApplications($request->user())
             ->where(fn ($q) => $q
-                ->whereIn('opportunity_stage', ['new', 'scheduled'])
+                ->whereIn('opportunity_stage', ['review', 'verification', 'for_schedule', 'scheduled', 'new'])
                 ->orWhereHas('investigations'))
             ->whereNull('disbursed_outcome')
             ->with([
@@ -301,7 +308,7 @@ class LendingWorkspaceController extends Controller
         if (! $hasGlobalScope) {
             if ($user->hasRole('Human Resources')) {
                 $query->where(fn ($q) => $q
-                    ->where('opportunity_stage', 'awaiting_insurance')
+                    ->whereIn('opportunity_stage', ['processing_insurance', 'awaiting_insurance'])
                     ->orWhereHas('insuranceRecords', fn ($iq) => $iq->where('assigned_to', $user->id)));
             } elseif ($user->hasRole('Credit Investigator')) {
                 $query->whereHas('investigations', fn ($q) => $q->where('assigned_investigator_id', $user->id));

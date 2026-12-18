@@ -12,15 +12,22 @@ export default function LendingDisbursementWorkspace({
     applications,
     history = [],
     filters,
+    canPrepare = false,
+    canApprove = false,
+    canRelease = false,
 }: {
     applications: { data: Array<any>; total: number };
     history: Array<any>;
     filters: { search: string; outcome: string };
+    canPrepare?: boolean;
+    canApprove?: boolean;
+    canRelease?: boolean;
 }) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [outcome, setOutcome] = useState(filters.outcome ?? 'pending');
     const [previewOpen, setPreviewOpen] = useState(false);
     const [previewDocId, setPreviewDocId] = useState<number | null>(null);
+    const [releaseReferences, setReleaseReferences] = useState<Record<number, string>>({});
 
     const galleryItems = useMemo<GalleryDocumentItem[]>(() => {
         const items: GalleryDocumentItem[] = [];
@@ -159,6 +166,50 @@ export default function LendingDisbursementWorkspace({
                                                     {d.title}
                                                 </Button>
                                             ))}
+                                        </div>
+                                    )}
+
+                                    {canPrepare && !r.latest_disbursement && r.latest_calculation && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => router.post(`/lending/applications/${app.id}/disbursements/prepare`, {
+                                                loan_calculation_id: r.latest_calculation.id,
+                                                idempotency_key: `disbursement-${app.id}-${r.latest_calculation.id}`,
+                                            })}
+                                        >
+                                            Prepare Disbursement Request
+                                        </Button>
+                                    )}
+                                    {r.latest_disbursement?.status === 'pending_approval' && canApprove && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => router.post(`/lending/disbursements/${r.latest_disbursement.id}/approve`)}
+                                        >
+                                            Approve Release Request
+                                        </Button>
+                                    )}
+                                    {r.latest_disbursement?.status === 'approved' && canRelease && r.latest_calculation && (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Input
+                                                value={releaseReferences[app.id] ?? ''}
+                                                onChange={(e) => setReleaseReferences((current) => ({ ...current, [app.id]: e.target.value }))}
+                                                placeholder="Cheque / transfer reference"
+                                                className="h-8 w-56 text-xs"
+                                            />
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                disabled={!releaseReferences[app.id]?.trim()}
+                                                onClick={() => router.post(`/lending/disbursements/${r.latest_disbursement.id}/release`, {
+                                                    loan_calculation_id: r.latest_calculation.id,
+                                                    payment_reference: releaseReferences[app.id].trim(),
+                                                })}
+                                            >
+                                                Release &amp; Book Loan
+                                            </Button>
                                         </div>
                                     )}
                                 </div>

@@ -1,12 +1,15 @@
+import { ContactRound } from 'lucide-react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Building2,
     ExternalLink,
+    Eye,
     LayoutGrid,
     List,
     Mail,
     Maximize2,
     Minimize2,
+    Pencil,
     Phone,
     Plus,
     Search,
@@ -30,6 +33,7 @@ export default function ContactsDirectoryPage({
     cros = [],
     filters,
     canCreate = false,
+    canEdit = false,
     canDelete = false,
 }: {
     clients: {
@@ -42,6 +46,7 @@ export default function ContactsDirectoryPage({
     cros: Array<{ id: number; name: string }>;
     filters: Record<string, any>;
     canCreate?: boolean;
+    canEdit?: boolean;
     canDelete?: boolean;
 }) {
     const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
@@ -86,6 +91,25 @@ export default function ContactsDirectoryPage({
         router.get('/lending/clients', clean, { preserveState: true, preserveScroll: true });
     };
 
+    const [previewContact, setPreviewContact] = useState<any | null>(null);
+    const [editContact, setEditContact] = useState<any | null>(null);
+    const editForm = useForm({
+        display_name: '',
+        email: '',
+        phone: '',
+        assigned_cro_id: '',
+    });
+
+    const openEditModal = (c: any) => {
+        editForm.setData({
+            display_name: c.display_name ?? '',
+            email: c.email ?? c.individual_borrower?.email ?? c.corporate_client?.email ?? '',
+            phone: c.phone ?? c.individual_borrower?.phone ?? c.corporate_client?.phone ?? '',
+            assigned_cro_id: c.assigned_cro?.id ? String(c.assigned_cro.id) : '',
+        });
+        setEditContact(c);
+    };
+
     const openContactPage = (clientId: number, action?: 'sms' | 'email' | 'call') => {
         const url = action ? `/lending/clients/${clientId}?action=${action}` : `/lending/clients/${clientId}`;
         router.visit(url);
@@ -96,15 +120,15 @@ export default function ContactsDirectoryPage({
             <Head title="Contacts | FINEX.PH" />
 
             {/* Header & Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
-                <div>
-                    <h1 className="text-lg font-bold tracking-tight sm:text-xl">Contacts</h1>
+            <div className="crm-tools shrink-0">
+                <div className="crm-heading"><span><ContactRound size={21} /></span><div>
+                    <h1>Contacts <small>{clients.total}</small></h1>
                     <p className="text-xs text-muted-foreground">
-                        Canonical borrower &amp; corporate contacts directory ({clients.total} contacts)
+                        Manage individual and business relationships.
                     </p>
-                </div>
+                </div></div>
 
-                <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+                <div className="crm-filters">
                     <div className="relative min-w-[180px] flex-1 sm:w-64">
                         <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
                         <Input
@@ -191,8 +215,8 @@ export default function ContactsDirectoryPage({
             ) : viewMode === 'grid' ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {clients.data.map((c) => {
-                        const phone = c.individual_borrower?.phone ?? c.corporate_client?.phone ?? null;
-                        const email = c.individual_borrower?.email ?? c.corporate_client?.email ?? null;
+                        const phone = c.phone ?? c.individual_borrower?.phone ?? c.corporate_client?.phone ?? null;
+                        const email = c.email ?? c.individual_borrower?.email ?? c.corporate_client?.email ?? null;
                         return (
                             <div
                                 key={c.id}
@@ -228,14 +252,14 @@ export default function ContactsDirectoryPage({
                                         {email && (
                                             <p className="flex items-center gap-1.5 truncate">
                                                 <Mail className="h-3 w-3 shrink-0" />
-                                                {email}
+                                                <span data-preserve-case>{email}</span>
                                             </p>
                                         )}
                                         <p className="truncate">CRO: {c.assigned_cro?.name ?? 'Unassigned'}</p>
                                     </div>
                                 </div>
 
-                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[11px]">
+                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-[11px]" onClick={(e) => e.stopPropagation()}>
                                     <div className="flex items-center gap-2 text-muted-foreground">
                                         <span>{c.active_leads_count ?? 0} Leads</span>
                                         <span>•</span>
@@ -243,9 +267,33 @@ export default function ContactsDirectoryPage({
                                         <span>•</span>
                                         <span>{c.active_loans_count ?? 0} Loans</span>
                                     </div>
-                                    {(c.unread_conversations_count ?? 0) > 0 && (
-                                        <Badge className="text-[10px]">{c.unread_conversations_count} unread</Badge>
-                                    )}
+                                    <div className="flex items-center gap-1">
+                                        {(c.unread_conversations_count ?? 0) > 0 && (
+                                            <Badge className="text-[10px]">{c.unread_conversations_count} unread</Badge>
+                                        )}
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-6 w-6"
+                                            aria-label={`Preview ${c.display_name}`}
+                                            onClick={() => setPreviewContact(c)}
+                                        >
+                                            <Eye className="h-3.5 w-3.5" />
+                                        </Button>
+                                        {canEdit && (
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="ghost"
+                                                className="h-6 w-6"
+                                                aria-label={`Edit ${c.display_name}`}
+                                                onClick={() => openEditModal(c)}
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                            </Button>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         );
@@ -267,11 +315,12 @@ export default function ContactsDirectoryPage({
                         </thead>
                         <tbody className="divide-y divide-border">
                             {clients.data.map((c) => {
-                                const phone = c.individual_borrower?.phone ?? c.corporate_client?.phone ?? '';
-                                const email = c.individual_borrower?.email ?? c.corporate_client?.email ?? '';
+                                const phone = c.phone ?? c.individual_borrower?.phone ?? c.corporate_client?.phone ?? '';
+                                const email = c.email ?? c.individual_borrower?.email ?? c.corporate_client?.email ?? '';
                                 return (
                                     <tr key={c.id} onClick={() => openContactPage(c.id)} className="cursor-pointer hover:bg-muted/40">
                                         <td className="px-3 py-2.5">
+                                            <span className="contact-monogram">{c.display_name.trim().slice(0, 1)}</span>
                                             <p className="font-semibold text-foreground">{c.display_name}</p>
                                             <p className="font-mono text-[10px] text-muted-foreground">{c.client_code}</p>
                                         </td>
@@ -279,7 +328,7 @@ export default function ContactsDirectoryPage({
                                             <Badge variant="outline" className="text-[10px]">{formatStatusLabel(c.client_type)}</Badge>
                                         </td>
                                         <td className="px-3 py-2.5 text-muted-foreground">
-                                            {phone || email ? `${phone}${phone && email ? ' • ' : ''}${email}` : '—'}
+                                            <div data-preserve-case>{phone || '—'}</div><div data-preserve-case className="text-xs">{email}</div>
                                         </td>
                                         <td className="px-3 py-2.5 text-muted-foreground">{c.assigned_cro?.name ?? 'Unassigned'}</td>
                                         <td className="px-3 py-2.5 text-muted-foreground">
@@ -290,6 +339,28 @@ export default function ContactsDirectoryPage({
                                         </td>
                                         <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                                             <div className="inline-flex items-center gap-1">
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    className="h-7 w-7"
+                                                    aria-label={`Preview ${c.display_name}`}
+                                                    onClick={() => setPreviewContact(c)}
+                                                >
+                                                    <Eye className="h-3.5 w-3.5" />
+                                                </Button>
+                                                {canEdit && (
+                                                    <Button
+                                                        type="button"
+                                                        size="icon"
+                                                        variant="ghost"
+                                                        className="h-7 w-7"
+                                                        aria-label={`Edit ${c.display_name}`}
+                                                        onClick={() => openEditModal(c)}
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
                                                 <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'sms')}>SMS</Button>
                                                 <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'email')}>Email</Button>
                                                 <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => openContactPage(c.id, 'call')}>Call</Button>
@@ -454,6 +525,132 @@ export default function ContactsDirectoryPage({
                         <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
                             <Button type="submit" disabled={createForm.processing}>Create Contact</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!previewContact} onOpenChange={(o) => !o && setPreviewContact(null)}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>{previewContact?.display_name}</DialogTitle>
+                        <DialogDescription>
+                            {previewContact?.client_code} • {formatStatusLabel(previewContact?.client_type)}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {previewContact && (
+                        <div className="space-y-3 text-xs">
+                            <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-muted/20 p-3">
+                                <div>
+                                    <p className="text-muted-foreground">Email</p>
+                                    <p className="font-medium text-foreground">
+                                        {previewContact.email ?? previewContact.individual_borrower?.email ?? previewContact.corporate_client?.email ?? '—'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Phone</p>
+                                    <p className="font-medium text-foreground">
+                                        {previewContact.phone ?? previewContact.individual_borrower?.phone ?? previewContact.corporate_client?.phone ?? '—'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Assigned CRO</p>
+                                    <p className="font-medium text-foreground">{previewContact.assigned_cro?.name ?? 'Unassigned'}</p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Pipeline</p>
+                                    <p className="font-medium text-foreground">
+                                        {previewContact.active_leads_count ?? 0} Leads • {previewContact.active_opportunities_count ?? 0} Deals • {previewContact.active_loans_count ?? 0} Loans
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    <DialogFooter className="flex-wrap gap-2">
+                        {canEdit && previewContact && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    const target = previewContact;
+                                    setPreviewContact(null);
+                                    openEditModal(target);
+                                }}
+                            >
+                                <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit Contact
+                            </Button>
+                        )}
+                        {previewContact && (
+                            <Button type="button" size="sm" onClick={() => openContactPage(previewContact.id)}>
+                                Open Full 360°
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!editContact} onOpenChange={(o) => !o && setEditContact(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Edit Contact</DialogTitle>
+                        <DialogDescription>{editContact?.client_code}</DialogDescription>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!editContact) return;
+                            editForm.patch(`/lending/clients/${editContact.id}`, {
+                                preserveScroll: true,
+                                onSuccess: () => setEditContact(null),
+                            });
+                        }}
+                        className="space-y-3"
+                    >
+                        <div className="space-y-1">
+                            <Label htmlFor="edit-contact-name">Display / Business Name *</Label>
+                            <Input
+                                id="edit-contact-name"
+                                value={editForm.data.display_name}
+                                onChange={(e) => editForm.setData('display_name', e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="edit-contact-email">Email</Label>
+                            <Input
+                                id="edit-contact-email"
+                                type="email"
+                                value={editForm.data.email}
+                                onChange={(e) => editForm.setData('email', e.target.value)}
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="edit-contact-phone">Phone</Label>
+                            <Input
+                                id="edit-contact-phone"
+                                value={editForm.data.phone}
+                                onChange={(e) => editForm.setData('phone', e.target.value)}
+                            />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="edit-contact-cro">Assigned CRO</Label>
+                            <select
+                                id="edit-contact-cro"
+                                value={editForm.data.assigned_cro_id}
+                                onChange={(e) => editForm.setData('assigned_cro_id', e.target.value)}
+                                className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                            >
+                                <option value="">Unassigned</option>
+                                {cros.map((cro) => (
+                                    <option key={cro.id} value={String(cro.id)}>{cro.name}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setEditContact(null)}>Cancel</Button>
+                            <Button type="submit" disabled={editForm.processing}>
+                                {editForm.processing ? 'Saving...' : 'Save Changes'}
+                            </Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>

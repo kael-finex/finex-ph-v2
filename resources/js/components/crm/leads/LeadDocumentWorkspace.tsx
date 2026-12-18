@@ -34,6 +34,7 @@ export function LeadDocumentWorkspace({
     canVerifyChecklist,
     onPreviewItem,
     onOpenGallery,
+    approvalRequiredCatalogItemIds = [],
 }: {
     lead: any;
     checklistItems: Array<any>;
@@ -41,6 +42,7 @@ export function LeadDocumentWorkspace({
     canVerifyChecklist: boolean;
     onPreviewItem: (item: any) => void;
     onOpenGallery: () => void;
+    approvalRequiredCatalogItemIds?: number[];
 }) {
     const { can } = usePermissions();
     const canUpload = can('documents.upload') || can('crm.update');
@@ -74,7 +76,12 @@ export function LeadDocumentWorkspace({
             const isSuperseded = Boolean(item.superseded_at);
             const itemPack = isSuperseded ? 'superseded' : (item.pack_group || 'endorsement');
             if (packFilter !== 'all' && itemPack !== packFilter) return false;
-            if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+            if (statusFilter === 'missing' && !['pending', 'missing'].includes(item.status)) return false;
+            if (statusFilter === 'collected' && !['received', 'collected'].includes(item.status)) return false;
+            if (statusFilter === 'verified' && item.status !== 'verified') return false;
+            if (statusFilter === 'rejected' && !['rejected', 'resubmission_required'].includes(item.status)) return false;
+            if (statusFilter === 'not_applicable' && item.status !== 'not_applicable') return false;
+            if (statusFilter === 'required_for_approval' && !approvalRequiredCatalogItemIds.includes(item.requirement_catalog_item_id)) return false;
             if (!q) return true;
             const hay = `${item.requirement_code ?? ''} ${item.title ?? ''} ${item.category ?? ''}`.toLowerCase();
             return hay.includes(q);
@@ -163,6 +170,7 @@ export function LeadDocumentWorkspace({
             status: item.status,
             isDraft: Boolean(item.is_draft),
             isOptional: item.requirement_level === 'optional' || item.requirement_level === 'if_applicable',
+            isRequiredForApproval: approvalRequiredCatalogItemIds.includes(item.requirement_catalog_item_id),
             isSuperseded: Boolean(item.superseded_at),
             remarks: item.remarks,
             documentId: item.document?.id ?? item.document_id ?? null,
@@ -180,8 +188,28 @@ export function LeadDocumentWorkspace({
         };
     };
 
+    const actionRequiredItems = useMemo(
+        () => checklistItems.filter((item) => !item.superseded_at && ['rejected', 'resubmission_required'].includes(item.status)),
+        [checklistItems],
+    );
+
     return (
         <div data-testid="lead-requirements-workspace" className="space-y-4">
+            {actionRequiredItems.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs">
+                    <div className="space-y-0.5">
+                        <p className="font-semibold text-foreground">
+                            Action Required: {actionRequiredItems.length} requirement(s) flagged as Rejected or Resubmission Required
+                        </p>
+                        <p className="text-muted-foreground">
+                            Review the CAD remarks on each flagged card below and upload replacement documents before re-submitting.
+                        </p>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => setStatusFilter('rejected')}>
+                        Filter Flagged ({actionRequiredItems.length})
+                    </Button>
+                </div>
+            )}
             {/* Dual Progress Cards */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-border bg-card p-4">
@@ -244,7 +272,11 @@ export function LeadDocumentWorkspace({
                         <option value="missing">Missing</option>
                         <option value="collected">Collected</option>
                         <option value="verified">Verified</option>
-                        <option value="rejected">Rejected</option>
+                        <option value="rejected">Rejected / Resubmission</option>
+                        <option value="not_applicable">Not Applicable</option>
+                        {approvalRequiredCatalogItemIds.length > 0 && (
+                            <option value="required_for_approval">Required for Approval</option>
+                        )}
                     </select>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
