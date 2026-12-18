@@ -109,23 +109,23 @@ function KanbanCardBody({
                 <MoreVertical className="hidden size-4 text-slate-400 sm:block" />
             </div>
 
-            <p className="mt-3 line-clamp-2 text-xl font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
+            <p className="mt-2 line-clamp-2 text-lg font-bold leading-tight text-slate-900 group-hover:text-primary dark:text-slate-50">
                 {card.title}
             </p>
 
-            {returned && <div className="mt-2 flex items-center gap-2 text-sm font-semibold text-amber-500"><span className="text-xl">↩</span>Returned from Opportunity</div>}
+            {returned && <div className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber-500"><span className="text-lg">↩</span>Returned from Opportunity</div>}
 
-            <div className="my-4 grid grid-cols-[1fr_auto] items-center gap-3 border-y border-slate-200/80 py-4 dark:border-slate-600/70">
+            <div className="my-3 grid grid-cols-[1fr_auto] items-center gap-2 border-y border-slate-200/80 py-3 dark:border-slate-600/70">
                 <div className="flex min-w-0 items-center gap-3">
-                    {employee?.avatar ? <img src={employee.avatar} alt="" className="size-11 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-600" /> : <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
+                    {employee?.avatar ? <img src={employee.avatar} alt="" className="size-9 shrink-0 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-600" /> : <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100">{initials}</span>}
                     <div className="min-w-0">
-                        <p className="truncate text-base font-bold text-slate-900 dark:text-slate-50">{employeeName}</p>
-                        <p className="truncate text-sm text-slate-600 dark:text-slate-300">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
+                        <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-50">{employeeName}</p>
+                        <p className="truncate text-xs text-slate-600 dark:text-slate-300">{employeeRole}{card.department ? ` · ${card.department}` : ''}</p>
                     </div>
                 </div>
                 <div className="flex min-w-0 items-center gap-2 border-l border-slate-300 pl-3 dark:border-slate-600">
-                    <ShieldCheck className="size-6 shrink-0 text-slate-700 dark:text-slate-200" />
-                    <div className="min-w-0"><p className="text-[11px] text-slate-500 dark:text-slate-400">Required Role</p><p className="max-w-32 text-sm font-bold leading-tight text-slate-800 dark:text-slate-100">{card.required_role ?? employeeRole}</p></div>
+                    <ShieldCheck className="size-5 shrink-0 text-slate-700 dark:text-slate-200" />
+                    <div className="min-w-0"><p className="text-[10px] text-slate-500 dark:text-slate-400">Required Role</p><p className="max-w-32 text-xs font-bold leading-tight text-slate-800 dark:text-slate-100">{card.required_role ?? employeeRole}</p></div>
                 </div>
             </div>
 
@@ -140,33 +140,33 @@ function KanbanCardBody({
             {card.progress && card.progress.total > 0 && (
                 <div className="space-y-3 text-sm">
                     <div className="flex items-center justify-between gap-2 text-slate-700 dark:text-slate-200">
-                        <span className="flex items-center gap-2 text-base"><FileText className="size-5" />Requirements</span>
-                        <span className="font-semibold tabular-nums">{card.progress.collected} / {card.progress.total} ({card.progress.collectionPercent}%)</span>
+                        <span className="flex items-center gap-1.5 text-sm"><FileText className="size-4" />Requirements</span>
+                        <span className="text-sm font-semibold tabular-nums">{card.progress.collected} / {card.progress.total} ({card.progress.collectionPercent}%)</span>
                     </div>
                     <div className="h-3 w-full overflow-hidden rounded-full bg-slate-300 dark:bg-slate-600">
                         <div className="h-full rounded-full bg-emerald-400 transition-all dark:bg-emerald-400" style={{ width: `${card.progress.collectionPercent}%` }} />
                     </div>
                     <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                        <span className="flex items-center gap-2"><CheckCircle2 className="size-5" />Verified: {card.progress.verificationPercent}%</span>
-                        <span className="flex items-center gap-2"><Layers3 className="size-5" />Missing: {card.progress.missing}</span>
+                        <span className="flex items-center gap-1.5 text-xs"><CheckCircle2 className="size-4" />Verified: {card.progress.verificationPercent}%</span>
+                        <span className="flex items-center gap-1.5 text-xs"><Layers3 className="size-4" />Missing: {card.progress.missing}</span>
                     </div>
                 </div>
             )}
 
             {card.quick_action && (
-                <div className="mt-5">
+                <div className="mt-3">
                     <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-11 w-full rounded-xl border-emerald-400 bg-emerald-900/80 text-base font-bold text-white hover:bg-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-50"
+                        className="h-9 w-full rounded-lg border-emerald-400 bg-emerald-900/80 text-sm font-bold text-white hover:bg-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-50"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                             e.stopPropagation();
                             router.visit(card.quick_action!.href);
                         }}
                     >
-                        {card.quick_action.label.toLowerCase().includes('upload') ? <Upload className="mr-2 size-5" /> : <FileSearch className="mr-2 size-5" />}{card.quick_action.label}
+                        {card.quick_action.label.toLowerCase().includes('upload') ? <Upload className="mr-1.5 size-4" /> : <FileSearch className="mr-1.5 size-4" />}{card.quick_action.label}
                     </Button>
                 </div>
             )}
@@ -175,31 +175,31 @@ function KanbanCardBody({
                 <div className="flex items-center gap-2.5">
                     {typeof card.documents_count === 'number' && (
                         <span className="inline-flex items-center gap-1.5" title="Documents">
-                            <FileText className="size-5" />
+                            <FileText className="size-4" />
                             {card.documents_count}
                         </span>
                     )}
                     {typeof card.tasks_count === 'number' && (
                         <span className="inline-flex items-center gap-1" title="Tasks">
-                            <ShieldCheck className="size-5" />
+                            <ShieldCheck className="size-4" />
                             {card.tasks_count}
                         </span>
                     )}
                     {typeof card.comments_count === 'number' && (
                         <span className="inline-flex items-center gap-1" title="Internal updates">
-                            <MessageCircle className="size-5" />
+                            <MessageCircle className="size-4" />
                             {card.comments_count}
                         </span>
                     )}
                     {typeof card.attachments_count === 'number' && (
                         <span className="inline-flex items-center gap-1" title="Attachments">
-                            <Paperclip className="size-5" />
+                            <Paperclip className="size-4" />
                             {card.attachments_count}
                         </span>
                     )}
                     {card.due_at && (
                         <span className="inline-flex items-center gap-1" title="Follow-up / Due">
-                            <CalendarClock className="size-5" />
+                            <CalendarClock className="size-4" />
                             {String(card.due_at).slice(0, 10)}
                         </span>
                     )}
@@ -266,7 +266,7 @@ function DraggableCard({
                 }
             }}
             data-testid={`kanban-card-${card.id}`}
-            className={`group ${card.can_move === false ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} touch-none rounded-2xl border border-slate-300/80 bg-white p-5 text-sm text-slate-900 shadow-lg shadow-slate-900/5 transition-all select-none hover:border-emerald-400 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-ring dark:border-slate-600 dark:bg-[#0d2028] dark:text-slate-100 dark:shadow-black/20 ${
+            className={`group ${card.can_move === false ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'} touch-none rounded-xl border border-slate-300/80 bg-white p-3.5 text-sm text-slate-900 shadow-lg shadow-slate-900/5 transition-all select-none hover:border-emerald-400 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-ring dark:border-slate-600 dark:bg-[#0d2028] dark:text-slate-100 dark:shadow-black/20 ${
                 isDragging ? 'border-dashed border-primary/60 opacity-30' : ''
             }`}
         >
