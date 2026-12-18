@@ -169,17 +169,32 @@
         & .finex-record-icon { display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center; border-radius: 15px; background: var(--primary-subtle); color: var(--primary); }
         & .finex-record-header [aria-label^="Open profile"] { padding: 4px 8px; font-size: 15px; font-weight: 600; }
         & .finex-record-meta span { white-space: nowrap; }
+        & .finex-record-panels { gap: 12px; padding: 12px; background: color-mix(in srgb, var(--canvas) 94%, var(--line)); }
+        & .finex-record-panels > section { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
         & [aria-label="Record details"] { background: var(--canvas); }
         & [aria-label="Record details"] > div > nav { width: 270px; padding: 16px 12px; background: color-mix(in srgb, var(--card) 88%, var(--canvas)); }
         & [aria-label="Record details"] > div > nav button { min-height: 48px; border-radius: 11px; padding: 11px 14px; font-size: 13px; }
         & [aria-label="Record details"] > div > nav button:first-child { background: var(--primary-subtle); color: var(--primary); }
         & [aria-label="Record details"] > div > div { padding: 16px; }
         & [aria-label="Record details"] [data-slot="card"] { border-radius: 14px; background: color-mix(in srgb, var(--card) 94%, var(--canvas)); }
+        & .finex-record-form > .rounded-xl.bg-card:first-child > div:first-child { display: none; }
+        & .finex-section-heading { display: flex; align-items: center; gap: 12px; margin: -2px 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+        & .finex-section-heading > span { display: grid; width: 42px; height: 42px; place-items: center; flex: 0 0 42px; border-radius: 11px; background: var(--primary-subtle); color: var(--primary); }
+        & .finex-section-heading h3 { font-size: 18px; font-weight: 700; }
+        & .finex-section-heading p { margin-top: 2px; font-size: 12px; color: var(--muted-foreground); }
+        & .finex-form-footer { position: sticky; bottom: -16px; z-index: 3; margin-inline: -16px; padding: 14px 16px; background: color-mix(in srgb, var(--card) 96%, transparent); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
         & [aria-label="Collaboration panel"] { border-left: 1px solid var(--line); background: var(--canvas); }
         & [aria-label="Collaboration panel"] > div:first-child { padding: 10px 14px; border-bottom: 1px solid var(--line); }
         & [aria-label="Collaboration panel"] > div:first-child button { min-height: 38px; border-radius: 9px; font-size: 12px; }
         & [aria-label="Collaboration panel"] > div:nth-child(2) { padding: 18px; }
         & [aria-label="Collaboration panel"] form input { min-height: 42px; border-radius: 10px; }
+        & .finex-collab-tabs button { position: relative; min-height: 40px; color: var(--muted-foreground); }
+        & .finex-collab-tabs button.finex-collab-active { color: var(--primary); background: var(--primary-subtle); }
+        & .finex-collab-tabs button.finex-collab-active::after { position: absolute; right: 8px; bottom: -9px; left: 8px; height: 2px; background: var(--primary); content: ''; }
+        & .finex-composer { padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--card) 88%, var(--canvas)); }
+        & .finex-composer input { border: 0; background: transparent; box-shadow: none; }
+        & .finex-update-card { overflow: hidden; background: color-mix(in srgb, var(--card) 95%, var(--canvas)); border-color: var(--line); }
+        & .finex-update-actions { background: color-mix(in srgb, var(--canvas) 50%, transparent); }
     }
 }
 
@@ -193,6 +208,10 @@ body:has([data-workspace]) [data-slot="dialog-overlay"] { background: #061c26a6;
 @media (max-width: 767px) {
     [data-workspace] .crm-tools { padding: 12px; }
     [data-workspace] .crm-filters > form { flex-basis: 100%; }
+    [data-workspace] .finex-record-modal [data-slot="dialog-header"] { padding: 14px 16px; }
+    [data-workspace] .finex-record-modal .finex-record-icon { width: 44px; height: 44px; flex-basis: 44px; }
+    [data-workspace] .finex-record-modal .finex-record-panels { padding: 8px; }
+    [data-workspace] .finex-record-modal .finex-section-heading h3 { font-size: 16px; }
 }
 @media print {
     [data-workspace] { --canvas: white; --lift: none; }
