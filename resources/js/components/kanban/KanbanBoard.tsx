@@ -505,6 +505,15 @@ export function KanbanBoard({
                 className={`flex min-h-0 gap-4 overflow-x-auto pb-2 ${
                     fullHeight ? 'min-h-[24rem] flex-1' : ''
                 }`}
+                onWheel={(event) => {
+                    // Ctrl + wheel is an intentional board navigation gesture.
+                    // Prevent the browser's native zoom gesture and translate
+                    // vertical wheel movement into horizontal board scrolling.
+                    if (!event.ctrlKey) return;
+
+                    event.preventDefault();
+                    event.currentTarget.scrollLeft += event.deltaY || event.deltaX;
+                }}
             >
                 {columns.map((col) => (
                     <DroppableColumn

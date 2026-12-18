@@ -108,6 +108,33 @@ class OfficialRolesSimplificationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_inertia_unauthorized_lead_mutation_returns_to_workspace_with_flash_error(): void
+    {
+        $owner = User::factory()->create(['account_status' => 'active']);
+        $owner->assignRole('Client Relations Officer');
+        $other = User::factory()->create(['account_status' => 'active']);
+        $other->assignRole('Client Relations Officer');
+
+        $lead = Lead::query()->create([
+            'company_or_name' => 'Assigned Lead Corp',
+            'lead_source' => 'referral',
+            'stage' => 'new',
+            'assigned_cro_id' => $owner->id,
+        ]);
+
+        $this->actingAs($other)
+            ->withHeaders([
+                'X-Inertia' => 'true',
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'text/html, application/xhtml+xml',
+            ])
+            ->put("/crm/leads/{$lead->id}", ['company_or_name' => 'Unauthorized mutation'])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Only the assigned officer or an authorized supervisor may update this Lead.');
+
+        $this->assertSame('Assigned Lead Corp', $lead->fresh()->company_or_name);
+    }
+
     public function test_opportunity_stage_transitions_enforce_target_docx_roles(): void
     {
         $cad = User::factory()->create(['account_status' => 'active']);

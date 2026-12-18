@@ -52,6 +52,12 @@ version: 2.0
 - Employee profile popovers now render in a body portal with viewport collision positioning; parenthetical role suffixes produce correct initials and Kanban cards avoid repeated role labels.
 - Live browser verification opened a real Lead card and showed the workspace, section selector, editable Lead fields, fixed header and all collaboration tabs. Opportunity card verification remains blocked because the live Opportunities board has no records. Collections remains unchanged.
 
+## 2026-12-18 authorization feedback and Kanban navigation checkpoint
+
+- Inertia authorization denials now return to the originating workspace with the existing global Sonner flash-toast instead of replacing the FINEX shell with a full Laravel 403 page. Server-side authorization and record restrictions are unchanged; non-Inertia/API responses retain their normal status behavior.
+- Kanban boards now support Ctrl+wheel horizontal navigation. The gesture prevents browser zoom and translates wheel movement into board scrolling; ordinary wheel behavior remains unchanged.
+- Regression coverage includes an unauthorized Lead mutation over an Inertia request, asserting redirect, flash message and unchanged persisted data. TypeScript/Vite build and focused authorization test passed.
+
 - **Phase 0–2 (Completed):** Environment setup, Business Process Engineering (`62` steps), System Architecture & Database Design.
 - **Phase 3 (Current — Completed + Shell Extensions):** Authentication, RBAC/SoD, Audit Logging, Redis/Reverb, Enterprise Application Shell, Application Launcher, Department Switcher, Permission-aware Navigation, and View-Switching Foundation.
 - **Phase 4:** Universal Workflow Engine, Universal Kanban Engine (`dnd-kit`), Secure Workflow Transitions, Document Management, Activity Scheduling, Chatter, Record Followers, and SLA Monitoring.

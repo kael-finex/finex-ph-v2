@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +16,7 @@ use Illuminate\Http\Request;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -51,6 +53,24 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['smtp_password', 'imap_password', 'microsoft_client_secret']);
+        // Inertia mutations must return to the current workspace with a toast,
+        // rather than replacing the application shell with Laravel's full 403
+        // document. The authorization decision is still enforced server-side;
+        // this only changes how the denied result is presented to the user.
+        $exceptions->render(function (AuthorizationException $exception, Request $request) {
+            if ($request->header('X-Inertia')) {
+                return back()->with('error', $exception->getMessage() ?: __('You are not authorized to perform this action.'));
+            }
+
+            return null;
+        });
+        $exceptions->render(function (HttpExceptionInterface $exception, Request $request) {
+            if ($exception->getStatusCode() === 403 && $request->header('X-Inertia')) {
+                return back()->with('error', $exception->getMessage() ?: __('You are not authorized to perform this action.'));
+            }
+
+            return null;
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
