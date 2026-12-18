@@ -195,6 +195,8 @@
         & .finex-composer input { border: 0; background: transparent; box-shadow: none; }
         & .finex-update-card { overflow: hidden; background: color-mix(in srgb, var(--card) 95%, var(--canvas)); border-color: var(--line); }
         & .finex-update-actions { background: color-mix(in srgb, var(--canvas) 50%, transparent); }
+        & .finex-reply-card { margin-left: 34px; border-left: 3px solid var(--primary); border-radius: 8px; background: color-mix(in srgb, var(--card) 84%, var(--primary-subtle)); }
+        & .finex-reply-card .finex-update-actions { padding-block: 6px; }
     }
 }
 
