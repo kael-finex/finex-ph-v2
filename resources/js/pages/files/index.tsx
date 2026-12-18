@@ -356,7 +356,7 @@ export default function CompanyFileExplorer({
             )}
 
             {/* Main 3-Column Drive Workspace */}
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
                 <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:items-start">
                     <FileExplorerSidebar
                         activeSection={filters.section ?? 'company-files'}

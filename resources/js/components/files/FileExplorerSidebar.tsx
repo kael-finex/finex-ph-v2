@@ -75,7 +75,7 @@ export function FileExplorerSidebar({
             </div>
 
             {/* Desktop Secondary Sidebar */}
-            <aside className="hidden w-56 shrink-0 space-y-3 rounded-xl border border-border bg-card p-3 lg:block">
+            <aside className="hidden w-56 shrink-0 space-y-3 rounded-xl border border-border bg-card p-3 lg:sticky lg:top-20 lg:block lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
                 {canUpload && (
                     <div className="space-y-1.5">
                         <Button type="button" size="sm" className="w-full justify-start gap-2" onClick={onOpenUpload}>

@@ -49,7 +49,7 @@ export function FileDetailsPanel({
     if (!file) return null;
 
     return (
-        <aside className="flex w-full flex-col rounded-xl border border-border bg-card p-4 xl:w-80 xl:shrink-0">
+        <aside className="flex w-full flex-col rounded-xl border border-border bg-card p-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-80 lg:shrink-0 lg:overflow-y-auto">
             <div className="mb-3 flex items-start justify-between gap-2 border-b border-border pb-3">
                 <div className="flex min-w-0 items-center gap-2">
                     <FileText className="h-4 w-4 shrink-0 text-primary" />
