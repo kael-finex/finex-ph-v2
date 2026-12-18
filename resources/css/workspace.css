@@ -62,8 +62,14 @@
     & td { padding-block: 14px; }
     & tbody tr:hover { background-color: color-mix(in srgb, var(--primary-subtle) 50%, transparent); }
     & .crm-tools { background: var(--card); padding: 16px 18px; }
+    & .leads-compact-tools { padding: 10px 12px; }
     & .crm-heading { display: flex; align-items: center; gap: 13px; }
+    & .leads-compact-tools .crm-heading { gap: 8px; }
     & .crm-heading h1 { font-size: 22px; font-weight: 700; }
+    & .leads-compact-tools .crm-heading h1 { font-size: 18px; }
+    & .leads-compact-tools .crm-heading > span { width: 34px; height: 34px; border-radius: 10px; }
+    & .leads-compact-tools .crm-heading > span svg { width: 17px; height: 17px; }
+    & .leads-compact-tools .crm-heading small { padding: 2px 7px; font-size: 10px; }
     & .crm-heading small {
         vertical-align: middle;
         padding: 3px 9px;
@@ -97,6 +103,7 @@
         & > div.inline-flex { flex-wrap: wrap; background: var(--canvas); border-radius: 10px; }
         & > div.inline-flex > button:is(.bg-background,.bg-secondary) { background: var(--card); color: var(--primary-hover); box-shadow: var(--lift); }
     }
+    & .leads-compact-tools .crm-filters { gap: 6px; margin-top: 8px; padding-top: 8px; }
     & [data-testid^="kanban-col-"][data-slot="card"] {
         padding-block: 0;
         gap: 0;
@@ -117,6 +124,20 @@
         & .h-1 { height: 6px; background: var(--line); }
         & button.w-full { background: var(--primary-subtle); color: var(--primary-hover); min-height: 32px; border: none; font-size: 12px; }
         & button.w-full:hover { background: var(--primary); color: white; }
+    }
+    & .leads-compact-kanban [data-testid^="kanban-card-"] {
+        padding: 10px;
+        font-size: 11px;
+        & p.text-base { font-size: 14px; line-height: 1.25; margin-top: 4px; }
+        & .mt-2 { margin-top: 6px; }
+        & .my-3 { margin-block: 8px; padding-block: 8px; gap: 8px; }
+        & .my-3 .text-\[13px\] { font-size: 12px; line-height: 1.25; }
+        & .my-3 .text-xs { font-size: 11px; line-height: 1.25; }
+        & .space-y-2\.5 { row-gap: 6px; }
+        & .mt-3 { margin-top: 8px; }
+        & button.w-full { min-height: 30px; font-size: 11px; }
+        & > .border-t { padding-top: 8px; gap: 8px; }
+        & > .border-t .size-4 { width: 13px; height: 13px; }
     }
     & .contact-inbox {
         & > div:nth-child(2) { background: var(--canvas); border-radius: 12px; padding: 14px; }

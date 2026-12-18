@@ -307,7 +307,7 @@ export default function CrmLeadsIndex({
                 </div>
             )}
 
-            <div className="crm-tools shrink-0">
+            <div className="crm-tools leads-compact-tools shrink-0">
                 <div className="crm-heading"><span><BriefcaseBusiness size={21} /></span><div>
                     <h1>Leads Pipeline <small>{leads.total}</small></h1>
                     <p className="text-xs text-muted-foreground">
@@ -597,7 +597,9 @@ export default function CrmLeadsIndex({
             </div>
 
             {view === 'kanban' ? (
-                <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} onCardOpen={(card) => setSelectedLead(leads.data.find((lead) => lead.id === card.id) ?? null)} />
+                <div className="leads-compact-kanban flex min-h-0 flex-1">
+                    <KanbanBoard columns={columns} cards={cards} onCardMove={handleMoveCard} canDrop={canDrop} onCardOpen={(card) => setSelectedLead(leads.data.find((lead) => lead.id === card.id) ?? null)} />
+                </div>
             ) : (
                 <DataTable
                     title="Leads Pipeline"
